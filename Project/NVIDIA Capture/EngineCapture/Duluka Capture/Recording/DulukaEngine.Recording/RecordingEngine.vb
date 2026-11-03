@@ -276,8 +276,13 @@ Namespace DulukaEngine.Recording
             ' long-run failure in the starvation matrix was triggered (or
             ' aggravated) by the drive hitting 100% mid-record — ENOSPC,
             ' stalled writes, drain discards. Failing here is cheap and loud.
-            Dim effectiveBitrate As Long = If(_startupEcho IsNot Nothing AndAlso _startupEcho.BitrateBps > 0,
-                                                  _startupEcho.BitrateBps, 20000000L)
+            ' Plan with THIS session's bitrate — the start-time override
+            ' (native quality) legitimately differs from the engine-startup
+            ' echo; planning from the stale echo rejected every start on a
+            ' low-free-space disk even when the actual session bitrate fit.
+            Dim effectiveBitrate As Long = If(config.BitrateBps > 0, config.BitrateBps,
+                                              If(_startupEcho IsNot Nothing AndAlso _startupEcho.BitrateBps > 0,
+                                                 _startupEcho.BitrateBps, 20000000L))
             Dim headroomCheck = DiskHeadroom.Evaluate(config, effectiveBitrate, _logger)
             If Not headroomCheck.Ok Then
                 Throw New ArgumentException(headroomCheck.FailureReason, NameOf(config))

@@ -352,6 +352,10 @@ Partial Public Class UI_Engine
 #Disable Warning BC42356 ' Deliberately await-less (see comment above)
     Private Async Function HandleRecordingStart(value As String, reqId As String, Optional restSettings As RecordSettingsSnapshot = Nothing) As Task
         Try
+            ' The pre-armed screenshot ring holds the output duplication —
+            ' release it BEFORE the capture engine duplicates the same output
+            ' (one duplication per output per process).
+            NativeScreenshotEngine.PauseForRecording()
             If _engineReconfiguring Then
                 SendResponse("engine_record_start", "error", "engine_reconfiguring", reqId)
                 Return
@@ -557,6 +561,10 @@ Partial Public Class UI_Engine
                         Catch ex As Exception
                             DebugLog("[REST] session completion sync failed: " & ex.Message)
                         End Try
+                        ' Recording session ended — the pre-armed screenshot
+                        ' ring may re-arm (its duplication was released at
+                        ' start; see HandleRecordingStart).
+                        NativeScreenshotEngine.ResumeAfterRecording()
                     End If
 
                     Select Case action

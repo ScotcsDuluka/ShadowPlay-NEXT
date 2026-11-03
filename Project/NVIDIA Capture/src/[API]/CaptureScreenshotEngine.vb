@@ -30,10 +30,14 @@ Public NotInheritable Class CaptureScreenshotEngine
                              StringComparison.OrdinalIgnoreCase) Then
             Throw New ArgumentException("png_output_required")
         End If
+        ' framerate=1 made the one-shot duplication deliver a frame only once
+        ' per second — a static desktop waited out the full cadence (~2.5s per
+        ' screenshot, benchmarked). 60 delivers the first frame immediately
+        ' (~0.6s); -frames:v 1 still takes exactly one frame.
         Return {
             "-nostdin", "-hide_banner", "-loglevel", "error",
             "-f", "lavfi", "-i",
-            $"ddagrab=output_idx={outputIndex}:draw_mouse=1:framerate=1:dup_frames=0",
+            $"ddagrab=output_idx={outputIndex}:draw_mouse=1:framerate=60:dup_frames=0",
             "-vf", "hwdownload,format=bgra",
             "-frames:v", "1", "-an", "-c:v", "png",
             "-y", pathValue

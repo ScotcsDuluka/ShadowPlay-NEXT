@@ -102,6 +102,18 @@ Public NotInheritable Class CaptureDisplayCatalog
         Dim match = displays.FirstOrDefault(Function(d) d.OutputIndex = saved.OutputIndex AndAlso
                                             d.AdapterLuidLow = saved.AdapterLuidLow AndAlso
                                             d.AdapterLuidHigh = saved.AdapterLuidHigh)
+        ' 2026-11-01: a reboot re-derives adapter LUIDs (80780→77992 observed
+        ' after one unexpected shutdown), so the LUID match failed after EVERY
+        ' reboot and the engine fell back to legacy (ready=false until the
+        ' selection was hand-repaired). The monitor device path survives
+        ' reboots — match on it FIRST when the saved selection carries one;
+        ' the LUID match remains the fallback.
+        If match Is Nothing AndAlso saved.MonitorDevicePath.Length > 0 Then
+            match = displays.FirstOrDefault(Function(d) d.OutputIndex = saved.OutputIndex AndAlso
+                                            d.Target IsNot Nothing AndAlso
+                                            String.Equals(d.Target.MonitorDevicePath,
+                                                saved.MonitorDevicePath, StringComparison.OrdinalIgnoreCase))
+        End If
         If match Is Nothing Then Throw New InvalidOperationException("capture_display_disconnected")
         If saved.MonitorDevicePath.Length > 0 AndAlso (match.Target Is Nothing OrElse Not String.Equals(
             saved.MonitorDevicePath, match.Target.MonitorDevicePath, StringComparison.OrdinalIgnoreCase)) Then

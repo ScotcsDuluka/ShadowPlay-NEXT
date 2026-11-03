@@ -70,6 +70,7 @@ function renderer(options = {}) {
   };
   function node(tagName) {
     const classes = new Set(), attributes = {}, children = [], styles = {};
+    let contextType = null;
     return {
       tagName, children, parentNode: null, attributes,
       style: Object.assign(styles, { setProperty(key, value) { styles[key] = value; } }),
@@ -86,7 +87,18 @@ function renderer(options = {}) {
         children.splice(index < 0 ? 0 : index, 0, child);
       },
       removeChild(child) { children.splice(children.indexOf(child), 1); child.parentNode = null; },
-      getContext() { return ctx; }
+      replaceChild(child, previous) {
+        const index = children.indexOf(previous);
+        assert(index >= 0, 'only replace an attached canvas');
+        children[index] = child; child.parentNode = this; previous.parentNode = null;
+        return previous;
+      },
+      getContext(type) {
+        if (contextType && contextType !== type) return null;
+        if (type === '2d' && options.canvas2dUnavailable) return null;
+        contextType = type;
+        return type === '2d' ? ctx : {};
+      }
     };
   }
   const html = node('html'), body = node('body');
@@ -127,6 +139,37 @@ test('a fresh installation uses the website background with the classic 50% opac
   const { api, state } = load();
   assert.deepEqual(plain(api.get()), defaults);
   assert.equal(state.writes, 0, 'Loading defaults must not write settings during page startup');
+});
+
+test('WebGL initialization failure falls back on a fresh Canvas 2D surface', () => {
+  for (const throws of [false, true]) {
+    const f = renderer({ hash: '#/base/main-menu' });
+    let failedCanvas;
+    f.window.__dulukaBgWebgl = { create(canvas) {
+      failedCanvas = canvas;
+      assert(canvas.getContext('webgl'), 'the context was acquired before shader/link failure');
+      if (throws) throw Error('WebGL initialization failed');
+      return null;
+    } };
+    const before = f.painting.arcs;
+    f.api.setRenderer('gpu');
+    const activeCanvas = f.root.children.find(child => child.tagName === 'canvas');
+    assert.notEqual(activeCanvas, failedCanvas, 'a WebGL-bound canvas cannot provide Canvas 2D');
+    assert.equal(failedCanvas.parentNode, null);
+    assert.equal(activeCanvas.width, 1920); assert.equal(activeCanvas.height, 1200);
+    assert.deepEqual(plain(f.api.getRenderer()), { requested: 'gpu', active: 'canvas2d' });
+    assert(f.painting.arcs > before, 'fallback must actually draw the particles');
+    assert.equal(f.root.children.filter(child => child.tagName === 'canvas').length, 1);
+  }
+});
+
+test('background renderer reports unavailable when neither GPU nor Canvas 2D initializes', () => {
+  const f = renderer({ hash: '#/base/main-menu', canvas2dUnavailable: true });
+  assert.deepEqual(plain(f.api.getRenderer()), { requested: 'auto', active: 'unavailable' });
+  f.window.__dulukaBgWebgl = { create(canvas) { canvas.getContext('webgl'); return null; } };
+  f.api.setRenderer('gpu');
+  assert.deepEqual(plain(f.api.getRenderer()), { requested: 'gpu', active: 'unavailable' });
+  assert.equal(f.painting.arcs, 0);
 });
 
 test('normalization clamps rendering limits and keeps explicit false settings', () => {

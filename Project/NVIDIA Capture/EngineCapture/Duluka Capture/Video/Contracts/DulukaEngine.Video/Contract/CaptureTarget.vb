@@ -94,10 +94,23 @@ Namespace DulukaEngine.Video
             Me.MonitorDevicePath = If(monitorDevicePath, "")
         End Sub
         Public Function SameOutput(other As CaptureTarget) As Boolean
-            Return other IsNot Nothing AndAlso Adapter IsNot Nothing AndAlso Adapter.SameDevice(other.Adapter) AndAlso
-                OutputIndex = other.OutputIndex AndAlso DeviceName = other.DeviceName AndAlso Monitor = other.Monitor AndAlso
-                Width = other.Width AndAlso Height = other.Height AndAlso Left = other.Left AndAlso Top = other.Top AndAlso
-                Rotation = other.Rotation AndAlso OutputTechnology.Equals(other.OutputTechnology) AndAlso
+            If other Is Nothing OrElse Adapter Is Nothing OrElse Not Adapter.SameDevice(other.Adapter) OrElse
+               OutputIndex <> other.OutputIndex Then Return False
+            ' Identity = the durable CCD monitor path + adapter LUID + output
+            ' index. The raw HMONITOR handle and geometry are VOLATILE — a
+            ' driver device reset re-enumerates them — and must not fail a
+            ' same-monitor revalidation; a genuinely replaced monitor carries
+            ' a different path and still fails here. Targets without a CCD
+            ' path (legacy) keep the strict full-field comparison.
+            If Not String.IsNullOrWhiteSpace(MonitorDevicePath) AndAlso
+               Not String.IsNullOrWhiteSpace(other.MonitorDevicePath) Then
+                Return String.Equals(MonitorDevicePath, other.MonitorDevicePath,
+                                     StringComparison.OrdinalIgnoreCase)
+            End If
+            Return DeviceName = other.DeviceName AndAlso Monitor = other.Monitor AndAlso
+                Width = other.Width AndAlso Height = other.Height AndAlso Left = other.Left AndAlso
+                Top = other.Top AndAlso Rotation = other.Rotation AndAlso
+                OutputTechnology.Equals(other.OutputTechnology) AndAlso
                 String.Equals(MonitorDevicePath, other.MonitorDevicePath, StringComparison.OrdinalIgnoreCase)
         End Function
         Public Shared Function RequireCurrent(requested As CaptureTarget, current As IEnumerable(Of CaptureTarget)) As CaptureTarget

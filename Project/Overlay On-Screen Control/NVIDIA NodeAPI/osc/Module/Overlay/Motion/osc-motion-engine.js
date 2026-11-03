@@ -47,6 +47,8 @@
         if(raw>=1){finish();return;}
         progress=raw;var eased=ease(raw,selected);
         Object.keys(pose).forEach(function(key){pose[key]=from[key]+(end[key]-from[key])*eased;});
+        // BG fade is time-linear; NVIDIA menu/toolbar motion retains its selected Bézier curve.
+        pose.bgProgress=from.bgProgress+(end.bgProgress-from.bgProgress)*raw;
         ['opacity','barOpacity','bgProgress'].forEach(function(key){pose[key]=Math.max(0,Math.min(1,pose[key]));});pose.scale=Math.max(.05,Math.min(2,pose.scale));
         paint();frame=request(tick);
       }

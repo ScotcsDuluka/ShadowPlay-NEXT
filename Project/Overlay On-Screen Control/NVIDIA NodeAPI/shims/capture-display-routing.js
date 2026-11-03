@@ -95,26 +95,62 @@ module.exports = function registerDisplayRouting(app, options) {
   app.get('/DulukaCapture/v.1.0/displays', function (_req, res) {
     forward('GET', '/v1/capture/displays', null, res);
   });
+  // Same contract as capture-record-commands: the global JSON parser may or
+  // may not be mounted on a given deployment, so read the body per route.
+  // Never read a stream twice — when req.body exists the stream is consumed.
+  function readJsonBody(req, done) {
+    if (req.body !== undefined) return done(req.body);
+    let size = 0;
+    const chunks = [];
+    let settled = false;
+    req.on('data', function (c) {
+      size += c.length;
+      if (size > 1048576) {
+        if (!settled) { settled = true; done(undefined); }
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', function () {
+      if (settled) return;
+      settled = true;
+      let parsed;
+      try {
+        parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      } catch (_) {
+        parsed = undefined;
+      }
+      done(parsed);
+    });
+    req.on('error', function () {
+      if (!settled) { settled = true; done(undefined); }
+    });
+  }
+
   app.post('/DulukaCapture/v.1.0/display/select', function (req, res) {
-    const b = req.body;
-    if (!b || b.confirmed !== true ||
-        !Number.isInteger(b.outputIndex) || b.outputIndex < 0 ||
-        !Number.isInteger(b.adapterLuidLow) || b.adapterLuidLow < 0 ||
-        !Number.isInteger(b.adapterLuidHigh)) {
-      res.status(400).json({ saved: false, error: 'invalid_capture_display_selection' });
-      return;
-    }
-    forward('POST', '/v1/capture/display/select', {
-      confirmed: true, outputIndex: b.outputIndex,
-      adapterLuidLow: b.adapterLuidLow, adapterLuidHigh: b.adapterLuidHigh
-    }, res);
+    readJsonBody(req, function (b) {
+      if (!b || b.confirmed !== true ||
+          !Number.isInteger(b.outputIndex) || b.outputIndex < 0 ||
+          !Number.isInteger(b.adapterLuidLow) || b.adapterLuidLow < 0 ||
+          !Number.isInteger(b.adapterLuidHigh)) {
+        res.status(400).json({ saved: false, error: 'invalid_capture_display_selection' });
+        return;
+      }
+      forward('POST', '/v1/capture/display/select', {
+        confirmed: true, outputIndex: b.outputIndex,
+        adapterLuidLow: b.adapterLuidLow, adapterLuidHigh: b.adapterLuidHigh
+      }, res);
+    });
   });
   app.post('/DulukaCapture/v.1.0/screenshot', function (req, res) {
-    if (!req.body || req.body.confirmed !== true) {
-      res.status(400).json({ saved: false, error: 'screenshot_confirmation_required' });
-      return;
-    }
-    forward('POST', '/v1/capture/screenshot', { confirmed: true }, res);
+    readJsonBody(req, function (b) {
+      if (!b || b.confirmed !== true) {
+        res.status(400).json({ saved: false, error: 'screenshot_confirmation_required' });
+        return;
+      }
+      forward('POST', '/v1/capture/screenshot', { confirmed: true }, res);
+    });
   });
 };
 

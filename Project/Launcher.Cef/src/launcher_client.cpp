@@ -13,6 +13,7 @@
 #include "include/wrapper/cef_helpers.h"
 
 #include "launcher_main.h"
+#include "launcher_intro.h"
 #include "launcher_supervisor.h"
 #include "launcher_util.h"
 #include "launcher_win.h"
@@ -85,6 +86,9 @@ void LauncherClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
   browser_ = browser;
   active_client_ = this;
   launcherutil::LogLine("browser object created");
+  if (params_->native_intro)
+    launcherintro::Start(host_wnd_, browser->GetHost()->GetWindowHandle(),
+                         params_->intro_mp4_path);
 }
 
 bool LauncherClient::DoClose(CefRefPtr<CefBrowser> browser) {
@@ -121,6 +125,7 @@ void LauncherClient::OnLoadEnd(CefRefPtr<CefBrowser> browser,
   launcherutil::LogLine("page loaded url=" + frame->GetURL().ToString() +
                         " httpStatus=" + std::to_string(httpStatusCode));
   if (httpStatusCode != 200 && httpStatusCode != 0) return;
+  launcherintro::PageReady(host_wnd_);
   // First state snapshot right after load; the 1s poll keeps it fresh.
   query_handler_->FireInitialPush();
 }

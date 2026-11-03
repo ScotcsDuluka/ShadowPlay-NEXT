@@ -6,6 +6,7 @@
   var records=[],group=null,blocks=[],header=null,geometry={enter:1,exit:1},paintCanvas=null,paintContext=null,paintTick=0;
   var suppressRender=false,forceInstant=false,dispatch=function(callback){callback();};
   var transitionTimer=null,transitionTarget=null,backgroundSaved=null;
+  var bgOpenAt=null,bgPrepFrame=null,closeHandoffTimer=null,closeHandoffFrame=null;
   var timing=window.__dulukaOscMotionTiming||{open:{duration:500,bezier:[0,.9524242401123044,.28,1]},closed:{duration:240,bezier:[.6681970923837989,.04272720336914062,.005,1]}};
   var settingsApi=window.__dulukaOscMotionSettings;
   var settings=settingsApi?settingsApi.get():{enabled:true,mode:'osc',backgroundFade:true,topAnimation:true,mainMenuAnimation:true,openDuration:500,closeDuration:240};
@@ -19,6 +20,29 @@
   settingClasses();
   function reduced(){return forceInstant||!!document.hidden||!!(media&&media.matches);}
   function stopPaint(){if(paintCanvas&&paintCanvas.parentNode)paintCanvas.parentNode.removeChild(paintCanvas);paintCanvas=paintContext=null;}
+  function stopBgPrep(){if(bgPrepFrame!==null)window.cancelAnimationFrame(bgPrepFrame);bgPrepFrame=null;}
+  function endCloseHandoff(){
+    if(closeHandoffTimer!==null)window.clearTimeout(closeHandoffTimer);
+    if(closeHandoffFrame!==null)window.cancelAnimationFrame(closeHandoffFrame);
+    closeHandoffTimer=closeHandoffFrame=null;root.classList.remove('nv-motion-close-handoff');
+  }
+  function beginCloseHandoff(){
+    // Native close changes Angular's route asynchronously. Keep the finished
+    // exit invisible until that route settles instead of exposing one frame
+    // of restored full-opacity CSS after releaseVisual().
+    var hash=window.location&&window.location.hash||'';
+    if(!customMotion()||reduced()||!hash||hash==='#/base'||hash==='#/base/')return;
+    endCloseHandoff();root.classList.add('nv-motion-close-handoff');
+    // If native route close fails, don't leave the OSC invisible forever.
+    closeHandoffTimer=window.setTimeout(endCloseHandoff,1800);
+  }
+  function bgOpenProgress(){return bgOpenAt===null?0:Math.min(1,Math.max(0,(window.performance.now()-bgOpenAt)/Math.max(50,timing.open.duration)));}
+  function bgPrepTick(){
+    bgPrepFrame=null;
+    if(!prepared||wanted!=='open'||!customMotion()||!settings.backgroundFade||reduced())return;
+    writeBackground(backgroundOpacity()*bgOpenProgress());
+    if(bgOpenProgress()<1)bgPrepFrame=window.requestAnimationFrame(bgPrepTick);
+  }
   function touchPaint(){
     if(!document.body||!document.createElement)return;
     if(!paintCanvas){paintCanvas=document.createElement('canvas');paintCanvas.width=paintCanvas.height=1;paintCanvas.setAttribute('aria-hidden','true');paintCanvas.setAttribute('data-nv-motion-repaint','');paintCanvas.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px;pointer-events:none;opacity:.01;z-index:2147483647';document.body.appendChild(paintCanvas);paintContext=paintCanvas.getContext('2d');}
@@ -42,7 +66,7 @@
     root.style.setProperty('--nv-motion-bg-alpha',String(value));
   }
   function releaseVisual(){
-    clearTransitionTimer();
+    clearTransitionTimer();stopBgPrep();
     records.forEach(function(record){Object.keys(record.saved).forEach(function(key){var old=record.saved[key];if(old.value)record.node.style.setProperty(key,old.value,old.priority);else record.node.style.removeProperty(key);});if(record.had)record.node.setAttribute(record.attribute,record.value);else record.node.removeAttribute(record.attribute);});records=[];
     clearClasses();if(backgroundSaved){if(backgroundSaved.value)root.style.setProperty('--nv-motion-bg-alpha',backgroundSaved.value,backgroundSaved.priority);else root.style.removeProperty('--nv-motion-bg-alpha');backgroundSaved=null;}stopPaint();
   }
@@ -77,20 +101,29 @@
     if(suppressRender)return;
     boundTransition(state);
     prepared=false;root.classList.remove('nv-motion-preparing');
-    if(state.phase==='idle'&&state.target==='open'&&state.requestedTarget==='open'){releaseVisual();return;}
+    if(state.phase==='idle'&&state.target==='open'&&state.requestedTarget==='open'){bgOpenAt=null;releaseVisual();return;}
     root.classList.add('nv-motion-active');root.classList.toggle('nv-motion-opening',state.phase==='opening');root.classList.toggle('nv-motion-closing',state.phase==='closing');
     // Move the complete band and scale its native blocks without fading them.
     // Only the background blends; block opacity belongs to Customize edits.
     write(groupRecord,'--nv-motion-x',(pose.x*(pose.x<0?geometry.enter:geometry.exit))+'px');
     blockRecords.forEach(function(record){write(record,'--nv-motion-scale',pose.scale);});
     write(headerRecord,'--nv-motion-y',pose.barY+'px');
-    if(settings.backgroundFade)writeBackground(backgroundOpacity()*pose.bgProgress);
+    if(settings.backgroundFade){
+      // Preparation can wait for V5 geometry. Preserve BG's wall-clock fade
+      // rather than restarting its timer after the layout becomes ready.
+      // Once a queued exit starts, its final closed frame must stay at zero
+      // while Angular dispatches close; the entrance clock no longer applies.
+      if(state.phase==='closing')bgOpenAt=null;
+      var bgPhase=pose.bgProgress;
+      if(bgOpenAt!==null&&(state.phase==='opening'||state.target==='closed'&&state.phase==='idle'))bgPhase=Math.max(bgPhase,bgOpenProgress());
+      writeBackground(backgroundOpacity()*bgPhase);
+    }
     if(state.phase==='idle')stopPaint();else touchPaint();
   }
   function state(){return controller?controller.getState():{phase:prepared&&customMotion()?'preparing':'idle',target:wanted,requestedTarget:wanted};}
   function commitClose(){
     if(commitQueued||!pendingClose||wanted!=='closed')return;commitQueued=true;var token=intent;
-    dispatch(function(){commitQueued=false;if(token!==intent||wanted!=='closed'||!pendingClose)return;var current=controller&&controller.getState();if(current&&(current.phase!=='idle'||current.requestedTarget!=='closed'))return;var finish=pendingClose;pendingClose=null;try{finish();}finally{releaseVisual();}});
+    dispatch(function(){commitQueued=false;if(token!==intent||wanted!=='closed'||!pendingClose)return;var current=controller&&controller.getState();if(current&&(current.phase!=='idle'||current.requestedTarget!=='closed'))return;var finish=pendingClose;pendingClose=null;beginCloseHandoff();try{finish();}catch(error){endCloseHandoff();throw error;}finally{releaseVisual();}});
   }
   function makeController(initiallyOpen){
     if(typeof window.createMotionController!=='function')return false;
@@ -101,12 +134,16 @@
     suppressRender=false;return true;
   }
   function clearLinkFrame(){if(linkFrame!==null)window.cancelAnimationFrame(linkFrame);linkFrame=null;}
-  function cancel(){intent++;pendingClose=null;commitQueued=false;clearLinkFrame();prepared=false;wanted='closed';suppressRender=true;if(controller)controller.cancel();controller=null;suppressRender=false;releaseVisual();group=null;blocks=[];header=null;}
+  function cancel(keepCloseHandoff){if(keepCloseHandoff!==true)endCloseHandoff();intent++;pendingClose=null;commitQueued=false;clearLinkFrame();prepared=false;wanted='closed';bgOpenAt=null;suppressRender=true;if(controller)controller.cancel();controller=null;suppressRender=false;releaseVisual();group=null;blocks=[];header=null;}
   function prepareOpen(){
+    endCloseHandoff();
     if(prepared)return;intent++;pendingClose=null;wanted='open';
     if(!customMotion()){prepared=true;return;}
     if(controller&&controller.getState().phase!=='idle'){controller.open();return;}
-    prepared=true;root.classList.add('nv-motion-preparing');if(settings.backgroundFade)writeBackground(0);boundPreparation();
+    prepared=true;root.classList.add('nv-motion-preparing');
+    bgOpenAt=settings.backgroundFade?window.performance.now():null;
+    if(settings.backgroundFade){writeBackground(0);stopBgPrep();if(!reduced())bgPrepFrame=window.requestAnimationFrame(bgPrepTick);}
+    boundPreparation();
   }
   function playOpen(){
     if(controller&&!prepared){open();return;}if(linkFrame!==null)return;if(!prepared)prepareOpen();linkAttempts=0;
@@ -145,13 +182,15 @@
     linkFrame=window.requestAnimationFrame(function(){linkFrame=window.requestAnimationFrame(start);});
   }
   function open(){
-    intent++;pendingClose=null;wanted='open';
+    endCloseHandoff();intent++;pendingClose=null;wanted='open';
     if(controller&&controller.getState().phase==='idle'&&controller.getState().target==='closed')controller=null;
     if(controller){controller.open();return;}
     if(!prepared)prepareOpen();playOpen();
   }
   function close(callback){
     if(pendingClose&&wanted==='closed')return;intent++;wanted='closed';pendingClose=callback;
+    // Never keep increasing the entrance opacity after an exit is requested.
+    stopBgPrep();if(prepared)bgOpenAt=null;
     if(!customMotion()){clearLinkFrame();prepared=false;suppressRender=true;if(controller)controller.cancel();controller=null;suppressRender=false;releaseVisual();commitClose();return;}
     if(prepared&&!controller){playOpen();return;}
     if(!controller){if(!collect()||!makeController(true)){releaseVisual();commitClose();return;}}
@@ -164,12 +203,26 @@
     if(requested==='open')controller.open();else controller.close();forceInstant=false;
     if(requested==='closed')releaseVisual();
   }
+  function finishCloseRoute(){
+    if(!root.classList.contains('nv-motion-close-handoff')){cancel();return;}
+    // Native Angular route and the Background hashchange are separate events.
+    // The route may be CLOSED while #nv-osc-background is still displayed.
+    cancel(true);
+    function waitForBackground(){
+      closeHandoffFrame=null;
+      if(!root.classList.contains('nv-motion-close-handoff'))return;
+      var bg=document.getElementById&&document.getElementById('nv-osc-background');
+      if(!bg||bg.style.display==='none'){endCloseHandoff();return;}
+      closeHandoffFrame=window.requestAnimationFrame(waitForBackground);
+    }
+    closeHandoffFrame=window.requestAnimationFrame(waitForBackground);
+  }
   var api=window.__dulukaOscMotion={prepareOpen:prepareOpen,playOpen:playOpen,open:open,close:close,cancel:cancel,getState:state,timing:timing};
   Object.defineProperty(api,'phase',{get:function(){return prepared&&customMotion()?'preparing':(controller?controller.getState().phase:'idle');}});
   if(settingsApi)settingsApi.subscribe(function(next){
     var requested=controller?controller.getState().requestedTarget:wanted,linking=prepared;
     clearLinkFrame();prepared=false;suppressRender=true;if(controller)controller.cancel();controller=null;suppressRender=false;
-    releaseVisual();settings=next;settingClasses();wanted=requested;
+    bgOpenAt=null;endCloseHandoff();releaseVisual();settings=next;settingClasses();wanted=requested;
     if(wanted==='closed'){commitClose();return;}
     if(linking){prepared=true;playOpen();}else if(customMotion())makeController(true);
   });
@@ -182,7 +235,7 @@
     dispatch=function(callback){$rootScope.$evalAsync(callback);};
     function releaseNativeOpenPending(){var nv=window.__nvOscNativeVisibility;if(nv)nv.openPending=false;}
     $delegate.closeOSC=function(){releaseNativeOpenPending();var context=this,args=arguments;api.close(function(){originalClose.apply(context,args);});};
-    $delegate.openOSC=function(){var context=this,args=arguments,reopening=!!pendingClose||wanted==='closed'&&controller&&controller.getState().phase!=='idle';if(reopening){api.open();
+    $delegate.openOSC=function(){endCloseHandoff();var context=this,args=arguments,reopening=!!pendingClose||wanted==='closed'&&controller&&controller.getState().phase!=='idle';if(reopening){api.open();
       var nv=window.__nvOscNativeVisibility;
       if(nv&&nv.openPending){var generation=nv.generation,tries=0,release=function(){var n=window.__nvOscNativeVisibility;if(!n||n.generation!==generation)return;var s=controller&&controller.getState();if(s&&s.phase==='idle'&&s.target==='open'){n.openPending=false;return;}if(++tries<40)window.setTimeout(release,50);};window.setTimeout(release,50);}
       if((!args.length||!args[0])&&$state.current&&$state.current.name!=='base')return;}return originalOpen.apply(context,args);};
@@ -191,7 +244,7 @@
     var pending=null;function isOpen(value){return value&&value.name&&value.name!=='base';}
     function schedule(){if(pending)$timeout.cancel(pending);pending=$timeout(function(){pending=null;if(prepared)api.playOpen();},0,false);}
     $rootScope.$on('$stateChangeStart',function(event,to,params,from){if(isOpen(to)&&!isOpen(from))api.prepareOpen();else if(isOpen(to)&&isOpen(from)&&to.name!==from.name&&api.phase!=='idle')api.cancel();});
-    $rootScope.$on('$stateChangeSuccess',function(event,to){if(!isOpen(to)){if(pending)$timeout.cancel(pending);pending=null;api.cancel();}else if(prepared)schedule();});
+    $rootScope.$on('$stateChangeSuccess',function(event,to){if(!isOpen(to)){if(pending)$timeout.cancel(pending);pending=null;finishCloseRoute();}else if(prepared)schedule();});
     $rootScope.$on('$viewContentLoaded',function(){if(prepared)schedule();});
     $rootScope.$on('$stateChangeError',function(){if(pending)$timeout.cancel(pending);pending=null;api.cancel();});
   }]);

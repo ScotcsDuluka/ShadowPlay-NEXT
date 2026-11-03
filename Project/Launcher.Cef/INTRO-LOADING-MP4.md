@@ -1,25 +1,24 @@
-# Launcher.Cef — GitHub Loading.mp4 Opening Page (2026-10-29)
+# Launcher.Cef — original MP4 opening video
 
-## Source
-- GitHub repo `ScotcsDuluka/ShadowPlay-NEXT`, branch `Stable`, file at repository root `Loading.mp4`.
-- Git blob `f38d99f78209ce02005a49eb5dae19dd14d750f5`; bytes `503616`.
-- Original video: 2560×1440, H.264 (High)/AAC, 60fps, ~2.54 seconds.
-- Original byte-for-byte copy: `ui/media/Loading.mp4` (verified Git hash).
+## Current source and playback (2026-10-30)
+- The current original is repository-root `Loading.mp4`, copied byte-for-byte to `ui/media/Loading.mp4` and deployed to `Resources/launcher/media/Loading.mp4`.
+- The Launcher opens that MP4 directly with Windows MFPlay in a native child window above CEF, muted, with its original aspect ratio. The dashboard loads behind it.
+- After playback ends and the dashboard is ready, the video slides up while the dashboard rises into view. If page loading is delayed, the transition has a bounded wait.
+- MFPlay clears its video surface at end of playback. The transition therefore holds a still of the MP4's last frame; its filename includes the MP4's SHA-256 so a different video cannot display a stale frame. Playback itself still uses the original MP4 directly. If a matching still is missing, the outgoing area is black and the dashboard remains usable.
+- On end, missing media components, file errors, or a stalled player, the intro closes and the dashboard remains accessible. Escape also closes the intro.
+- CEF's HTML dashboard no longer runs a second WebM intro. Custom `--url` and `--hidden` runs skip the native intro.
+- The current MP4 is 3840×2160 H.264/AAC, 60 fps, about 2.15 seconds of video. The Launcher window displays it scaled to its dimensions.
 
-## CEF 73 compatibility
+## CEF 73 compatibility and earlier WebM approach
 - OSC and Launcher use shared CEF 73 `libcef.dll`. Actual read-only CEF probe returned:
   `video/mp4 = maybe`, `H264 = ''`, `AAC = ''`, `VP8 WebM = probably`.
-- The launcher therefore loads `ui/media/Loading.webm` first (VP8, 1280×720, 60fps, **video-only**) and retains `Loading.mp4` as the original/fallback source. This was converted **offline**, not as a runtime dependency. No FFmpeg integration in Duluka Capture.
+- The earlier HTML intro used an offline-transcoded `Loading.webm` for CEF 73; it is no longer used for Launcher playback.
 - Native `launcher_http_server.cpp` now serves `video/webm` and `video/mp4` MIME types.
-- Both media assets ship in the existing `ui/` bundle deployment.
-
-## Intro UI
-- HTML video overlay opens before the Quick Launcher dashboard, `object-fit:contain` preserves aspect ratio, no crop.
-- Silent autoplay, skip button (also Escape), progress bar.
-- On `ended` / `error` / autoplay failure / 3-second startup timeout / 7-second absolute guard, remove intro and reveal existing Launcher UI.
-- Existing RPC, native modules, Quick Launcher, language, account and power operations are untouched.
+- The assets remain in the existing `ui/` bundle deployment.
 
 ## Validation / deployment
+On 2026-10-30, the native Launcher was tested with `--no-supervise` and the deployed original MP4. Its SHA-256 matched the repository-root MP4 (`62609fcfd809fbd9203511f20c07924d1749e9fc30c9afb23ecebe888524f767`). The native log recorded opening that path, `playing`, and `ended`; a capture of the actual Launcher window showed the video. After playback, the Quick Launcher rendered and its Core navigation was clicked successfully. Separate test-owned native host checks covered missing and invalid files, resize, Escape, early close, and a 12-second clip.
+
 ```powershell
 $base='C:\My Project\NVIDIA-Shadowplay\Project\Launcher.Cef'
 node --check "$base\ui\intro.js"
@@ -31,6 +30,8 @@ $env:CEF_ROOT='C:\My Project\cef-sdk\cef73'
 & "$base\deploy-launcher.ps1" -NoBuild
 ```
 The deployment script builds/stages Launcher-only resources with backups; **do not restart or overwrite the shared CEF 73 runtime**.
+
+After updating `ui/media/Loading.mp4`, run `prepare-intro-frame.ps1` before deployment. It extracts the final video frame with the existing FFmpeg tools, creates the SHA-256-keyed still, and refuses to overwrite a differing file or use a source that changed during extraction.
 
 ### Real renderer result — AORUS-DESKTOP (2026-10-29)
 

@@ -450,3 +450,219 @@
   padding:0; width:3px; min-width:3px;
 }
 .quick-mode #quickPageCore .quick-module > .quick-module-edge { padding:0; }
+
+/* SHADOWPLAY POWER PAGE POLISH · aligns the home page with the Web Github
+   art direction already used by Core modules. Chromium/CEF 73 compatible. */
+.quick-mode #quickPagePower .quick-power-card {
+  position:relative; overflow:hidden;
+  transition:border-color .25s ease, box-shadow .25s ease;
+}
+.quick-mode #quickPagePower .quick-power-card.on {
+  box-shadow:0 0 24px rgba(118,185,0,.13), inset 0 0 30px rgba(118,185,0,.05);
+}
+.quick-mode #quickPagePower .quick-power-card:before {
+  content:""; position:absolute; top:0; left:0; right:0; height:2px;
+  background:linear-gradient(90deg,#76b900,rgba(118,185,0,.28) 62%,transparent);
+  opacity:.45; transition:opacity .25s ease;
+}
+.quick-mode #quickPagePower .quick-power-card.on:before { opacity:1; }
+.quick-mode #quickPagePower .quick-power-symbol {
+  position:relative; overflow:hidden;
+  transition:border-color .25s ease, background .25s ease, box-shadow .25s ease;
+}
+.quick-mode #quickPagePower .quick-power-card.on .quick-power-symbol {
+  box-shadow:0 0 18px rgba(118,185,0,.32);
+  animation:quick-power-breathe 3.2s ease-in-out infinite;
+}
+@keyframes quick-power-breathe {
+  0%,100% { box-shadow:0 0 10px rgba(118,185,0,.20); }
+  50% { box-shadow:0 0 22px rgba(118,185,0,.42); }
+}
+.quick-mode #quickPagePower .quick-power-card.connecting .quick-power-symbol {
+  animation:quick-power-breathe 1.6s ease-in-out infinite;
+  border-color:#6b7d5f; color:#9fb08e;
+}
+.quick-mode #quickPagePower .quick-power-details h2 { transition:color .25s ease; }
+.quick-mode #quickPagePower .quick-power-card.connecting .quick-power-details h2 { color:#c9d4c2; }
+.quick-mode #quickPagePower .quick-power-button { transition:filter .15s ease, background .25s ease, border-color .25s ease; }
+.quick-mode #quickPagePower .quick-power-button:focus-visible,
+.quick-mode #quickPagePower .quick-open-overlay:focus-visible,
+.quick-nav-button:focus-visible { outline:2px solid #a3e635; outline-offset:2px; }
+.quick-mode #quickPagePower .quick-open-overlay { transition:background .15s ease, border-color .15s ease; }
+.quick-mode #quickPagePower .quick-open-overlay:hover { border-color:#90ce62; }
+.quick-mode #quickPagePower .quick-heading { border-bottom:none; padding-bottom:14px; position:relative; }
+.quick-mode #quickPagePower .quick-heading:after {
+  content:""; position:absolute; left:0; bottom:0; height:2px; width:69px;
+  background:#76b900; box-shadow:0 0 14px rgba(118,185,0,.55);
+}
+@media(prefers-reduced-motion:reduce){
+ .quick-mode #quickPagePower .quick-power-card.on .quick-power-symbol,
+ .quick-mode #quickPagePower .quick-power-card.connecting .quick-power-symbol { animation:none; }
+}
+
+/* ADD-ONS PAGE · same OLED stage art direction as Core modules.
+   The empty state is a reserved slot, not a disabled control. */
+.quick-mode #quickPageAddons .quick-empty-addons {
+  position:relative; overflow:hidden; text-align:center;
+  border:1px solid #345027;
+  background:radial-gradient(ellipse at 50% 18%,rgba(118,185,0,.10),transparent 58%),
+    linear-gradient(123deg,#0a0d0a 0%,#0d120c 62%,#111a0e 100%);
+  box-shadow:inset 0 0 35px rgba(118,185,0,.03);
+}
+.quick-mode #quickPageAddons .quick-empty-addons:before {
+  content:""; position:absolute; top:0; left:0; right:0; height:2px;
+  background:linear-gradient(90deg,transparent,rgba(118,185,0,.55) 30%,rgba(118,185,0,.55) 70%,transparent);
+  opacity:.7;
+}
+.quick-mode #quickPageAddons .quick-addon-grid {
+  position:absolute; left:50%; bottom:-88px; width:78%; height:170px; opacity:.30;
+  transform:translateX(-50%) perspective(390px) rotateX(56deg);
+  background-image:
+    linear-gradient(rgba(118,185,0,.19) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(118,185,0,.19) 1px,transparent 1px);
+  background-size:37px 37px;
+}
+.quick-mode #quickPageAddons .quick-addon-corner {
+  position:absolute; z-index:3; width:15px; height:15px;
+  border:1px solid #79bc15; pointer-events:none;
+}
+.quick-mode #quickPageAddons .quick-addon-corner.c1{left:-1px;top:-1px;border-right:0;border-bottom:0;}
+.quick-mode #quickPageAddons .quick-addon-corner.c2{right:-1px;top:-1px;border-left:0;border-bottom:0;}
+.quick-mode #quickPageAddons .quick-addon-corner.c3{left:-1px;bottom:-1px;border-right:0;border-top:0;}
+.quick-mode #quickPageAddons .quick-addon-corner.c4{right:-1px;bottom:-1px;border-left:0;border-top:0;}
+.quick-mode #quickPageAddons .quick-empty-icon,
+.quick-mode #quickPageAddons .quick-empty-addons h2,
+.quick-mode #quickPageAddons .quick-empty-addons p { position:relative; z-index:2; }
+.quick-mode #quickPageAddons .quick-empty-icon {
+  color:rgba(163,230,53,.85); text-shadow:0 0 18px rgba(118,185,0,.35);
+}
+.quick-mode #quickPageAddons .quick-empty-addons h2 {
+  color:#f4f8f0; text-shadow:0 1px 20px rgba(118,185,0,.18);
+}
+.quick-nav-hint { color:#768c71; font-size:10px; letter-spacing:.5px;
+  padding:6px 11px 0; }
+@media (max-width:810px) { .quick-nav-hint { display:none; } }
+
+/* Launcher shell and power workspace. Keep the native controls and state
+   bindings intact; this layout only groups the existing information. */
+.quick-mode #titlebar { height:46px; flex:0 0 46px; padding-left:22px; }
+.quick-mode .titlebar-context { color:#b2beb0; font-family:'Segoe UI',MiSansThai,sans-serif;
+  font-size:11px; font-weight:600; letter-spacing:1px; text-transform:uppercase; white-space:nowrap; }
+.quick-mode .quick-sidebar { width:214px; flex-basis:214px; padding:25px 12px 15px;
+  background:#131815; border-right-color:#2b362d; }
+.quick-mode .quick-menu-caption { color:#91a28e; font-size:10px; margin:0 10px 12px; }
+.quick-mode .quick-nav-button { min-height:45px; margin-bottom:5px; padding-left:11px;
+  font-size:12px; color:#b8c7b6; }
+.quick-mode .quick-nav-button.active { background:#243024; color:#f5f8f2; }
+.quick-mode .quick-nav-icon { width:18px; font-size:18px; margin-right:9px; }
+.quick-mode .quick-nav-chevron { font-size:16px; }
+.quick-mode .quick-nav-hint { color:#8a9a87; font-size:11px; padding-top:8px; }
+.quick-mode .quick-sidebar-footer { color:#96aa91; font-size:10px; }
+.quick-mode .quick-main { padding:28px 34px 25px; }
+.quick-mode #quickPagePower.active { display:flex; flex-direction:column; justify-content:center; min-height:100%; }
+.quick-mode #quickPagePower .quick-heading { margin-bottom:20px; padding-bottom:17px; }
+.quick-mode #quickPagePower .quick-heading h1 { margin:0 0 5px; font-size:27px; }
+.quick-mode #quickPagePower .quick-heading p { color:#b5c3b1; font-size:13px; }
+.quick-mode #quickPagePower .quick-heading:after { width:46px; box-shadow:none; }
+.quick-mode #quickPagePower .quick-power-card { display:block; min-height:0; padding:0;
+  border:1px solid #3c5038; border-left:3px solid #76b900;
+  background:linear-gradient(115deg,#19221a,#121814); box-shadow:none; }
+.quick-mode #quickPagePower .quick-power-card.on { box-shadow:none; border-color:#527344; border-left-color:#8dca1d; }
+.quick-mode #quickPagePower .quick-power-row { display:flex; align-items:center; min-height:120px; padding:22px 24px; }
+.quick-mode #quickPagePower .quick-power-symbol { flex:0 0 58px; width:58px; height:58px;
+  margin-right:19px; border:1px solid #526a47; background:#1c2a1b; font-size:38px; }
+.quick-mode #quickPagePower .quick-power-card.on .quick-power-symbol,
+.quick-mode #quickPagePower .quick-power-card.connecting .quick-power-symbol { animation:none; box-shadow:none; }
+.quick-mode #quickPagePower .quick-power-details h2 { margin:5px 0 4px; font-size:21px; }
+.quick-mode #quickPagePower .quick-power-details p { max-width:none; color:#b6c4b1; font-size:12px; }
+.quick-mode #quickPagePower .quick-power-button { min-width:134px; min-height:42px; margin-left:20px;
+  font-family:'Segoe UI',MiSansThai,sans-serif; font-size:13px; }
+.quick-mode #quickPagePower .quick-utility-row { display:flex; align-items:center; flex-wrap:nowrap;
+  min-height:65px; margin:0; padding:12px 24px; border-top:1px solid #354334; }
+.quick-mode #quickPagePower .quick-service-info { display:flex; align-items:center; flex:1 1 auto; min-width:0; }
+.quick-mode #quickPagePower .quick-service-mark { display:block; flex:0 0 6px; width:6px; height:6px;
+  margin-right:10px; background:#879386; }
+.quick-mode #quickPagePower .quick-subtle { color:#b8c5b4; font-size:13px; line-height:1.45; }
+.quick-mode #quickPagePower .quick-open-overlay { min-width:134px; min-height:38px; margin:0 0 0 16px;
+  padding:0 14px; background:#1a261a; border-color:#586d50;
+  font-family:'Segoe UI',MiSansThai,sans-serif; font-size:12px; }
+.quick-mode #quickPagePower .quick-notice { margin:16px 0 0; padding:9px 12px; font-size:12px;
+  line-height:1.5; color:#aebcac; background:rgba(22,31,23,.7); border-left-color:#61775a; }
+@media (max-width:1000px) {
+  .quick-mode .quick-sidebar { width:180px; flex-basis:180px; }
+  .quick-mode .quick-main { padding:24px; }
+  .quick-mode #quickPagePower .quick-power-row { padding:20px; }
+  .quick-mode #quickPagePower .quick-utility-row { padding:12px 20px; }
+}
+@media (max-width:810px) {
+  .quick-mode .titlebar-context { display:none; }
+  .quick-mode .quick-sidebar { width:154px; flex-basis:154px; padding:18px 7px; }
+  .quick-mode .quick-nav-button { padding-left:7px; font-size:11px; }
+  .quick-mode .quick-nav-icon { width:16px; font-size:15px; margin-right:5px; }
+  .quick-mode .quick-main { padding:16px; }
+  .quick-mode #quickPagePower .quick-power-row { flex-wrap:wrap; padding:18px; }
+  .quick-mode #quickPagePower .quick-power-button { width:100%; margin:16px 0 0; }
+  .quick-mode #quickPagePower .quick-utility-row { flex-wrap:wrap; padding:14px 18px; }
+  .quick-mode #quickPagePower .quick-service-info { flex:0 0 100%; margin-bottom:12px; }
+  .quick-mode #quickPagePower .quick-open-overlay { margin-left:0; }
+}
+
+/* Main-Menu reference: dark hero, bright green actions and framed status.
+   The frame is decorative; all status and controls still use live bindings. */
+.quick-mode #titlebar { background:#0a0a0a; border-bottom-color:#242424; }
+.quick-mode .quick-layout { background:#050605; }
+.quick-mode .quick-sidebar { background:#0c0e0c; border-right-color:#272d24; }
+.quick-mode .quick-nav-button { color:#aeb7aa; }
+.quick-mode .quick-nav-button:hover { background:#182013; }
+.quick-mode .quick-nav-button.active { background:linear-gradient(90deg,rgba(118,185,0,.22),rgba(118,185,0,.035)); }
+.quick-mode .quick-main { background-color:#050605;
+  background-image:radial-gradient(ellipse at 35% 34%,rgba(118,185,0,.09),transparent 65%); }
+.quick-mode #quickPagePower.active { max-width:1000px; justify-content:center; }
+.quick-mode #quickPagePower .quick-heading { margin-bottom:26px; padding:0; }
+.quick-mode #quickPagePower .quick-heading:after { display:none; }
+.quick-mode #quickPagePower .quick-heading h1 { color:#fff; font-size:42px; line-height:1.13;
+  letter-spacing:-.5px; margin:0 0 10px; }
+.quick-mode #quickPagePower .quick-heading p { color:#aab4a7; font-size:15px; line-height:1.5; }
+.quick-mode #quickPagePower .quick-power-card,
+.quick-mode #quickPagePower .quick-power-card.on { border:1px solid rgba(118,185,0,.48);
+  background:linear-gradient(145deg,rgba(118,185,0,.12),rgba(8,10,8,.97) 52%,rgba(118,185,0,.06));
+  box-shadow:0 0 38px rgba(118,185,0,.10),inset 0 0 35px rgba(118,185,0,.035); }
+.quick-mode #quickPagePower .quick-power-card:before { display:none; }
+.quick-home-runway { height:3px; background:repeating-linear-gradient(90deg,#76b900 0,#76b900 26px,transparent 26px,transparent 52px); opacity:.85; }
+.quick-home-corner { position:absolute; width:17px; height:17px; border:2px solid #76b900; z-index:2; pointer-events:none; }
+.quick-home-corner.c1 { top:-1px; left:-1px; border-right:0; border-bottom:0; }
+.quick-home-corner.c2 { top:-1px; right:-1px; border-left:0; border-bottom:0; }
+.quick-home-corner.c3 { bottom:-1px; left:-1px; border-right:0; border-top:0; }
+.quick-home-corner.c4 { bottom:-1px; right:-1px; border-left:0; border-top:0; }
+.quick-mode #quickPagePower .quick-power-row { min-height:150px; padding:26px 30px; }
+.quick-mode #quickPagePower .quick-power-symbol { flex:0 0 66px; width:66px; height:66px; margin-right:22px;
+  border:1px solid rgba(118,185,0,.48); background:rgba(118,185,0,.08); color:#8bd20b; font-size:43px; }
+.quick-mode #quickPagePower .quick-eyebrow { background:#76b900; color:#090b08; padding:3px 8px; letter-spacing:1px; }
+.quick-mode #quickPagePower .quick-power-details h2 { color:#fff; font-size:24px; margin:9px 0 4px; }
+.quick-mode #quickPagePower .quick-power-card.on .quick-power-details h2 { color:#b1ef43; }
+.quick-mode #quickPagePower .quick-power-details p { color:#b4bcb0; font-size:13px; }
+.quick-mode #quickPagePower .quick-power-button { min-width:155px; min-height:48px; color:#090c06;
+  background:#8bcf0a; border-color:#8bcf0a; font-size:13px; font-weight:800;
+  box-shadow:0 0 22px rgba(118,185,0,.22); }
+.quick-mode #quickPagePower .quick-power-card.on .quick-power-button { background:transparent; color:#dff5c6;
+  border-color:#729548; box-shadow:none; }
+.quick-mode #quickPagePower .quick-utility-row { min-height:64px; padding:12px 30px; border-color:rgba(118,185,0,.22); }
+.quick-mode #quickPagePower .quick-open-overlay { color:#a8e43b; background:rgba(118,185,0,.08); border-color:#526f36; }
+.quick-mode #quickPagePower .quick-open-overlay:hover { background:rgba(118,185,0,.18); border-color:#8acb19; }
+.quick-mode #quickPagePower .quick-notice { color:#a0aa9d; background:transparent;
+  border-left-color:#4e6c2f; padding:6px 12px; margin-top:18px; }
+@media (max-width:1000px) {
+  .quick-mode #quickPagePower .quick-heading h1 { font-size:36px; }
+  .quick-mode #quickPagePower .quick-power-row { padding:22px; }
+  .quick-mode #quickPagePower .quick-utility-row { padding:12px 22px; }
+}
+@media (max-width:810px) {
+  .quick-mode #quickPagePower.active { justify-content:flex-start; }
+  .quick-mode #quickPagePower .quick-heading { margin:12px 0 20px; }
+  .quick-mode #quickPagePower .quick-heading h1 { font-size:30px; }
+  .quick-mode #quickPagePower .quick-power-row { min-height:0; padding:18px; }
+  .quick-mode #quickPagePower .quick-power-symbol { flex-basis:52px; width:52px; height:52px; margin-right:14px; font-size:34px; }
+  .quick-mode #quickPagePower .quick-power-details h2 { font-size:19px; }
+  .quick-mode #quickPagePower .quick-power-button { width:100%; margin:16px 0 0; }
+  .quick-mode #quickPagePower .quick-utility-row { padding:14px 18px; }
+}

@@ -716,6 +716,11 @@ Namespace DulukaEngine.Recording
                 If Not _liveMux.Start() Then
                     Throw New Exception("LiveMux failed to start (ffmpeg) — session aborted")
                 End If
+                ' Single-pass finalize: with sidecar audio, skip the internal
+                ' faststart remux at stop — the P3-D second pass reads the
+                ' fragmented file directly and writes the final MP4 (audio
+                ' fold + faststart) in one pass, halving finalize I/O.
+                If sidecarMode Then _liveMux.SkipFaststartRemux = True
                 If Not sidecarMode Then
                     _sysAudioEngineSink?.AttachMux(_liveMux)
                     _micAudioEngineSink?.AttachMux(_liveMux)
@@ -1484,6 +1489,36 @@ Namespace DulukaEngine.Recording
                 result.MuxedPacketCount = media.Packets
                 If Not media.Verified AndAlso Not media.VerificationPending Then result.ErrorMessage = "session_media_verification_failed:" & media.Reason
                 PreserveTerminalVideoFault(result)
+                ' 2026-11-01 black-content gate: nvlddmkm device-suspend storms
+                ' make the duplication rebuild loop deliver black frames, and a
+                ' short session that runs entirely inside a storm encodes a
+                ' decodable but 100% black MP4. Decodability is NOT footage —
+                ' before the session may claim Saved, a bounded full-decode
+                ' blackdetect pass must show real content. All-black fails the
+                ' session honestly and the garbage file plus its WAV sidecars
+                ' are removed. Only short recordings get the decode budget:
+                ' the storms last seconds, so rapid-press clips are exactly
+                ' the exposed class. Runs HERE (single-threaded Run) so every
+                ' consumer — saved toast, ConfirmActual, REST evidence, status
+                ' poll — reads the same gated result without racing.
+                If result.Pass AndAlso result.MuxVideoDurationSec > 0 AndAlso
+                   result.MuxVideoDurationSec <= 30.0R Then
+                    ' The deep decode inside VerifyNative already measured
+                    ' luminance (blackdetect) — reuse that evidence here; a
+                    ' second decode would needlessly extend the command-gate
+                    ' finalize lockout between rapid record toggles.
+                    Dim blackRatio As Double = If(media.ContentBlackRatio.HasValue, media.ContentBlackRatio.Value, 0.0R)
+                    If media.ContentAllBlack OrElse blackRatio >= 0.98R Then
+                        result.ErrorMessage = "capture_content_all_black"
+                        result.MediaVerificationReason = "content_all_black"
+                        result.FileExists = False
+                        Try : File.Delete(_config.OutputPath) : Catch : End Try
+                        Try : File.Delete(_config.OutputPath & ".sys.wav") : Catch : End Try
+                        Try : File.Delete(_config.OutputPath & ".mic.wav") : Catch : End Try
+                        Try : File.Delete(_config.OutputPath & ".videoonly.mp4") : Catch : End Try
+                        _logger.Warning($"[session] content gate: ALL-BLACK capture removed (blackRatio={blackRatio:0.000}) — {_config.OutputPath}")
+                    End If
+                End If
                 result.FinalizationState = If(result.Pass, "Saved", If(media.VerificationPending AndAlso String.IsNullOrWhiteSpace(result.ErrorMessage),
                     "VerificationPending", If(result.FileExists AndAlso result.FramesEncoded > 0, "Partial", "Failed")))
                 Threading.Volatile.Write(_sessionLifecycleState, result.FinalizationState)
@@ -1545,9 +1580,68 @@ Namespace DulukaEngine.Recording
                 Try : sink?.Dispose() : Catch : End Try
                 Try : wavStoppedEvent.Dispose() : Catch : End Try
                 Try : micStoppedEvent.Dispose() : Catch : End Try
+                ' Sidecar WAVs/videoonly are fold intermediates; on any exit
+                ' that ended WITHOUT the fold consuming them they are orphans
+                ' (the 2026-11-01 4KB .sys.wav pileup from failed sessions).
+                ' Only a non-passing session can still own them here — the
+                ' success path's fold deletes them inline.
+                If Not result.Pass Then
+                    Try : File.Delete(_config.OutputPath & ".sys.wav") : Catch : End Try
+                    Try : File.Delete(_config.OutputPath & ".mic.wav") : Catch : End Try
+                    Try : File.Delete(_config.OutputPath & ".videoonly.mp4") : Catch : End Try
+                End If
             End Try
 
             Return result
+        End Function
+
+        ''' <summary>
+        ''' 2026-11-01 black-content probe: bounded full-decode luminance check
+        ''' for short recordings. Runs the CPU decoder (-xerror, no NVDEC —
+        ''' corruption must fail) with the blackdetect filter and sums the
+        ''' black segment durations against the known muxed duration. A spawn,
+        ''' timeout or decode failure returns 0 — the session keeps its
+        ''' existing honest failure path; this probe only ever removes a
+        ''' would-be-false success, never a real one.
+        ''' </summary>
+        Private Function ProbeContentBlackRatio(path As String, durationSec As Double) As Double
+            Try
+                If Not File.Exists(path) OrElse durationSec <= 0 Then Return 0
+                Dim probePsi As New ProcessStartInfo With {
+                    .FileName = _config.FFmpegPath,
+                    .Arguments = $"-nostdin -hide_banner -nostats -loglevel info -xerror -i ""{path}""" &
+                                 $" -map 0:v:0 -an -vf blackdetect=d=0.1:pix_th=0.10 -f null -",
+                    .UseShellExecute = False,
+                    .RedirectStandardError = True,
+                    .CreateNoWindow = True
+                }
+                Using proc As Process = Process.Start(probePsi)
+                    Try : _config.OnProcessStarted?.Invoke(proc) : Catch : End Try
+                    Dim errTask As System.Threading.Tasks.Task(Of String) = proc.StandardError.ReadToEndAsync()
+                    If Not proc.WaitForExit(15000) Then
+                        Try : proc.Kill() : proc.WaitForExit(2000) : Catch : End Try
+                        Return 0
+                    End If
+                    Dim stderr As String = If(errTask.Wait(1000), errTask.Result, "")
+                    If proc.ExitCode <> 0 Then Return 0
+                    Dim blackTotal As Double = 0
+                    For Each rawLine In stderr.Split(ControlChars.Lf)
+                        Dim lineText = rawLine.Trim()
+                        Dim idx = lineText.IndexOf("black_duration:", StringComparison.Ordinal)
+                        If idx >= 0 Then
+                            Dim value As Double
+                            If Double.TryParse(lineText.Substring(idx + "black_duration:".Length).Trim(),
+                                               Globalization.NumberStyles.Float,
+                                               Globalization.CultureInfo.InvariantCulture, value) Then
+                                blackTotal += value
+                            End If
+                        End If
+                    Next
+                    Return blackTotal / durationSec
+                End Using
+            Catch
+                Return 0
+            End Try
         End Function
 
         ''' <summary>

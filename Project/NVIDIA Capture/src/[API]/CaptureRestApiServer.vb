@@ -273,6 +273,106 @@ Partial Public Class UI_Engine
         End Select
     End Function
 
+    ' Shared finalize for both stop paths: builds the media evidence and the
+    ' last-recording-result contract, and stores it for later status reads.
+    Private Function FinalizeStopEvidence(owner As String, outputPath As String, stopped As Boolean) As String
+        Dim mediaEvidence As CaptureMediaInspector.Evidence = Nothing
+        Dim nativeResult = If(owner = "Duluka", _recordingEngine?.GetStatus()?.LastSessionResult, Nothing)
+        Dim legacyCompletion = _legacyCaptureEngine?.LastCompletion
+        Dim ownerPassed = stopped AndAlso If(owner = "Duluka", nativeResult IsNot Nothing AndAlso nativeResult.Pass,
+            legacyCompletion IsNot Nothing AndAlso legacyCompletion.Succeeded AndAlso
+            String.Equals(legacyCompletion.OutputPath, outputPath, StringComparison.OrdinalIgnoreCase))
+        ' 2026-11-01 save-latency fast path: the Duluka session's own verifier
+        ' already ran the identical strict full decode (blackdetect included),
+        ' the stream-count validation and the packet/frame scan over this exact
+        ' file as its Pass condition. Re-running both passes here doubled the
+        ' save latency (≈2x the duration-scaled decode budget on long
+        ' recordings) without adding any evidence.
+        Dim sessionVerifiedMedia As Boolean = owner = "Duluka" AndAlso
+            nativeResult IsNot Nothing AndAlso nativeResult.Pass AndAlso
+            nativeResult.FullDecodeVerified AndAlso File.Exists(outputPath)
+        Dim mediaVerified As Boolean
+        Dim audioPolicyVerified As Boolean
+        Dim audioRequestKnown = String.Equals(outputPath, _directRestRequestedOutputPath, StringComparison.OrdinalIgnoreCase)
+        Dim expectedAudioStreams = If(_directRestSeparateAudioTracksRequested,
+            If(_directRestSystemAudioRequested, 1, 0) + If(_directRestMicrophoneRequested, 1, 0),
+            If(_directRestSystemAudioRequested OrElse _directRestMicrophoneRequested, 1, 0))
+        If sessionVerifiedMedia Then
+            mediaVerified = True
+            audioPolicyVerified = audioRequestKnown
+        Else
+            If File.Exists(outputPath) Then
+                Dim probePath = ""
+                Try
+                    If _settings IsNot Nothing AndAlso
+                       Not String.IsNullOrWhiteSpace(_settings.FFmpegPath) Then
+                        probePath = IO.Path.Combine(IO.Path.GetDirectoryName(_settings.FFmpegPath), "ffprobe.exe")
+                    End If
+                Catch
+                End Try
+                If Not File.Exists(probePath) Then probePath = AppLayout.P("FFmpeg", "ffprobe.exe")
+                mediaEvidence = CaptureMediaInspector.Inspect(outputPath, probePath)
+                ' Full decode is bounded to short acceptance recordings.
+                ' Longer files remain explicitly pending; a packet scan is not full decode.
+                If mediaEvidence.Verified AndAlso mediaEvidence.DurationSec.HasValue AndAlso
+                   mediaEvidence.DurationSec.Value <= 30 Then
+                    Dim ffmpegPath = If(_settings?.FFmpegPath, AppLayout.P("FFmpeg", "ffmpeg.exe"))
+                    mediaEvidence = CaptureMediaInspector.InspectWithVideoDecode(outputPath, probePath, ffmpegPath)
+                End If
+            End If
+            mediaVerified = mediaEvidence IsNot Nothing AndAlso mediaEvidence.Verified AndAlso
+                ((mediaEvidence.VideoDecodeChecked AndAlso mediaEvidence.VideoDecodeVerified) OrElse
+                 (nativeResult IsNot Nothing AndAlso nativeResult.FullDecodeVerified))
+            audioPolicyVerified = audioRequestKnown AndAlso mediaEvidence IsNot Nothing AndAlso
+                mediaEvidence.AudioStreams = expectedAudioStreams
+        End If
+        Dim saved = ownerPassed AndAlso mediaVerified AndAlso audioPolicyVerified
+        If saved Then _restLastFile = outputPath
+        Dim finalization = If(saved, "Saved", If(File.Exists(outputPath), "Partial", "Failed"))
+        If nativeResult IsNot Nothing AndAlso nativeResult.FinalizationState = "Cancelled" Then finalization = "Cancelled"
+        Dim response = New With {
+            .stopped = stopped, .backend = owner,
+            .file = If(File.Exists(outputPath), outputPath, ""),
+            .saved = saved, .finalizationState = finalization,
+            .hardwareVerified = False, .mediaVerified = mediaVerified,
+            .audioPolicyVerified = audioPolicyVerified, .audioRequestKnown = audioRequestKnown,
+            .expectedAudioStreams = If(audioRequestKnown, CType(expectedAudioStreams, Integer?), Nothing),
+            .verificationState = If(saved, "full_video_decode_and_audio_stream_policy",
+                If(mediaEvidence IsNot Nothing AndAlso mediaEvidence.Verified AndAlso Not mediaVerified,
+                   "full_decode_pending", "media_or_session_failed")),
+            .systemAudioRequestedAtStart = _directRestSystemAudioRequested,
+            .microphoneRequestedAtStart = _directRestMicrophoneRequested,
+            .media = mediaEvidence,
+            .nativeSessionResult = nativeResult,
+            .legacyCompletion = If(owner = "FFmpeg", legacyCompletion, Nothing),
+            .error = If(saved, "", If(stopped, "recording_not_verified_saved", "stop_or_finalize_failed"))
+        }
+        _restLastRecordingResult = response
+        DebugLog("[CaptureRestApi] stop finalize: saved=" & saved.ToString() &
+            " mediaVerified=" & mediaVerified.ToString() &
+            " fastPath=" & sessionVerifiedMedia.ToString() &
+            " file=" & If(File.Exists(outputPath), outputPath, "<missing>"))
+        Return JsonSerializer.Serialize(response)
+    End Function
+
+    ' Container quick-ack continuation: runs the real stop + finalize after
+    ' the HTTP reply already accepted the edge. Holds the command gate until
+    ' finalize ends so start/stop stay serialized.
+    Private Sub FinishContainerStopInBackground(owner As String, outputPath As String)
+        Try
+            Dim stopped As Boolean = False
+            Try
+                Dim work As Task(Of Boolean) = OnCaptureUiAsync(Function() StopRestOnUi())
+                If work.Wait(TimeSpan.FromSeconds(30)) Then stopped = work.GetAwaiter().GetResult()
+            Catch ex As Exception
+                DebugLog("[CaptureRestApi] container stop dispatch failed: " & ex.Message)
+            End Try
+            FinalizeStopEvidence(owner, outputPath, stopped)
+        Finally
+            _directRestCommandGate.Release()
+        End Try
+    End Sub
+
     Private Function HandleRestRequest(method As String, path As String, body As String) As String
         Try
             If path = "/health" AndAlso method = "GET" Then
@@ -398,12 +498,24 @@ Partial Public Class UI_Engine
                 Return "{""started"":false,""error"":""record_command_mode_mismatch""}"
             End If
             If (path = "/record/start" OrElse path = "/record/container/start") AndAlso method = "POST" Then
-                If Not _directRestCommandGate.Wait(0) Then
+                    Dim swStart = Stopwatch.StartNew()
+                    DebugLog("[CaptureRestApi] container-start received (gate next)")
+                If Not _directRestCommandGate.Wait(TimeSpan.FromSeconds(10)) Then
+                    ' 2026-11-01: a start edge landing inside the previous
+                    ' session's finalize WAITS (bounded) instead of failing —
+                    ' rapid RecordToggle re-presses must queue-and-go, not
+                    ' surface as bogus "recording failed" errors.
                     Return "{""started"":false,""error"":""direct_rest_command_busy""}"
                 End If
                 Try
+                    DebugLog("[CaptureRestApi] start timing: gate+confirm=" & swStart.ElapsedMilliseconds & "ms")
+                    swStart.Restart()
                 Dim requested = RestConfiguredRoute()
+                DebugLog("[CaptureRestApi] start timing: route=" & swStart.ElapsedMilliseconds & "ms")
+                swStart.Restart()
                 Dim savedSettings = CaptureSettings.Load(_configPath)
+                DebugLog("[CaptureRestApi] start timing: settings=" & swStart.ElapsedMilliseconds & "ms")
+                swStart.Restart()
                 _restRequestedConfiguration = New With {
                     .engine = OverlayConfig.GetEngineMode(),
                     .captureApi = savedSettings.CaptureMethod, .encoder = savedSettings.Encoder,
@@ -415,9 +527,13 @@ Partial Public Class UI_Engine
                 If requested.Kind <> "Duluka" AndAlso requested.Kind <> "FFmpeg" Then
                     Return "{""started"":false,""error"":""direct_http_backend_not_supported""}"
                 End If
+                DebugLog("[CaptureRestApi] start timing: settings+truth=" & swStart.ElapsedMilliseconds & "ms")
+                swStart.Restart()
                 If RestRecording() Then
                     Return "{""started"":false,""error"":""already_recording""}"
                 End If
+                DebugLog("[CaptureRestApi] start timing: restrecording=" & swStart.ElapsedMilliseconds & "ms")
+                swStart.Restart()
                 If requested.Kind = "FFmpeg" Then
                     Dim effective As CaptureSettings = CaptureSettings.Load(_configPath)
                     Dim capabilities As FFmpegRuntimeProbe.Result = FFmpegRuntimeProbe.Inspect(effective.FFmpegPath)
@@ -431,6 +547,7 @@ Partial Public Class UI_Engine
                     End If
                 End If
                 Dim outPath As String = ResolveRecordOutputPath()
+                    DebugLog("[CaptureRestApi] start timing: pre-dispatch=" & swStart.ElapsedMilliseconds & "ms")
                 Dim work As Task(Of Boolean) = OnCaptureUiAsync(Function() StartRestOnUi(requested, outPath))
                 If Not work.Wait(TimeSpan.FromSeconds(15)) Then
                     Return "{""started"":false,""error"":""start_status_pending_timeout""}"
@@ -455,6 +572,9 @@ Partial Public Class UI_Engine
                 If Not _directRestCommandGate.Wait(0) Then
                     Return "{""stopped"":false,""error"":""direct_rest_command_busy""}"
                 End If
+                ' The quick-ack path hands the gate to the background
+                ' continuation; the blocking path releases it below.
+                Dim releaseOnExit As Boolean = True
                 Try
                 Dim owner As String = RestLifecycleOwner()
                 If owner = "" Then Return "{""stopped"":false,""error"":""not_recording""}"
@@ -463,70 +583,24 @@ Partial Public Class UI_Engine
                 End If
                 Dim outputPath As String = If(owner = "FFmpeg",
                     If(_legacyCaptureEngine?.OutputFile, ""), _newEngineSessionOutputPath)
+                If path = "/record/container/stop" Then
+                    ' Quick-ack: accept the stop edge and reply before finalize
+                    ' completes. The gate stays held by the background
+                    ' continuation until finalize ends, so start/stop remain
+                    ' serialized; the session-end watcher owns the saved
+                    ' evidence and the saved broadcast at real completion.
+                    releaseOnExit = False
+                    Task.Run(Sub() FinishContainerStopInBackground(owner, outputPath))
+                    Return "{""accepted"":true,""stopped"":false,""finalizationState"":""Finalizing"",""quickAck"":true,""error"":""""}"
+                End If
                 Dim work As Task(Of Boolean) = OnCaptureUiAsync(Function() StopRestOnUi())
                 If Not work.Wait(TimeSpan.FromSeconds(30)) Then
                     Return "{""stopped"":false,""error"":""stop_status_pending_timeout""}"
                 End If
                 Dim stopped As Boolean = work.GetAwaiter().GetResult()
-                Dim mediaEvidence As CaptureMediaInspector.Evidence = Nothing
-                Dim nativeResult = If(owner = "Duluka", _recordingEngine?.GetStatus()?.LastSessionResult, Nothing)
-                Dim legacyCompletion = _legacyCaptureEngine?.LastCompletion
-                Dim ownerPassed = stopped AndAlso If(owner = "Duluka", nativeResult IsNot Nothing AndAlso nativeResult.Pass,
-                    legacyCompletion IsNot Nothing AndAlso legacyCompletion.Succeeded AndAlso
-                    String.Equals(legacyCompletion.OutputPath, outputPath, StringComparison.OrdinalIgnoreCase))
-                If File.Exists(outputPath) Then
-                    Dim probePath = ""
-                    Try
-                        If _settings IsNot Nothing AndAlso
-                           Not String.IsNullOrWhiteSpace(_settings.FFmpegPath) Then
-                            probePath = IO.Path.Combine(IO.Path.GetDirectoryName(_settings.FFmpegPath), "ffprobe.exe")
-                        End If
-                    Catch
-                    End Try
-                    If Not File.Exists(probePath) Then probePath = AppLayout.P("FFmpeg", "ffprobe.exe")
-                    mediaEvidence = CaptureMediaInspector.Inspect(outputPath, probePath)
-                    ' Full decode is bounded to short acceptance recordings.
-                    ' Longer files remain explicitly pending; a packet scan is not full decode.
-                    If mediaEvidence.Verified AndAlso mediaEvidence.DurationSec.HasValue AndAlso
-                       mediaEvidence.DurationSec.Value <= 30 Then
-                        Dim ffmpegPath = If(_settings?.FFmpegPath, AppLayout.P("FFmpeg", "ffmpeg.exe"))
-                        mediaEvidence = CaptureMediaInspector.InspectWithVideoDecode(outputPath, probePath, ffmpegPath)
-                    End If
-                End If
-                Dim mediaVerified = mediaEvidence IsNot Nothing AndAlso mediaEvidence.Verified AndAlso
-                    ((mediaEvidence.VideoDecodeChecked AndAlso mediaEvidence.VideoDecodeVerified) OrElse
-                     (nativeResult IsNot Nothing AndAlso nativeResult.FullDecodeVerified))
-                Dim audioRequestKnown = String.Equals(outputPath, _directRestRequestedOutputPath, StringComparison.OrdinalIgnoreCase)
-                Dim expectedAudioStreams = If(_directRestSeparateAudioTracksRequested,
-                    If(_directRestSystemAudioRequested, 1, 0) + If(_directRestMicrophoneRequested, 1, 0),
-                    If(_directRestSystemAudioRequested OrElse _directRestMicrophoneRequested, 1, 0))
-                Dim audioPolicyVerified = audioRequestKnown AndAlso mediaEvidence IsNot Nothing AndAlso
-                    mediaEvidence.AudioStreams = expectedAudioStreams
-                Dim saved = ownerPassed AndAlso mediaVerified AndAlso audioPolicyVerified
-                If saved Then _restLastFile = outputPath
-                Dim finalization = If(saved, "Saved", If(File.Exists(outputPath), "Partial", "Failed"))
-                If nativeResult IsNot Nothing AndAlso nativeResult.FinalizationState = "Cancelled" Then finalization = "Cancelled"
-                Dim response = New With {
-                    .stopped = stopped, .backend = owner,
-                    .file = If(File.Exists(outputPath), outputPath, ""),
-                    .saved = saved, .finalizationState = finalization,
-                    .hardwareVerified = False, .mediaVerified = mediaVerified,
-                    .audioPolicyVerified = audioPolicyVerified, .audioRequestKnown = audioRequestKnown,
-                    .expectedAudioStreams = If(audioRequestKnown, CType(expectedAudioStreams, Integer?), Nothing),
-                    .verificationState = If(saved, "full_video_decode_and_audio_stream_policy",
-                        If(mediaEvidence IsNot Nothing AndAlso mediaEvidence.Verified AndAlso Not mediaVerified,
-                           "full_decode_pending", "media_or_session_failed")),
-                    .systemAudioRequestedAtStart = _directRestSystemAudioRequested,
-                    .microphoneRequestedAtStart = _directRestMicrophoneRequested,
-                    .media = mediaEvidence,
-                    .nativeSessionResult = nativeResult,
-                    .legacyCompletion = If(owner = "FFmpeg", legacyCompletion, Nothing),
-                    .error = If(saved, "", If(stopped, "recording_not_verified_saved", "stop_or_finalize_failed"))
-                }
-                _restLastRecordingResult = response
-                Return JsonSerializer.Serialize(response)
+                Return FinalizeStopEvidence(owner, outputPath, stopped)
                 Finally
-                    _directRestCommandGate.Release()
+                    If releaseOnExit Then _directRestCommandGate.Release()
                 End Try
             End If
 
@@ -606,14 +680,26 @@ Partial Public Class UI_Engine
                             Return "{""saved"":false,""error"":""screenshot_confirmation_required""}"
                         End If
                     End Using
+                    Dim swShot = Stopwatch.StartNew()
                     Dim display = CaptureDisplayCatalog.Resolve(
                         AppLayout.Dir, CaptureDisplayCatalog.Enumerate())
+                    Dim resolveMs = swShot.ElapsedMilliseconds
                     Dim ffmpeg = AppLayout.P("FFmpeg", "ffmpeg.exe")
                     If _settings IsNot Nothing AndAlso
                        File.Exists(_settings.FFmpegPath) Then
                         ffmpeg = _settings.FFmpegPath
                     End If
+                    ' FFmpeg one-shot first: proven on this machine (verified
+                    ' all night). The native warm-engine is the fallback — its
+                    ' DuplicateOutput currently fails E_INVALIDARG persistently
+                    ' on this desktop (documented; investigation ongoing).
                     Dim image = CaptureScreenshotEngine.TakeOne(display, ffmpeg)
+                    If Not image.Saved Then
+                        DebugLog("[CaptureRestApi] ffmpeg one-shot failed (" &
+                                 image.ErrorCode & ") — trying native warm engine")
+                        image = NativeScreenshotEngine.TakeInstant(display, ffmpeg)
+                    End If
+                    DebugLog($"[CaptureRestApi] screenshot timing: resolve={resolveMs}ms total={swShot.ElapsedMilliseconds}ms saved={image.Saved}")
                     Return JsonSerializer.Serialize(image)
                 Catch ex As Exception
                     DebugLog("[CaptureRestApi] screenshot refused: " & ex.Message)
@@ -654,17 +740,15 @@ Partial Public Class UI_Engine
         End If
         Dim dir As String = ""
         Try
-            Dim req = DirectCast(Net.WebRequest.Create("http://127.0.0.1:59001/ShadowPlay/v.1.0/RecordPaths"), Net.HttpWebRequest)
-            req.Method = "GET" : req.Timeout = 2500 : req.Proxy = Nothing
-            Using rsp = DirectCast(req.GetResponse(), Net.HttpWebResponse)
-                Dim body As String = ""
-                Using sr As New System.IO.StreamReader(CType(rsp.GetResponseStream(), System.IO.Stream))
-                    body = sr.ReadToEnd()
-                End Using
-                Using doc = System.Text.Json.JsonDocument.Parse(body)
-                    Dim p As System.Text.Json.JsonElement = Nothing
-                    If doc.RootElement.TryGetProperty("videos", p) Then dir = p.GetString()
-                End Using
+            ' RecordPaths: read the unified store directly — the old HTTP call
+            ' to :59001 hit the pairing socket (nothing answers HTTP there)
+            ' and hung the full 2500ms timeout on EVERY record start. The
+            ' store's recordpaths.videos is the same value the UI saves.
+            Using doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(OscStorePath()))
+                Dim p As System.Text.Json.JsonElement = Nothing
+                If doc.RootElement.TryGetProperty("recordpaths", p) AndAlso
+                   p.ValueKind = System.Text.Json.JsonValueKind.Object AndAlso
+                   p.TryGetProperty("videos", p) Then dir = p.GetString()
             End Using
         Catch
         End Try

@@ -69,7 +69,7 @@ public sealed partial class Database : IAsyncDisposable
         return conn;
     }
 
-    public const int SchemaVersion = 4;
+    public const int SchemaVersion = 5;
 
     private static readonly string[] Ddl =
     {
@@ -83,6 +83,7 @@ public sealed partial class Database : IAsyncDisposable
             AccountId TEXT PRIMARY KEY,
             Status TEXT NOT NULL DEFAULT 'Active',
             DisplayName TEXT,
+            Email TEXT,
             CreatedAt TEXT NOT NULL,
             UpdatedAt TEXT NOT NULL,
             ProfileImage TEXT)
@@ -160,6 +161,27 @@ public sealed partial class Database : IAsyncDisposable
             CreatedAt TEXT NOT NULL,
             UpdatedAt TEXT NOT NULL)
         """,
+        // Email password reset (schema v5) — the table stores ONLY the SHA-256
+        // hash of the mailed token, never the token itself; single-use via UsedAt.
+        """
+        CREATE TABLE IF NOT EXISTS EmailResetToken(
+            TokenHash TEXT PRIMARY KEY,
+            AccountId TEXT NOT NULL REFERENCES DulukaAccount(AccountId),
+            CreatedAt TEXT NOT NULL,
+            ExpiresAt TEXT NOT NULL,
+            UsedAt TEXT)
+        """,
+        // Local operator audit trail (schema v5) — every state-changing admin
+        // action lands here so the console can show who did what, when.
+        """
+        CREATE TABLE IF NOT EXISTS AuditLog(
+            Id INTEGER PRIMARY KEY AUTOINCREMENT,
+            At TEXT NOT NULL,
+            Actor TEXT NOT NULL,
+            Action TEXT NOT NULL,
+            Target TEXT,
+            Detail TEXT)
+        """,
         // Indexes are created AFTER the possible v1→v2 table rebuild in
         // Bootstrap (DROP TABLE takes its indexes with it).
     };
@@ -211,6 +233,20 @@ public sealed partial class Database : IAsyncDisposable
             MarkSchemaVersion(4);
         }
 
+        // v4 → v5: account email + email password reset + audit trail. Purely
+        // additive — one nullable column and two new tables; identity, links,
+        // devices, sessions and credentials are untouched. The email is an
+        // OPT-IN recovery address: never an identity anchor (identity matching
+        // stays on the provider link / username anchors).
+        if (GetSchemaVersion() < 5)
+        {
+            if (!AccountTableHasColumn("Email"))
+            {
+                Exec("ALTER TABLE DulukaAccount ADD COLUMN Email TEXT");
+            }
+            MarkSchemaVersion(5);
+        }
+
         using (var cmd = conn.CreateCommand())
         {
             cmd.CommandText = """
@@ -219,6 +255,10 @@ public sealed partial class Database : IAsyncDisposable
                 CREATE INDEX IF NOT EXISTS IX_Session_Account ON AccountSession(AccountId, RevokedAt);
                 CREATE INDEX IF NOT EXISTS IX_Session_Device ON AccountSession(DeviceId, RevokedAt);
                 CREATE INDEX IF NOT EXISTS IX_Link_Account ON AccountProviderLink(AccountId, Status);
+                CREATE UNIQUE INDEX IF NOT EXISTS UX_Account_Email
+                    ON DulukaAccount(Email) WHERE Email IS NOT NULL;
+                CREATE INDEX IF NOT EXISTS IX_Reset_Account ON EmailResetToken(AccountId, UsedAt);
+                CREATE INDEX IF NOT EXISTS IX_Audit_At ON AuditLog(At);
                 """;
             cmd.ExecuteNonQuery();
         }
@@ -954,6 +994,120 @@ public sealed partial class Database : IAsyncDisposable
         }
     }
 
+    // ─── v5: account email + email reset tokens + audit log ────────────────
+    // The email is a DISPLAY + RECOVERY surface only. It is never an identity
+    // anchor: login resolution stays on provider links and native usernames.
+
+    public string? GetAccountEmail(string accountId)
+    {
+        using var conn = OpenConn();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT Email FROM DulukaAccount WHERE AccountId=$a";
+        cmd.Parameters.AddWithValue("$a", accountId);
+        return cmd.ExecuteScalar() as string;
+    }
+
+    /// <summary>Bind or clear the recovery email. Returns false when another
+    /// account already holds that address (unique partial index).</summary>
+    public bool SetAccountEmail(string accountId, string? email)
+    {
+        try
+        {
+            Exec("UPDATE DulukaAccount SET Email=$e, UpdatedAt=$u WHERE AccountId=$a",
+                ("$e", string.IsNullOrWhiteSpace(email) ? null : email!.Trim()),
+                ("$u", DateTimeOffset.UtcNow.ToString("o")),
+                ("$a", accountId));
+            return true;
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException ex)
+            when (ex.SqliteErrorCode == 19) // SQLITE_CONSTRAINT — email already bound
+        {
+            return false;
+        }
+    }
+
+    public string? FindAccountIdByEmail(string email)
+    {
+        using var conn = OpenConn();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT AccountId FROM DulukaAccount WHERE lower(Email)=lower($e) LIMIT 1";
+        cmd.Parameters.AddWithValue("$e", email.Trim());
+        return cmd.ExecuteScalar() as string;
+    }
+
+    /// <summary>Resolve a reset request value: native username OR bound email.
+    /// Returns the AccountId or null — callers respond generically either way
+    /// (no account enumeration).</summary>
+    public string? FindAccountIdByUsernameOrEmail(string value)
+    {
+        var credential = FindNativeCredentialByUsername(UsernamePolicy.Canonicalize(value));
+        if (credential is not null) return credential.AccountId;
+        return FindAccountIdByEmail(value);
+    }
+
+    /// <summary>Create a single-use reset token; returns the RAW token for the
+    /// email body. Only its SHA-256 hash is persisted.</summary>
+    public string CreateEmailResetToken(string accountId, TimeSpan ttl)
+    {
+        var raw = Secrets.NewToken("duluka_rst_");
+        var now = DateTimeOffset.UtcNow;
+        Exec("INSERT INTO EmailResetToken(TokenHash, AccountId, CreatedAt, ExpiresAt) " +
+             "VALUES ($h, $a, $c, $x)",
+            ("$h", Secrets.Sha256Hex(raw)),
+            ("$a", accountId),
+            ("$c", now.ToString("o")),
+            ("$x", now + ttl));
+        return raw;
+    }
+
+    /// <summary>Single-use consume: unknown/expired/used → null.</summary>
+    public string? ConsumeEmailResetToken(string rawToken)
+    {
+        using var conn = OpenConn();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE EmailResetToken SET UsedAt=$u
+            WHERE TokenHash=$h AND UsedAt IS NULL AND ExpiresAt > $now
+            RETURNING AccountId
+            """;
+        cmd.Parameters.AddWithValue("$h", Secrets.Sha256Hex(rawToken));
+        cmd.Parameters.AddWithValue("$u", DateTimeOffset.UtcNow.ToString("o"));
+        cmd.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("o"));
+        return cmd.ExecuteScalar() as string;
+    }
+
+    public void Audit(string actor, string action, string? target = null, string? detail = null)
+    {
+        try
+        {
+            Exec("INSERT INTO AuditLog(At, Actor, Action, Target, Detail) VALUES ($at,$ac,$a,$t,$d)",
+                ("$at", DateTimeOffset.UtcNow.ToString("o")),
+                ("$ac", actor), ("$a", action), ("$t", target), ("$d", detail));
+        }
+        catch (Exception ex)
+        {
+            // Audit must never break the operator action it records.
+            _logger.LogWarning(ex, "Audit write failed for {Action} on {Target}", action, target);
+        }
+    }
+
+    public IReadOnlyList<AuditEntry> AdminListAudit(int limit = 200)
+    {
+        var rows = new List<AuditEntry>();
+        using var conn = OpenConn();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT Id, At, Actor, Action, Target, Detail FROM AuditLog " +
+                          "ORDER BY Id DESC LIMIT $l";
+        cmd.Parameters.AddWithValue("$l", Math.Clamp(limit, 1, 1000));
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+            rows.Add(new AuditEntry(reader.GetInt64(0), reader.GetString(1),
+                reader.GetString(2), reader.GetString(3),
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5)));
+        return rows;
+    }
+
     // ─── infrastructure ─────────────────────────────────────────────────────
 
     private int Exec(string sql, params (string Name, object Value)[] parameters)
@@ -985,3 +1139,5 @@ public sealed partial class Database : IAsyncDisposable
     /// returned automatically when their operation disposes.</summary>
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
+
+public sealed record AuditEntry(long Id, string At, string Actor, string Action, string? Target, string? Detail);

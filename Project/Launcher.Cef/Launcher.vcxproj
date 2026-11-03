@@ -73,7 +73,7 @@
     </ClCompile>
     <Link>
       <AdditionalLibraryDirectories>"$(ProjectDir)..\Overlay On-Screen Control\NVIDIA OSC\obj\wrapper73";"$(CefSdk)Release";%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>libcef_dll_wrapper73.lib;libcef.lib;comctl32.lib;rpcrt4.lib;shlwapi.lib;ws2_32.lib;user32.lib;gdi32.lib;dwmapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>libcef_dll_wrapper73.lib;libcef.lib;comctl32.lib;rpcrt4.lib;shlwapi.lib;ws2_32.lib;user32.lib;gdi32.lib;dwmapi.lib;ole32.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -83,6 +83,7 @@
     <ClCompile Include="src\launcher_query_handler.cpp" />
     <ClCompile Include="src\launcher_supervisor.cpp" />
     <ClCompile Include="src\launcher_http_server.cpp" />
+    <ClCompile Include="src\launcher_intro.cpp" />
     <ClCompile Include="src\launcher_win.cpp" />
     <ClCompile Include="src\launcher_util.cpp" />
   </ItemGroup>
@@ -92,6 +93,7 @@
     <ClInclude Include="src\launcher_query_handler.h" />
     <ClInclude Include="src\launcher_supervisor.h" />
     <ClInclude Include="src\launcher_http_server.h" />
+    <ClInclude Include="src\launcher_intro.h" />
     <ClInclude Include="src\launcher_win.h" />
     <ClInclude Include="src\launcher_util.h" />
     <ClInclude Include="src\launcher_script.h" />

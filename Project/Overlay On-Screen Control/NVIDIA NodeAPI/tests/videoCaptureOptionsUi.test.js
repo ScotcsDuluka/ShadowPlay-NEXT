@@ -344,15 +344,30 @@ test('FFmpeg receives NVIDIA H264/HEVC and Intel QSV only when Capture reports c
   assert.equal(h.requests.length, 0);
 });
 
-test('codec and preset controls live in the native Advanced Capture route', () => {
-  const route = fs.readFileSync(
-    path.join(__dirname, '../osc/Module/Settings/Capture/advanced-capture-route.js'), 'utf8');
-  assert.match(source, /openAdvancedCapture = function/);
-  assert.match(source, /main\.osc-capture-advanced/);
+test('codec and preset controls live on the main Video capture page', () => {
+  // The Advanced Capture entry was retired: the pipeline-design section was a
+  // non-persisted preview, and its live encoder controls moved onto the main
+  // page where they drive the persisted engine settings.
+  assert.match(source, /Live encoder settings:/);
+  assert.match(source, /nv-video-live-codec/);
+  assert.match(source, /captureUi\.encoder/, 'codec select binds the persisted encoder');
+  assert.match(source, /onEncoderChange\(\)/);
+  assert.match(source, /nv-video-live-preset/);
+  assert.match(source, /captureUi\.encoderPreset/, 'preset select binds the persisted preset');
+  assert.match(source, /onPresetChange\(\)/);
+  assert.doesNotMatch(source, /openAdvancedCapture = function/);
+  assert.doesNotMatch(source, /panel\.appendChild\(advancedButton\)/);
   assert.doesNotMatch(source, /panel\.appendChild\(advancedSection\)/);
-  assert.match(route, /captureAdvanced\.encoder/);
-  assert.match(route, /captureAdvanced\.preset/);
-  assert.match(route, /controllerAs:\s*'captureAdvanced'/);
+});
+
+test('native Resolution display is locked to In-game (Native)', () => {
+  // The effective capture resolution is always native; the disconnected GFE
+  // dropdown must show the truth and stay locked, surviving Angular
+  // re-renders (MutationObserver re-assert).
+  assert.match(source, /lockNativeResolutionDisplay/);
+  assert.match(source, /In-game \(Native\)/);
+  assert.match(source, /data-nv-resolution-lock/);
+  assert.match(source, /pointerEvents = 'none'/);
 });
 
 test('Video Settings uses compact static sections, not a nested scrollbar', () => {

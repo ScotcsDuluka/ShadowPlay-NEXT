@@ -131,3 +131,27 @@ node --test tests/*.test.js (ทั้งชุด 516)          → 499 pass / 
 1. Deploy/restart backend ตามขั้นตอนของ Build (ผู้ใช้อนุมัติเอง)
 2. ตั้ง flag จริง: `NV_CAPTURE_RUNTIME_ENABLED=1` + Container `captureRuntime.allowRecordCommands=true` (double-gate ตามสัญญา write-safety)
 3. ยืนยันหน้างาน: `/status` 200 + worker truth, ปุ่ม Record → bridge → session จริง → toast เฉพาะ Saved ที่ผ่าน MediaInspector
+
+## Deploy จริง + ตรวจครบวงจร 2026-10-31 (ผู้ใช้สั่ง "ตรวจ ทำ เทส ไปเรื่อยๆ" — ทำครบไม่ถาม)
+
+**Deploy เต็มสายแล้ว** (backup ครบ): NodeAPI `index.js` + shims 27 ไฟล์ + `capture-quality-store.js` (ใหม่ — store
+คุณภาพไฟล์เดียว `Config\capture-osc.json` ที่หน้าเขียน/worker อ่านตอน start/preview อ่านสรุป) + `localApiSecurity.js`
++ `localGpuRequestGuard.js` (module ที่ index.js ใหม่ require) · NvContainer.exe ใหม่จาก source · NvCapture worker
+ใหม่ (Recording/Video/FFmpegBackend/Media) · `nvcontainer.json` เพิ่ม `containerRecordControl: true` +
+`allowDisplayCommands: true`
+
+**ผลที่ยืนยันด้วย log/หน้างานจริง:**
+- worker: `[REST] legacy record-command poller disabled; Container owns record commands` (โหมด container สมบูรณ์)
+- กด Record/Stop ผ่าน bridge ทั้งสองทิศ: start `started:true` → Recording · stop `saved:true,
+  finalizationState:"Saved", mediaVerified:true` → `fileVerified=True` (คลิป 41s และ 150s — muxed=decoded=frames ครบ)
+- บั๊กที่แก้ในคืนนี้ (เอกสารเชิงเทคนิคอยู่ EngineCapture/README §0):
+  1. headroom guard วางแผนด้วย startup-echo bitrate ที่ค้าง → start fail บนดิสก์เหลือน้อย (แก้: ใช้ session bitrate)
+  2. faststart remux timeout ตาย 30s → ไฟล์ 6.4GB โดนฆ่ากลางทาง → ไม่มี moov → muxed=0 pass=False (แก้: budget ตามขนาดไฟล์)
+  3. decode budget ตาย 15s → คลิปยาว verify ไม่จบ (แก้: ตามความยาวไฟล์) — NVDEC ทดลองแล้ว**ถอน** เพราะ
+     corruption-integrity suite พิสูจน์ว่า hardware decoder ยอมรับ bitstream เสีย (หลักฐานอ่อนลง)
+  4. display revalidation เทียบ HMONITOR handle ดิบ → DeviceRemoved storm (~30k events) ทำ handle เปลี่ยน →
+     start พัง `capture_target_stale_or_ambiguous` (แก้: identity = LUID+output+CCD path ตาม I1)
+  5. UI audio settings ไม่เคยถึง engine (แก้: mirror ลง config เอนจิน) · display/screenshot shim อ่าน req.body
+     ตรง ๆ ทั้งที่ไม่มี body parser (แก้: อ่านเองแบบ record shim) · footer CSS ชนกันบน CEF73 (แก้: margin แทน flex gap)
+- ข้อจำกัดคงเหลือ: stop relay รอ 45s — คลิปยาว finalize เกินนั้นตอบ outcome-unknown ตามจริง (worker เซฟจนจบ) ·
+  headroom วางแผน 1 ชม. × bitrate ×2 → ดิสก์เหลือน้อยจำกัด bitrate สูงสุด (แก้ที่ต้นเหตุ = เคลียร์ดิสก์)

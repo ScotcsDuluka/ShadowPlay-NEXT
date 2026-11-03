@@ -29,19 +29,27 @@
       if(renderChoice===choice&&(ctx||gpu))return;
       // Keep the original canvas instance on first boot (and in mock DOMs).
       if(!ctx&&!gpu&&choice!=='gpu'){
-        renderChoice=choice;ctx=canvas.getContext('2d');return;
+        renderChoice=choice;try{ctx=canvas.getContext('2d');}catch(ignore){ctx=null;}return;
       }
       renderChoice=choice;
       var replacement=document.createElement('canvas');
       if(canvas.parentNode)canvas.parentNode.replaceChild(replacement,canvas);
       canvas=replacement;ctx=null;gpu=null;
-      if(choice==='gpu'&&window.__dulukaBgWebgl)
-        gpu=window.__dulukaBgWebgl.create(canvas);
-      if(!gpu)ctx=canvas.getContext('2d');
+      if(choice==='gpu'&&window.__dulukaBgWebgl){
+        try{gpu=window.__dulukaBgWebgl.create(canvas);}catch(ignore){gpu=null;}
+        if(!gpu){
+          // A failed shader/link may still leave this canvas bound to WebGL.
+          // Canvas 2D fallback needs a fresh surface, not that existing context.
+          replacement=document.createElement('canvas');
+          if(canvas.parentNode)canvas.parentNode.replaceChild(replacement,canvas);
+          canvas=replacement;
+        }
+      }
+      if(!gpu)try{ctx=canvas.getContext('2d');}catch(ignore){ctx=null;}
       if(width&&height){canvas.width=width;canvas.height=height;draw(0);}
     }
     api.setRenderer=selectRenderer;
-    api.getRenderer=function(){return {requested:renderChoice,active:gpu?'webgl':'canvas2d'};};
+    api.getRenderer=function(){return {requested:renderChoice,active:gpu?'webgl':ctx?'canvas2d':'unavailable'};};
     selectRenderer('auto');
     var mouse={x:null,y:null},reduced=window.matchMedia?window.matchMedia('(prefers-reduced-motion: reduce)'):null;
     function initialize(){particles=[];for(var i=0;i<current.particles;i++)particles.push({x:Math.random()*width,y:Math.random()*height,size:Math.random()*.5+1,speedX:Math.random()*1.2-.5,speedY:Math.random()*1.2-.5,opacity:Math.random()*.9+.4});}

@@ -7,13 +7,18 @@ function defaultState() { return M.defaultLayout(); }
 function totalCells(s) {
   return M.geometry(s, 'normal', 1920).cells.length;
 }
-test('native default preserves its 12 occupied Controls and six Groups; Game Profiles starts in palette', () => {
+test('Restore default matches the approved NVIDIA-style arrangement; Game Profiles stays in palette', () => {
   const s = defaultState();
   assert.equal(M.validate(s), true);
   assert.equal(M.count(s), 6);
   assert.deepEqual(s.panels.left.map(x => x.id), ['g1']);
   assert.deepEqual(s.panels.center.map(x => x.id), ['g2','g3','g4','g5']);
   assert.deepEqual(s.panels.right.map(x => x.id), ['g6']);
+  assert.deepEqual(s.panels.left[0].blocks.map(b => b.slots[0]), ['Screenshot', 'Ansel', 'Mods']);
+  assert.deepEqual(s.panels.center.map(g => g.blocks[0].slots[0]), ['InstantReplay', 'ManualRecord', 'Stream', 'Broadcast']);
+  assert.deepEqual(s.panels.right[0].blocks.map(b => b.slots), [
+    ['Performance', 'Mic', 'Camera'], ['Gallery'], ['Settings']
+  ]);
   assert.equal(totalCells(s), 12);
   assert.deepEqual(M.available(s), ['GameProfiles']);
   assert.equal(M.CONTROLS.length, 13);
@@ -62,11 +67,11 @@ test('Game Profiles supports empty Slots, occupied swaps, Settings protection an
   assert.throws(()=>M.placeControl(s,'GameProfiles','g6',2,0),/Move Settings/);
   s=M.placeControl(s,'GameProfiles','g2',0,0);
   assert.equal(M.findControl(s,'GameProfiles').groupId,'g2');
-  assert.deepEqual(M.available(s),['Stream']);
+  assert.deepEqual(M.available(s),['InstantReplay']);
   s=M.placeControl(s,'GameProfiles','g6',2,0);
   assert.equal(M.findControl(s,'Settings').groupId,'g2','assigned Controls can swap with Settings');
   s=M.takeControl(s,'GameProfiles');
-  assert.deepEqual(new Set(M.available(s)),new Set(['Stream','GameProfiles']));
+  assert.deepEqual(new Set(M.available(s)),new Set(['InstantReplay','GameProfiles']));
   s=M.placeControl(s,'GameProfiles','g6',2,0);
   assert.equal(M.available(s).includes('GameProfiles'),false);
   assert.equal(M.validate(s),true);
@@ -95,7 +100,7 @@ test('all three Panels are unrestricted individually, while global Group max sta
   assert.throws(() => M.addGroup(s, 'left'), /Only six Groups/);
   s = M.deleteGroup(s, 'g2');
   assert.equal(M.count(s), 5);
-  assert.deepEqual(M.available(s), ['Stream','GameProfiles']);
+  assert.deepEqual(M.available(s), ['InstantReplay','GameProfiles']);
   s = M.addGroup(s, 'right');
   assert.equal(M.count(s), 6);
   assert.equal(s.panels.right[0].blocks.length, 0);
@@ -157,8 +162,8 @@ test('palette Control fills empty Slot or replaces occupied Slot and returns dis
   s = M.placeControl(s,'Screenshot','g2',0,0);
   assert.equal(M.findControl(s,'Screenshot').groupId,'g2');
   assert.equal(M.available(s).includes('Screenshot'),false);
-  assert.deepEqual(M.available(s),['Stream','GameProfiles']);
-  s = M.placeControl(s,'Stream','g1',0,0);
+  assert.deepEqual(M.available(s),['InstantReplay','GameProfiles']);
+  s = M.placeControl(s,'InstantReplay','g1',0,0);
   assert.deepEqual(M.available(s),['GameProfiles']);
   assert.equal(totalCells(s),12);
 });
@@ -186,17 +191,17 @@ test('displaced palette order follows prior Slots after arbitrary swaps, across 
 
 test('Group deletion and Big replacement return Controls in their previous native order', () => {
   let s = M.placeControl(defaultState(),'ManualRecord','g1',0,0);
-  assert.deepEqual(M.available(M.deleteGroup(s,'g1')),['ManualRecord','Mods','Screenshot','GameProfiles']);
+  assert.deepEqual(M.available(M.deleteGroup(s,'g1')),['ManualRecord','Ansel','Mods','GameProfiles']);
   s = M.changeBlock(s,'g1',1,'big','single');
-  assert.deepEqual(M.available(s),['ManualRecord','Screenshot','GameProfiles']);
-  assert.equal(M.findControl(s,'Mods').groupId,'g1');
+  assert.deepEqual(M.available(s),['ManualRecord','Mods','GameProfiles']);
+  assert.equal(M.findControl(s,'Ansel').groupId,'g1');
 });
 test('changing Group to Big releases displaced controls and rejects loss of Settings', () => {
   let s = defaultState();
   s = M.changeBlock(s,'g1',0,'big','single');
   assert.equal(M.locate(s,'g1').group.blocks.length,1);
   assert.ok(M.available(s).includes('Mods'));
-  assert.ok(M.available(s).includes('ManualRecord'));
+  assert.ok(M.available(s).includes('Ansel'));
   assert.throws(()=>M.changeBlock(defaultState(),'g6',0,'big','single'),/Move Settings/);
 });
 test('Settings cannot be removed, duplicated, or lost when reducing Slot count', () => {
@@ -220,7 +225,7 @@ test('a palette replacement cannot eject Settings and rejected changes leave the
 });
 test('deleting Group releases all normal Controls but not Settings',()=>{
   let s = M.deleteGroup(defaultState(),'g1');
-  assert.deepEqual(M.available(s),['Screenshot','Mods','ManualRecord','GameProfiles']);
+  assert.deepEqual(M.available(s),['Screenshot','Ansel','Mods','GameProfiles']);
   assert.throws(()=>M.deleteGroup(s,'g6'),/Move Settings/);
 });
 test('Group -> Group swap preserves identities across Panels and no duplicate IDs',()=>{

@@ -14,6 +14,10 @@
       - ConsoleDriver / smoke scripts (real recording, privacy gates)
       - LegacyCompletion.Tests (needs a validated NvCapture.dll stage path)
 
+    The NvencAvSyntheticSmoke / NvencAvSessionChaos stages encode REAL NVENC
+    from synthetic GPU frames only (no desktop duplication, no audio devices);
+    on machines without NVIDIA hardware they print a *_SKIP marker and pass.
+
     For the production release gate (requires an idle NvCapture worker on
     127.0.0.1:59077) use Invoke-CaptureOfflineGate.ps1 instead.
 
@@ -35,6 +39,13 @@ $ffprobe = Join-Path $project 'FFmpeg\ffprobe.exe'
 $slnx    = Join-Path $engine 'EngineCapture.slnx'
 $nvDll   = Join-Path $capture 'bin\Release\net10.0-windows10.0.26100.0\NvCapture.dll'
 $muxDir  = Join-Path $capture 'bin\Release\MuxSynthetic'
+# Fresh per-run synthetic evidence roots (never reused, nothing deleted):
+# the Smoke suite refuses pre-existing evidence files and the Chaos suite
+# requires an empty directory, so both always receive brand-new paths.
+$avEvidRoot = Join-Path ([IO.Path]::GetTempPath()) ('nvenc-av-evidence-' + [Guid]::NewGuid().ToString('N'))
+$smokeEvid  = Join-Path $avEvidRoot 'smoke'
+$chaosEvid  = Join-Path $avEvidRoot 'chaos'
+New-Item -ItemType Directory -Path $smokeEvid, $chaosEvid -Force | Out-Null
 
 if (-not (Test-Path -LiteralPath $ffmpeg) -or -not (Test-Path -LiteralPath $ffprobe)) {
     throw 'Bundled FFmpeg tools absent under Project\FFmpeg; fail closed'
@@ -57,6 +68,8 @@ $stages = @(
     @{ Name='FrameContractTests';      Kind='proj'; Path='Duluka Capture\Tests\Contracts\DulukaEngine.FrameContractTests\DulukaEngine.FrameContractTests.vbproj'; Args=@() },
     @{ Name='RecordingUnitTests';      Kind='proj'; Path='Duluka Capture\Tests\Recording\DulukaEngine.Recording.Tests\DulukaEngine.Recording.Tests.vbproj'; Args=@() },
     @{ Name='EncoderSynthetic';        Kind='proj'; Path='Duluka Capture\Tests\Encoder\DulukaEngine.Encoder.Tests\DulukaEngine.Encoder.Tests.vbproj'; Args=@() },
+    @{ Name='NvencAvSyntheticSmoke';   Kind='proj'; Path='DesktopNvencSmoke.Tests\DesktopNvencSmoke.Tests.csproj'; Args=@($smokeEvid, $ffmpeg, $ffprobe) },
+    @{ Name='NvencAvSessionChaos';     Kind='proj'; Path='DesktopNvencSessionChaos.Tests\DesktopNvencSessionChaos.Tests.csproj'; Args=@($chaosEvid) },
     @{ Name='B1WorkerQuiescence';      Kind='proj'; Path='Duluka Capture\Tests\Video\B1WorkerQuiescence.Tests\B1WorkerQuiescence.Tests.vbproj'; Args=@() },
     @{ Name='I3DFrame';                Kind='proj'; Path='Duluka Capture\Tests\Video\I3DFrame.Tests\I3DFrame.Tests.csproj'; Args=@() },
     @{ Name='I3DWorker';               Kind='proj'; Path='Duluka Capture\Tests\Video\I3DWorker.Tests\I3DWorker.Tests.vbproj'; Args=@() },
@@ -65,6 +78,7 @@ $stages = @(
     @{ Name='RoutingTests';            Kind='proj'; Path='Routing.Tests\ShadowPlay.Capture.Routing.Tests.csproj'; Args=@() },
     @{ Name='RouteGuardTests';         Kind='proj'; Path='RouteGuard.Tests\CaptureRouteGuard.Tests.vbproj'; Args=@() },
     @{ Name='CompositionTests';        Kind='proj'; Path='Composition.Tests\CaptureComposition.Tests.csproj'; Args=@() },
+    @{ Name='DesktopAvContinuity';     Kind='proj'; Path='DesktopAvContinuity.Tests\DesktopAvContinuity.Tests.csproj'; Args=@() },
     @{ Name='DisplaySelectionTests';   Kind='proj'; Path='DisplaySelection.Tests\DisplaySelection.Tests.vbproj'; Args=@() },
     @{ Name='HardwareReadinessDxgiOnly'; Kind='proj'; Path='HardwareReadiness.Tests\HardwareReadiness.Tests.csproj'; Args=@('--dxgi-only') },
     @{ Name='ExclusiveCaptureSlice';     Kind='proj'; Path='ExclusiveCapture.Tests\ExclusiveCapture.Tests.vbproj'; Args=@() },

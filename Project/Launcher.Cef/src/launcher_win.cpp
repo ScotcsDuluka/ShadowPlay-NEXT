@@ -4,6 +4,7 @@
 #include <dwmapi.h>
 
 #include "launcher_util.h"
+#include "launcher_intro.h"
 
 // version.rc resource id of the NVIDIA ShadowPlay icon.
 #define IDI_ICON1 101
@@ -26,14 +27,6 @@ const wchar_t* kWindowClass = L"NvLauncherHostWindow";
 
 void (*g_close_request_cb)(void) = NULL;
 
-// Fade-in state (old WinForm launcher had an Opacity fade; borderless
-// native windows pop in with none). One host window per browser process,
-// so a file-scope counter is safe. While the fade runs the page has not
-// painted yet (first paint ~1.3s), so layering only affects the dark
-// frame — it cannot clip CEF content. The WS_EX_LAYERED bit is REMOVED
-// when the fade completes so CEF GPU compositing is never layered.
-BYTE g_fade_alpha = 0;
-
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
   switch (msg) {
     case WM_NCCALCSIZE:
@@ -44,19 +37,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
       if (wparam) return 0;
       break;
     case WM_TIMER:
-      if (wparam == 1) {
-        g_fade_alpha = (g_fade_alpha > 229) ? 255 : (BYTE)(g_fade_alpha + 26);
-        SetLayeredWindowAttributes(hwnd, 0, g_fade_alpha, LWA_ALPHA);
-        if (g_fade_alpha >= 255) {
-          KillTimer(hwnd, 1);
-          SetWindowLongPtrW(hwnd, GWL_EXSTYLE,
-                            GetWindowLongPtrW(hwnd, GWL_EXSTYLE) &
-                                ~WS_EX_LAYERED);
-        }
-        return 0;
-      }
       if (wparam == 2) {
-        // Restore animation done — drop the borrowed caption (if still
+        // Show/restore transition done — drop the borrowed caption (if still
         // present; Minimize() cancels this timer when re-minimizing).
         // NEVER restyle inside WM_SIZE itself: a frame change there can
         // re-enter WM_SIZE and starve the message pump (the
@@ -73,6 +55,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
       }
       break;
     case WM_SIZE:
+      if (wparam != SIZE_MINIMIZED) launcherintro::Resize(hwnd);
       if (wparam == SIZE_RESTORED) {
         // Restored from an animated minimize — schedule the caption
         // strip (see WM_TIMER id 2).
@@ -175,16 +158,12 @@ HWND CreateLauncherWindow(HINSTANCE hinstance, bool show, int width,
   if (hwnd) {
     ApplyDwmPolish(hwnd);
     if (show) {
-      // Layered fade-in (~160ms, 16ms steps) — the open-animation
-      // contract of the old WinForm launcher. Layered bit is dropped
-      // once opaque (see WM_TIMER).
-      g_fade_alpha = 0;
-      SetWindowLongPtrW(hwnd, GWL_EXSTYLE,
-                        GetWindowLongPtrW(hwnd, GWL_EXSTYLE) |
-                            WS_EX_LAYERED);
-      SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA);
+      // Give the system a standard frame for its show transition. Remove
+      // it later using the same deferred path as restore; WM_NCCALCSIZE
+      // keeps the Launcher borderless while the frame is borrowed.
+      PrepareCloseFrame(hwnd);
       ShowWindow(hwnd, SW_SHOW);
-      SetTimer(hwnd, 1, 16, NULL);
+      SetTimer(hwnd, 2, 350, NULL);
     }
   }
   return hwnd;

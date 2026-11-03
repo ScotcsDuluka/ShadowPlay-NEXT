@@ -388,7 +388,42 @@
             function registerObsSocket() {
                 socketService.register('/Duluka/v1/OBSNotification', 'nv-obs-notification');
                 socketService.register(GAME_WATCHER_EVENT, 'nv-game-watcher');
+                // Screenshot-saved toasts: the backend pushes the completion
+                // notification on this channel (route-floor, after the relay
+                // confirms the file). The page's own SCREENSHOT branch is
+                // dead (SHADOWPLAY_EVENTS has no plain SCREENSHOT key), so
+                // the adapter shows the notifier itself.
+                socketService.register('/ShadowPlay/v.1.0/Notification', 'nv-notification');
                 $log.info('[notifier] OBS toast socket subscribed');
+            }
+
+            function showScreenshotSavedNotification(event) {
+                if (!event || event.notification !== 'Screenshot' || event.result !== 0) return;
+                var message = $filter('translate')('l10n.notificationScreenShotSaved');
+                window.Notifier.show(message, {
+                    key: 'SCREENSHOT_SAVED',
+                    iconClass: 'icon-gallery icon-normal',
+                    group: 'screenshot'
+                });
+            }
+
+            // Record state toasts (Pipe ตรง): instant localized feedback for
+            // the press-driven record lifecycle — starting / saving.
+            function showRecordStateNotification(event) {
+                if (!event || (event.result !== 0 && event.result !== undefined)) return;
+                if (event.notification === 'RecordStarting') {
+                    window.Notifier.show($filter('translate')('l10n.oscRecordStateStarting'), {
+                        key: 'RECORD_STARTING',
+                        iconClass: 'icon-record',
+                        group: 'recording'
+                    });
+                } else if (event.notification === 'RecordSaving') {
+                    window.Notifier.show($filter('translate')('l10n.oscRecordStateSaving'), {
+                        key: 'RECORD_SAVING',
+                        iconClass: 'icon-record icon-highlighted',
+                        group: 'recording'
+                    });
+                }
             }
 
             var handledObsEvents = [];
@@ -425,6 +460,8 @@
             eventAggregator.on('connect', registerObsSocket);
             eventAggregator.on('nv-obs-notification', showObsNotification);
             eventAggregator.on('nv-game-watcher', onGameWatcherStatus);
+            eventAggregator.on('nv-notification', showScreenshotSavedNotification);
+            eventAggregator.on('nv-notification', showRecordStateNotification);
             window.NvNotifierBridge = {
                 show: showNotification,
                 status: function () { return window.Notifier.status(); }

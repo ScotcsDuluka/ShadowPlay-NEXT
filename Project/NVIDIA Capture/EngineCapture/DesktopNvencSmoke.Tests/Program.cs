@@ -32,7 +32,19 @@ object? Call(string name,params object?[] parameters)
 }
 Check(File.Exists(Path.Combine(AppContext.BaseDirectory,"DulukaEngine.Encoder.Tests.dll")),
     "isolated test fixture binaries loaded without Capture worker");
-Call("Test_HardwareGate");
+// Environment gate: this suite probes the REAL native NVENC runtime and must
+// SKIP truthfully (like the VB HardwareGate runner) on machines without one,
+// never crash with an unhandled Friend SkipException.
+try
+{
+    Call("Test_HardwareGate");
+}
+catch(Exception gateError) when(gateError.GetType().Name=="SkipException")
+{
+    Console.WriteLine("AORUS_NVENC_SYNTHETIC_SMOKE_SKIP reason="+gateError.Message+
+        " live_capture=false mic=false production=false ffmpeg_runtime=false");
+    return 0;
+}
 Check(true,"real NVIDIA D3D11 adapter + NVENC function table hardware gate");
 var config=(EncoderConfig)(Call("ValidSmallConfig")??throw new Exception("missing config"));
 Check(config.CodecKey=="NVENC_H264" && config.ExpectedWidth==640 &&
@@ -275,8 +287,12 @@ string verifiedAv=Path.Combine(dir,"nvenc-native-two-track-verified-test-only.mp
 Check(NativeVerifiedEvidencePublisher.Publish(av,verifiedAv,Check)==verifiedAv &&
     !File.Exists(av)&&File.Exists(verifiedAv),
     "H264+AAC source promoted only after native full-decode and byte-hash verification");
+NativeNvencAvRecordingSessionTests.Run(dir,evidence,args[1],args[2],
+    accessUnits,h264Gate.GetAnnexBSequenceHeader(),Check);
+NativeNvencAvSerializedWorkerTests.Run(dir,accessUnits,h264Gate.GetAnnexBSequenceHeader(),Check);
 Console.WriteLine("AORUS_NVENC_SYNTHETIC_SMOKE_PASS checks="+checks+
     " encoded_frames="+packets+" bytes="+totalBytes+" keyframes="+keyframes+
     " h264_sha256="+Convert.ToHexString(SHA256.HashData(bitstream))+
     " elapsed_ms="+sw.ElapsedMilliseconds+
     " live_capture=false mic=false production=false ffmpeg_runtime=false");
+return 0;

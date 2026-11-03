@@ -24,7 +24,8 @@ public sealed record OAuthFlow(
     string? SessionTokenHash,   // set for LINK flows (must already hold a session)
     string? DeviceKeyHash,      // set for LOGIN flows (device bound at completion)
     string DeviceName,
-    DateTimeOffset ExpiresAt);
+    DateTimeOffset ExpiresAt,
+    string? RedirectUri = null);// set when the flow uses a non-default allow-listed redirect (web portal)
 
 public sealed class OAuthFlowStore
 {
@@ -72,15 +73,30 @@ public sealed class GitHubOAuthService(IHttpClientFactory httpClientFactory, ICo
     private string ClientId => config["GitHub:ClientId"] ?? "";
     private string ClientSecret => config["GitHub:ClientSecret"] ?? "";
     private string RedirectUri => config["GitHub:RedirectUri"] ?? "";
+    /// <summary>Optional SECOND allow-listed redirect for the BROWSER portal
+    /// flow (start body mode:"web"). Configuration only — a client can never
+    /// supply its own redirect value (GitHub:WebRedirectUri).</summary>
+    private string WebRedirectUri => config["GitHub:WebRedirectUri"] ?? "";
+
+    public string RedirectFor(string? mode) => mode switch
+    {
+        "web" => WebRedirectUri,
+        _ => RedirectUri,
+    };
 
     /// <summary>Build the provider authorization URL. Only the random state +
     /// PKCE challenge travel to the client; the verifier stays server-side.</summary>
-    public (string State, string AuthorizationUrl) BuildAuthorizeUrl(OAuthFlow flow)
+    public (string State, string AuthorizationUrl) BuildAuthorizeUrl(OAuthFlow flow, string? redirectUri = null)
     {
+        if (string.IsNullOrWhiteSpace(ClientId))
+            throw new GitHubOAuthException("github_not_configured");
+        var uri = redirectUri ?? RedirectUri;
+        if (string.IsNullOrWhiteSpace(uri))
+            throw new GitHubOAuthException("github_redirect_not_configured");
         var challenge = Secrets.PkceChallenge(flow.CodeVerifier);
         var url = "https://github.com/login/oauth/authorize" +
                   $"?client_id={Uri.EscapeDataString(ClientId)}" +
-                  $"&redirect_uri={Uri.EscapeDataString(RedirectUri)}" +
+                  $"&redirect_uri={Uri.EscapeDataString(uri)}" +
                   "&scope=" + Uri.EscapeDataString("read:user") +
                   "&response_type=code" +
                   "&state=" + Uri.EscapeDataString(flow.State) +
@@ -99,6 +115,9 @@ public sealed class GitHubOAuthService(IHttpClientFactory httpClientFactory, ICo
     {
         if (string.IsNullOrWhiteSpace(ClientId) || string.IsNullOrWhiteSpace(ClientSecret))
             throw new GitHubOAuthException("github_not_configured");
+        // The exchange redirect_uri MUST equal the authorize redirect_uri —
+        // the flow remembers which allow-listed value started it.
+        var redirectUri = flow.RedirectUri ?? RedirectUri;
 
         var client = httpClientFactory.CreateClient("github");
         var form = new Dictionary<string, string>
@@ -106,7 +125,7 @@ public sealed class GitHubOAuthService(IHttpClientFactory httpClientFactory, ICo
             ["client_id"] = ClientId,
             ["client_secret"] = ClientSecret,
             ["code"] = code,
-            ["redirect_uri"] = RedirectUri,
+            ["redirect_uri"] = redirectUri,
             ["code_verifier"] = flow.CodeVerifier,
         };
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://github.com/login/oauth/access_token")

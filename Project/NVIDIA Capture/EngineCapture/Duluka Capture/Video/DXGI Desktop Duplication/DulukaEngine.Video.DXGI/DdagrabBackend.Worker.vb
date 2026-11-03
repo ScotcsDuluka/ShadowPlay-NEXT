@@ -82,6 +82,11 @@ Namespace DulukaEngine.Video.Backends.Ddagrab
                     If deviceRemovedRebuilds > MaxDeviceRemovedRebuilds Then Throw
                     _logger.Warning($"DdagrabBackend: DeviceRemoved — full device+duplication rebuild ({deviceRemovedRebuilds}/{MaxDeviceRemovedRebuilds}): {ex.Message}")
                     RecreateDeviceAndDuplication()
+                    ' nvlddmkm suspends device instances in bursts on this rig;
+                    ' an immediate re-acquire both feeds the storm fresh (black)
+                    ' duplication frames and re-triggers it. A short settle
+                    ' delay between rebuilds cuts the churn.
+                    Thread.Sleep(150)
                     Continue Do
                 Catch ex As SourceFailureException When ex.Message.Contains("887A0005") OrElse
                                                         ex.Message.Contains("source_recreation_failed")
@@ -92,6 +97,11 @@ Namespace DulukaEngine.Video.Backends.Ddagrab
                     If deviceRemovedRebuilds > MaxDeviceRemovedRebuilds Then Throw
                     _logger.Warning($"DdagrabBackend: device-level rebuild ({deviceRemovedRebuilds}/{MaxDeviceRemovedRebuilds}): {ex.Message}")
                     RecreateDeviceAndDuplication()
+                    ' nvlddmkm suspends device instances in bursts on this rig;
+                    ' an immediate re-acquire both feeds the storm fresh (black)
+                    ' duplication frames and re-triggers it. A short settle
+                    ' delay between rebuilds cuts the churn.
+                    Thread.Sleep(150)
                     Continue Do
                 Finally
                     ' A failed acquisition may still have returned a COM wrapper.

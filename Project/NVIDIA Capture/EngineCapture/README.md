@@ -1,23 +1,50 @@
 # EngineCapture — Duluka Capture Engine (แผนที่ระบบฉบับเดียว)
 
-อัปเดต: 2026-10-29 · เครื่องพัฒนานี้ (NVIDIA: GTX 1080 Ti ×2) · งาน Intel/QSV อยู่อีกเครื่อง
+อัปเดต: 2026-11-01 · เครื่องพัฒนานี้ (NVIDIA: GTX 1080 Ti ×2) · งาน Intel/QSV อยู่อีกเครื่อง
 
 สัญญาสถาปัตยกรรมหลัก: [SESSION-CENTRIC-RECORDING-CONTRACT](../../../docs/architecture/SESSION-CENTRIC-RECORDING-CONTRACT.md) (SPN-ADR-2026-10-24-SESSION-001) · [ฉบับภาษาไทย](../../../docs/architecture/SESSION-CENTRIC-RECORDING-TH.md)
 เอกสารนี้คือ "แผนที่" ไม่ใช่ข้อกำหนด — หากขัดแย้งกับ Contract ให้ยึด Contract
 
 ---
 
+## 0. สถานะการอัดจริง (2026-10-31 ค่ำ) — pipeline ผ่านครบวงจร
+
+UI กด Record → bridge → Container relay → worker → NVENC → MP4 → full-decode → **Saved** ทำงานครบและผ่าน
+การทดสอบสดสองรอบ (คลิปสั้น 41s และยาว 150s: `muxed=frames` ทุกเฟรม, `decoded=frames`, `fileVerified=True` ทุกครั้ง)
+
+สิ่งที่แก้/ย้ายในคืนนี้ (ทั้งหมด uncommitted):
+- **Store คุณภาพไฟล์เดียว**: `Config\capture-osc.json` = ไฟล์เดียวที่หน้า UI เขียน, worker อ่านตอน start,
+  และ Advanced/preview อ่านสรุป — เดิมค่า quality/bitrate กระจัดกระจาย 3 ไฟล์ (ตั้ง 130 ได้ไฟล์ 8M)
+- **Headroom guard ใช้ bitrate ของ session จริง** — เดิมวางแผนด้วยค่าจาก startup echo (107M ค้าง) ทำให้ดิสก์เหลือน้อยเริ่มอัดไม่ได้เลย
+- **Faststart remux budget ตามขนาดไฟล์** (เดิมตาย 30s — ไฟล์ 6.4 GB โดนฆ่ากลางทาง → ไม่มี moov → session ยาว pass=False muxed=0)
+- **Decode budget ตามความยาวไฟล์** (เดิมตาย 15s — คลิปยาว verify ไม่จบ) · NVDEC **ถูกปฏิเสธโดยชุดทดสอบ corruption** (hardware decoder ยอมรับ bitstream เสียที่ CPU -xerror ปฏิเสธ) — จึงคง CPU decode ตามสัญญา
+- **SameOutput identity = LUID + output + CCD path** — เดิมเทียบ HMONITOR handle ดิบซึ่งเปลี่ยนหลัง driver device reset
+  (วันนี้เจอ DeviceRemoved ~30k เหตุการณ์) → เคยทำให้ start พัง `capture_target_stale_or_ambiguous` ซ้ำ ๆ
+- **Real-time UI**: state-sync push ทุก 100ms + push ทันทีหลัง start/stop command · หน้า settings รีเฟรช 1s
+- **เสียงเชื่อมสายแล้ว**: AudioSettings ที่หน้าเซฟ → mirror ลง config เอนจิน (SystemEnabled/SystemVolume/Mic*) — เดิม engine ใช้ default 100% เสมอ ไม่ว่า UI ตั้งอะไร
+- **UI ปรับปรุง**: ปุ่ม Advanced Capture ถูกถอด (Pipeline design = preview ไม่บันทึก) · Live encoder settings
+  (Codec + Preset ผ่าน catalog/GPU-evidence gate) ย้ายมาหน้าหลัก · footer CSS แก้ชนกัน (CEF73 ไม่รองรับ flex gap)
+- **Deploy จริงแล้ว**: NodeAPI (index.js + shims + capture-quality-store) + NvContainer.exe + NvCapture worker ใหม่
+  + `containerRecordControl: true` + `allowDisplayCommands: true` ใน nvcontainer.json (backup ทุกไฟล์เดิมไว้ข้างๆ)
+
+**Start 373ms (จาก 2.4s):** ตัวการคือ ResolveRecordOutputPath ยิง HTTP ไป :59001 (pairing socket — ไม่มีใครตอบ HTTP) รอ timeout 2.5s ทุกครั้ง → อ่าน recordpaths จาก store ตรง ๆ แทน ✓
+ข้อจำกัดจริง: ดิสก์ C: เหลือ ~15 GB → headroom guard (1 ชม. × bitrate ×2 สำหรับ remux) จำกัด bitrate ที่ใช้ได้
+(10 Mbps ผ่าน; 130 Mbps ต้องเคลียร์ ~90 GB) · stop relay รอ 45s — คลิปยาว finalize เกินนั้น relay จะตอบ
+outcome-unknown ตามจริง แต่ worker เซฟ+ยืนยันจนจบในพื้นหลังเสมอ (ทดสอบแล้ว)
+
+---
+
 ## 1. สร้างและตรวจทั้งระบบด้วยคำสั่งเดียว
 
 ```powershell
-# build ทั้ง 36 โปรเจกต์ + รันชุดทดสอบ device-free ทั้งหมด (ไม่จับหน้าจอ/ไม่เปิดไมค์)
+# build ทั้ง 40 โปรเจกต์ + รันชุดทดสอบ device-free ทั้งหมด (ไม่จับหน้าจอ/ไม่เปิดไมค์)
 powershell -ExecutionPolicy Bypass -File .\Invoke-EngineOfflineChecks.ps1
 
 # build เฉยๆ
 dotnet build EngineCapture.slnx -c Release
 ```
 
-ผลล่าสุด (2026-10-29): **ENGINE_OFFLINE_CHECKS_PASS suites=26, build 0 error** — สรุปอยู่หัวข้อ 4
+ผลล่าสุด (2026-10-31): **ENGINE_OFFLINE_CHECKS_PASS suites=30, build 0 error** — สรุปอยู่หัวข้อ 4
 
 `LegacyCompletion.Tests` ถูกเว้นจาก solution เพราะต้อง DLL stage ที่ validate แล้ว:
 `dotnet build LegacyCompletion.Tests -p:CaptureAssemblyPath=<staged>/NvCapture.dll`
@@ -94,6 +121,7 @@ flowchart TB
 RecordingEngine (VB) ───────────── Duluka Capture/Recording/DulukaEngine.Recording/RecordingEngine.vb
  └─ RecordingBackendFactory        คัด provider ตาม vendor/LUID — Intel ถูก fail-closed (Implemented=False)
  ├─ CaptureSession                 Recording/DulukaEngine.Recording/CaptureSession.vb (SessionId/Clock/State)
+ ├─ DesktopAvClock.Native          Recording/Native/DulukaEngine.DesktopAvClock.Native/ (นาฬิกา A/V เดี่ยว-นายพิกัด + drift gate, device-free)
  ├─ FrameRouter                    Recording/DulukaEngine.Recording/SessionFrameRouter.vb
  ├─ DesktopFrameSource (DXGI)      Video/DXGI Desktop Duplication/DulukaEngine.Video.DXGI/DdagrabBackend*.vb
  ├─ VideoEncoder NVENC (VB)        Encoding/NVENC/DulukaEngine.Encoder.Nvenc/NvencEncoderBackend.vb
@@ -130,10 +158,13 @@ Control plane:     OSC UI → NodeAPI :59011 → NvContainer :59012 → NvCaptur
 | CoreTests / ConfigTests / FrameContract | 14 / 95 / 8 | แกน config v2 + contract เฟรม |
 | RecordingUnitTests | 41 pass, 5 skip | session lifecycle/stop hardening (มี stress 50×) |
 | EncoderSynthetic | 69/69 | **NVENC จริงบน 1080 Ti** + config/GOP/preset mapping |
+| NvencAvSyntheticSmoke | 130 | **NVENC จริง→H264→native MF H264+AAC MP4→decode ครบ** + RecordingSession/SerializedWorker lifecycle (synthetic frames เท่านั้น) |
+| NvencAvSessionChaos | 40 | 2 session คู่ขนาน + bounded queue + พิสูจน์ buffer ownership ด้วย PCM decode (NVENC จริง, ไม่แตะจอ/ไมค์) |
 | B1 / I3DFrame / I3DWorker | 5 / 27 / 10 | quiescence + ownership เฟรม (fake frames ล้วน) |
 | FFmpeg synthetic ×2 | 13 + 5 | mux lifecycle/audio intent |
 | Routing / RouteGuard | 14 / 33 | ตาราง route + sandbox guards |
 | Composition / DisplaySelection | 82 / 21 | factory/LUID/จอเสมือน (synthetic targets) |
+| DesktopAvContinuity | 34 + 17 | นาฬิกา A/V + audio drift gate (device-free, คณิตล้วน) |
 | HardwareReadiness `--dxgi-only` | 8 | อ่าน metadata DXGI อย่างเดียว (ไม่แตะพิกเซล) |
 | QsvNative contract/fault/media | 35 + 16 + 43 | สัญญา session (device-free) |
 | QsvNativeHardwareGate | **SKIP** `no_eligible_intel_output` | เครื่องนี้ไม่มี Intel — ต้อง skip จริงใส่ crash |
@@ -158,7 +189,7 @@ Control plane:     OSC UI → NodeAPI :59011 → NvContainer :59012 → NvCaptur
 
 | สคริปต์ | บทบาท | เงื่อนไข |
 | --- | --- | --- |
-| `Invoke-EngineOfflineChecks.ps1` | **จุดเดียว**: build + รัน 26 ชุด | FFmpeg bundled + NvCapture.dll |
+| `Invoke-EngineOfflineChecks.ps1` | **จุดเดียว**: build + รัน 30 ชุด | FFmpeg bundled + NvCapture.dll |
 | `Invoke-CaptureOfflineGate.ps1` | release gate 8 ขั้นตอน | worker :59077 idle (fail-closed) |
 | `Invoke-CaptureHardwarePreflight.ps1` / `...RelayReadOnlyPreflight.ps1` | เช็คฮาร์ดฯ/relay อ่านอย่างเดียว | ตามสคริปต์ |
 | `Invoke-IsolatedNvencSyntheticSmoke.ps1` | NVENC จริง + inspector | worker idle |

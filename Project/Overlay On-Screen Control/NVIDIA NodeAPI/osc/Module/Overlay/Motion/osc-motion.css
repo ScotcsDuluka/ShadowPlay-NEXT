@@ -1,13 +1,19 @@
 /* Whole native menu band moves together; no saved layout coordinates are changed. */
+/* Preserve the fully faded exit while native Angular transitions to #/base.
+   Removing motion transforms before the route is hidden must never flash OSC. */
+html.nv-motion-close-handoff .nv-osc,
+html.nv-motion-close-handoff #nv-osc-background,
+html.nv-motion-close-handoff nv-osc-top-bar{opacity:0!important;transition:none!important;animation:none!important}
 html.nv-motion-preparing.nv-motion-mainMenuAnimation nv-main-menu:not([data-customize-preview]) .main-menu-container>md-toolbar.list,
 html.nv-motion-preparing.nv-motion-topAnimation nv-osc-top-bar .top-bar{opacity:0!important}
-html.nv-motion-preparing.nv-motion-backgroundFade #nv-osc-background{opacity:0!important}
+html.nv-motion-preparing.nv-motion-backgroundFade #nv-osc-background{opacity:var(--nv-motion-bg-alpha,0)!important;transition:none!important}
 html.nv-motion-preparing.nv-motion-backgroundFade:not(.nv-osc-bg-website) .nv-osc{background:transparent!important}
 html.nv-motion-active [data-nv-motion-group]{transform:var(--nv-motion-base,translate3d(0,0,0)) translate3d(var(--nv-motion-x,0px),0,0)!important;opacity:1!important;will-change:transform;transition:none!important;animation:none!important}
 html.nv-motion-active [data-nv-motion-block]{transform:var(--nv-motion-base,translate3d(0,0,0)) scale(var(--nv-motion-scale,1))!important;transform-origin:left bottom!important;opacity:1!important;will-change:transform;animation:none!important}
 html.nv-motion-active [data-nv-motion-top]{transform:var(--nv-motion-base,translate3d(0,0,0)) translate3d(0,var(--nv-motion-y,0px),0)!important;opacity:1!important;will-change:transform;transition:none!important;animation:none!important}
 html.nv-motion-active.nv-motion-backgroundFade #nv-osc-background{opacity:var(--nv-motion-bg-alpha,.5)!important;transition:none!important}
-html.nv-motion-active.nv-motion-backgroundFade:not(.nv-osc-bg-website) .nv-osc{background:rgba(0,0,0,var(--nv-motion-bg-alpha,.5))!important}
+/* Classic alpha is owned only by #nv-osc-background. A second .nv-osc layer compounds opacity (50% becomes 75%). */
+html.nv-motion-active.nv-motion-backgroundFade:not(.nv-osc-bg-website) .nv-osc{background:transparent!important}
 html.nv-motion-active .nv-flex-face{animation:none!important}
 html.nv-motion-opening .nv-osc md-menu,html.nv-motion-closing .nv-osc md-menu,html.nv-motion-active .md-open-menu-container{pointer-events:none!important}
 html.nv-motion-active .md-open-menu-container{opacity:0!important}

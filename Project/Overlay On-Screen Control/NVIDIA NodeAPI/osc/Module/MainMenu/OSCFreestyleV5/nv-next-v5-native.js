@@ -131,8 +131,12 @@
     var scope=window.angular&&window.angular.element(root).scope(), tile;
     while(scope&&!scope.mainMenu)scope=scope.$parent;
     tile=scope&&scope.mainMenu.tiles&&scope.mainMenu.tiles[key];
-    info.firstChild.textContent={Performance:'Performance',Mic:'Microphone',Camera:'Camera'}[key];
-    info.lastChild.textContent=tile&&(tile.shortcut||(tile.state&&tile.state[tile.currentState]||{}).status||'')||'';
+    var titleText={Performance:'Performance',Mic:'Microphone',Camera:'Camera'}[key];
+    var statusText=tile&&(tile.shortcut||(tile.state&&tile.state[tile.currentState]||{}).status||'')||'';
+    // GPU Profiles observes childList changes and calls sync again. Replacing
+    // unchanged text nodes would keep that observer alive without yielding.
+    if(info.firstChild.textContent!==titleText)info.firstChild.textContent=titleText;
+    if(info.lastChild.textContent!==statusText)info.lastChild.textContent=statusText;
     return info;
   }
   function variant(cell, s) {

@@ -41,6 +41,14 @@ Public NotInheritable Class CaptureMediaInspector
         Public Property AudioCodecs As String() = Array.Empty(Of String)()
         Public Property AudioChannels As Integer() = Array.Empty(Of Integer)()
         Public Property SyncBasis As String = "container_timestamps_only"
+        ' 2026-11-01 black-content evidence: nvlddmkm device-suspend storms make
+        ' the duplication rebuild loop deliver black frames, and a short session
+        ' that runs entirely inside a storm encodes a decodable but 100% black
+        ' MP4. Decodability is NOT footage (a black placeholder is not captured
+        ' evidence) — the bounded decode pass measures actual luminance.
+        Public Property BlackDurationSec As Double?
+        Public Property ContentBlackRatio As Double?
+        Public Property ContentAllBlack As Boolean
     End Class
 
     Public Shared Function ParseProbeJson(body As String,
@@ -253,6 +261,17 @@ Public NotInheritable Class CaptureMediaInspector
             Return result
         End If
         Try
+            ' Decode budget: fixed 15s covers short bounded clips; longer media
+            ' gets a duration-scaled budget capped at 10 minutes so bounded
+            ' recordings verify instead of timing out into the pending path.
+            Dim decodeBudgetMs As Integer = 15000
+            If result.DurationSec.HasValue AndAlso result.DurationSec.Value > 30.0R Then
+                decodeBudgetMs = CInt(Math.Min(600000.0R, result.DurationSec.Value * 1000.0R / 5.0R))
+            End If
+            ' Full-decode proof stays CPU-ONLY on purpose: NVDEC error
+            ' concealment accepts bitstream corruption that the strict
+            ' (-xerror + empty stderr) CPU decode rejects, which the synthetic
+            ' decode-integrity suite demonstrated. Never weaken this evidence.
             Dim psi As New ProcessStartInfo(ffmpegPath) With {
                 .UseShellExecute = False,
                 .CreateNoWindow = True,
@@ -263,9 +282,10 @@ Public NotInheritable Class CaptureMediaInspector
             ' -nostdin avoids accidentally consuming user keystrokes.
             ' -xerror stops on the first video bitstream decoding error.
             ' -f null sends decoded frames nowhere (no files, no playback).
-            For Each arg In {"-nostdin", "-hide_banner", "-loglevel", "error",
+            For Each arg In {"-nostdin", "-hide_banner", "-nostats", "-loglevel", "info",
                              "-xerror", "-i", filePath,
-                             "-map", "0:v:0", "-an", "-f", "null", "-"}
+                             "-map", "0:v:0", "-an", "-vf", "blackdetect=d=0.1:pix_th=0.10",
+                             "-f", "null", "-"}
                 psi.ArgumentList.Add(arg)
             Next
             Using proc = Process.Start(psi)
@@ -277,7 +297,7 @@ Public NotInheritable Class CaptureMediaInspector
                 result.VideoDecodeChecked = True
                 Dim errors = proc.StandardError.ReadToEndAsync()
                 Dim output = proc.StandardOutput.ReadToEndAsync()
-                If Not proc.WaitForExit(15000) Then
+                If Not proc.WaitForExit(decodeBudgetMs) Then
                     Try
                         proc.Kill(True)
                         proc.WaitForExit(2000)
@@ -289,12 +309,42 @@ Public NotInheritable Class CaptureMediaInspector
                 End If
                 Dim errorText = errors.GetAwaiter().GetResult()
                 output.GetAwaiter().GetResult()
-                If proc.ExitCode <> 0 OrElse errorText.Length > 0 Then
+                ' -xerror turns any video bitstream decoding error into a
+                ' nonzero exit. The empty-stderr rule cannot survive the
+                ' blackdetect info lines, so hard-error markers are matched
+                ' explicitly instead.
+                If proc.ExitCode <> 0 Then
                     result.Verified = False
                     result.Reason = "video_decode_failed"
                     Return result
                 End If
+                Dim blackTotal As Double = 0.0R
+                For Each rawLine In errorText.Split(Microsoft.VisualBasic.ControlChars.Lf)
+                    Dim lineText = rawLine.Trim()
+                    If lineText.StartsWith("[error]", StringComparison.OrdinalIgnoreCase) OrElse
+                       lineText.StartsWith("Error", StringComparison.Ordinal) OrElse
+                       lineText.Contains("Error while decoding") OrElse
+                       lineText.Contains("corrupt") Then
+                        result.Verified = False
+                        result.Reason = "video_decode_failed"
+                        Return result
+                    End If
+                    Dim idx = lineText.IndexOf("black_duration:", StringComparison.Ordinal)
+                    If idx >= 0 Then
+                        Dim value As Double
+                        If Double.TryParse(lineText.Substring(idx + "black_duration:".Length).Trim(),
+                                           Globalization.NumberStyles.Float,
+                                           Globalization.CultureInfo.InvariantCulture, value) Then
+                            blackTotal += value
+                        End If
+                    End If
+                Next
                 result.VideoDecodeVerified = True
+                result.BlackDurationSec = blackTotal
+                If result.DurationSec.HasValue AndAlso result.DurationSec.Value > 0.0R Then
+                    result.ContentBlackRatio = Math.Round(blackTotal / result.DurationSec.Value, 3)
+                    result.ContentAllBlack = result.ContentBlackRatio.Value >= 0.98R
+                End If
                 Return result
             End Using
         Catch ex As Exception

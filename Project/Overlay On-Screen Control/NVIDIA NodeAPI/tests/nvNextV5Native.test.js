@@ -118,6 +118,58 @@ test('native sync hides unassigned Controls without removing or changing their l
  assert.equal(t.tiles.Screenshot.style.getPropertyValue('display'),'block');
  assert.equal(t.changes.has('Screenshot/aria-hidden'),false);
 });
+test('native side labels converge when childList observers request V5 sync, retaining nodes and live status',()=>{
+ const t=makeRuntime(true),api=t.window.__nvNextLayoutV5;
+ const keys=['Performance','Mic','Camera'],buttons={},infos={};
+ const scope={mainMenu:{tiles:{
+  Performance:{shortcut:'Alt+R'},
+  Mic:{currentState:'Ready',state:{Ready:{status:'On'}}},
+  Camera:{currentState:'Ready',state:{Ready:{status:'Off'}}}
+ }}};
+ let pending=false,mutations=0;
+ const changed=()=>{pending=true;mutations++};
+ function element(){
+  const el={children:[],style:style(),parentNode:null};let text='';
+  Object.defineProperties(el,{
+   firstChild:{get:()=>el.children[0]||null},
+   lastChild:{get:()=>el.children[el.children.length-1]||null},
+   // Reassigning nonempty Element.textContent replaces its Text child even
+   // when the text is equal, generating a childList MutationRecord.
+   textContent:{get:()=>text,set:value=>{text=String(value);changed()}}
+  });
+  el.appendChild=child=>{el.children.push(child);child.parentNode=el;changed();return child};
+  return el;
+ }
+ t.document.createElement=element;
+ t.window.angular={element:()=>({scope:()=>scope})};
+ keys.forEach(key=>{
+  const button=buttons[key]=element();
+  t.tiles[key].querySelector=selector=>selector==='button.menu-button'?button:
+   selector==='.nv-side-native-info'?button.children[0]||null:null;
+ });
+ function drainObserver(){
+  // GPU Profiles' real childList/subtree observer requests native sync for
+  // each delivered batch. Keep this reproduction bounded if it regresses.
+  let deliveries=0;
+  while(pending&&deliveries<8){pending=false;deliveries++;assert.ok(api.sync(true))}
+  assert.equal(pending,false,'unchanged native labels must not create an endless observer feedback loop');
+  return deliveries;
+ }
+ assert.ok(api.sync(true));
+ assert.equal(drainObserver(),1,'the insertion batch settles after one observer delivery');
+ keys.forEach(key=>{infos[key]=buttons[key].children[0]});
+ assert.equal(infos.Mic.lastChild.textContent,'On');
+ const settled=mutations;
+ for(let i=0;i<3;i++)assert.ok(api.sync(true));
+ assert.equal(mutations,settled,'repeated geometry sync does not replace unchanged Text nodes');
+ scope.mainMenu.tiles.Mic.state.Ready.status='Muted';
+ assert.ok(api.sync(true));
+ assert.equal(infos.Mic.lastChild.textContent,'Muted','real state changes are still reflected');
+ assert.equal(mutations,settled+1,'only the changed label replaces its Text child');
+ assert.equal(drainObserver(),1);
+ keys.forEach(key=>assert.equal(buttons[key].children[0],infos[key],'native info identity is retained'));
+ assert.equal(t.storage.has(api.storageKey),false,'a native status refresh never persists layout data');
+});
 test('Game Profiles reuses its native tile, stays unassigned by default and leaves V4 catalog intact',()=>{
  const t=makeRuntime(true),api=t.window.__nvNextLayoutV5, native=t.tiles.GameProfiles;
  assert.ok(native,'supported V5 catalog supplies the custom native Angular tile');

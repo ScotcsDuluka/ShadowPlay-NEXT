@@ -211,11 +211,129 @@ test('production CSS keeps scaled blocks on their original lower baseline withou
   assert.doesNotMatch(css, /(?:left|right|top|bottom|width|height)\s*:/i, 'CSS must not hard-code native menu geometry');
   assert.doesNotMatch(css, /md-menu-bar[^}]*transform\s*:/i, 'menu-bar placement belongs to the live layout editor');
 });
-test('BG opacity is configured alpha times progress rather than repeatedly multiplied', () => {
+test('BG opacity is configured alpha times wall-clock opening progress without duplicate layers', () => {
   const f = fixture({ bgOpacity: 50 }); f.api.prepareOpen(); f.api.playOpen(); f.clock.frame(); f.clock.frame(); f.clock.advance(96);
   const alpha = Number(f.html.style.getPropertyValue('--nv-motion-bg-alpha')); assert(alpha > 0 && alpha < .5);
-  assert(Math.abs(alpha - .5 * f.api.getState().pose.bgProgress) < .00001); f.clock.settle(); f.api.close(() => {}); f.clock.advance(80);
+  assert(Math.abs(alpha - .5 * (f.window.performance.now()/500)) < .00001);
+  f.clock.settle(); f.api.close(() => {}); f.clock.advance(80);
   assert(Math.abs(Number(f.html.style.getPropertyValue('--nv-motion-bg-alpha')) - .5 * f.api.getState().pose.bgProgress) < .00001); f.clock.settle(); assertStopped(f);
+});
+
+test('V5 preparation must not restart or block BG fade duration and menu keeps its easing', () => {
+  const f=fixture({unified:true,bgOpacity:40,motionSettings:{openDuration:600}});let ready=false;
+  f.window.__nvNextLayoutV5={enabled:()=>true,prepareForMotion(){return ready?{width:1360,scale:1}:null;}};
+  f.api.prepareOpen();f.api.playOpen();f.clock.frame();f.clock.frame();f.clock.advance(224);
+  assert.equal(f.api.phase,'preparing');
+  const duringPrep=Number(f.html.style.getPropertyValue('--nv-motion-bg-alpha'));
+  assert(Math.abs(duringPrep-.4*(f.window.performance.now()/600))<.00001);
+  assert.equal(f.group.hasAttribute('data-nv-motion-group'),false);
+  ready=true;f.clock.frame();
+  assert.equal(f.api.phase,'opening');
+  const afterReady=Number(f.html.style.getPropertyValue('--nv-motion-bg-alpha'));
+  assert(afterReady>=duringPrep,'no BG reset when V5 reports ready');
+  f.clock.advance(600-f.window.performance.now());
+  assert(Math.abs(Number(f.html.style.getPropertyValue('--nv-motion-bg-alpha'))-.4)<.00001,
+    'BG fade reaches target at configured 600ms even if menu is still animating');
+  f.clock.settle();assertStopped(f);assertNativeClean(f);
+  const css=fs.readFileSync(path.join(modPath,'osc-motion.css'),'utf8');
+  assert.match(css,/nv-motion-preparing\.nv-motion-backgroundFade #nv-osc-background\{opacity:var\(--nv-motion-bg-alpha,0\)/);
+});
+test('native close keeps BG hidden until the Background owner has finished its hashchange', () => {
+  const f=fixture(), calls=[], bg={style:{display:'block'}};
+  f.document.getElementById=id=>id==='nv-osc-background'?bg:null;
+  f.window.location.hash='#/base/main-menu';
+  f.route.current.name='base.main-menu';
+  const native=f.decorate({closeOSC(){calls.push('native-close');},openOSC(){}});
+  open(f);native.closeOSC();
+  f.clock.advance(240);
+  assert.deepEqual(calls,['native-close']);
+  assert.equal(f.html.classList.contains('nv-motion-close-handoff'),true);
+  assertNativeClean(f);
+  f.window.location.hash='#/base';
+  f.emitRoute('$stateChangeSuccess',{}, {name:'base'});
+  assert.equal(f.html.classList.contains('nv-motion-close-handoff'),true,
+    'Angular route may complete before Background hashchange and native OSR paint');
+  f.clock.frame();
+  assert.equal(f.html.classList.contains('nv-motion-close-handoff'),true,
+    'do not expose the opaque BG while it is still displayed');
+  bg.style.display='none';
+  f.clock.frame();
+  assert.equal(f.html.classList.contains('nv-motion-close-handoff'),false);
+  assertStopped(f);
+});
+
+test('close queued during opening leaves BG transparent while Angular close dispatch is pending', () => {
+  const f=fixture({deferAsync:true}), calls=[];
+  f.window.location.hash='#/base/main-menu';f.route.current.name='main.main-menu';
+  const native=f.decorate({closeOSC(){calls.push('native-close');},openOSC(){}});
+  f.api.prepareOpen();f.api.playOpen();f.clock.frame();f.clock.frame();f.clock.advance(96);
+  assert.equal(f.api.phase,'opening');
+  native.closeOSC();
+  f.clock.advance(800);
+  assert.equal(f.api.getState().target,'closed');assert.equal(f.api.phase,'idle');
+  assert.deepEqual(calls,[],'native close remains queued for the Angular digest');
+  assert.equal(Number(f.html.style.getPropertyValue('--nv-motion-bg-alpha')),0,
+    'the old entrance clock must not restore full background opacity at the exit endpoint');
+  f.flushAsync();
+  assert.deepEqual(calls,['native-close']);
+  assert.equal(f.html.classList.contains('nv-motion-close-handoff'),true);
+  f.window.location.hash='#/base';f.emitRoute('$stateChangeSuccess',{}, {name:'base'});f.clock.frame();
+  assertStopped(f);assertNativeClean(f);
+});
+
+test('pagehide event clears a pending close handoff and its fallback timer', () => {
+  const f=fixture();f.window.location.hash='#/base/main-menu';
+  open(f);f.api.close(()=>{});f.clock.advance(240);
+  assert.equal(f.html.classList.contains('nv-motion-close-handoff'),true);
+  f.emitWindow('pagehide',{type:'pagehide',persisted:true});
+  assert.equal(f.html.classList.contains('nv-motion-close-handoff'),false,
+    'a DOM event object must not be treated as the internal keep-handoff boolean');
+  assertStopped(f);assertNativeClean(f);
+});
+
+test('reopening while BG close handoff awaits hashchange cancels the guard and polling', () => {
+  const f=fixture(), bg={style:{display:'block'}};
+  f.document.getElementById=id=>id==='nv-osc-background'?bg:null;
+  f.window.location.hash='#/base/main-menu';f.route.current.name='base.main-menu';
+  const native=f.decorate({closeOSC(){},openOSC(){return 'native-reopen';}});
+  open(f);native.closeOSC();f.clock.advance(240);
+  f.window.location.hash='#/base';f.route.current.name='base';
+  f.emitRoute('$stateChangeSuccess',{}, {name:'base'});f.clock.frame();
+  assert.equal(f.html.classList.contains('nv-motion-close-handoff'),true);
+  assert.equal(native.openOSC('base.main-menu'),'native-reopen');
+  assert.equal(f.html.classList.contains('nv-motion-close-handoff'),false);
+  assertStopped(f);
+});
+
+test('BG close handoff fallback clears the wait if the hashchange is stalled', () => {
+  const f=fixture(), bg={style:{display:'block'}};
+  f.document.getElementById=id=>id==='nv-osc-background'?bg:null;
+  f.window.location.hash='#/base/main-menu';f.route.current.name='base.main-menu';
+  open(f);f.api.close(()=>{});f.clock.advance(240);
+  f.window.location.hash='#/base';f.emitRoute('$stateChangeSuccess',{}, {name:'base'});f.clock.frame();
+  assert.equal(f.html.classList.contains('nv-motion-close-handoff'),true);
+  f.clock.timersOnly(1800);
+  assert.equal(f.html.classList.contains('nv-motion-close-handoff'),false);
+  assertStopped(f);
+});
+
+test('reopening while native close is pending clears the no-flash guard', () => {
+  const f=fixture();
+  f.window.location.hash='#/base/main-menu';f.route.current.name='base.main-menu';
+  const delegate=f.decorate({closeOSC(){},openOSC(){return 'reopened';}});
+  open(f);delegate.closeOSC();f.clock.advance(240);
+  assert.equal(f.html.classList.contains('nv-motion-close-handoff'),true);
+  assert.equal(delegate.openOSC('base.main-menu'),'reopened');
+  assert.equal(f.html.classList.contains('nv-motion-close-handoff'),false);
+  f.clock.settle();assertStopped(f);assertNativeClean(f);
+});
+test('close handoff releases its visual guard if native route never finishes', () => {
+  const f=fixture();f.window.location.hash='#/base/main-menu';
+  open(f);f.api.close(()=>{});f.clock.advance(240);
+  assert.equal(f.html.classList.contains('nv-motion-close-handoff'),true);
+  f.clock.timersOnly(1800);
+  assert.equal(f.html.classList.contains('nv-motion-close-handoff'),false);
+  assertStopped(f);assertNativeClean(f);
 });
 test('native close commits once after the selected exit graph completes', () => {
   const f = fixture(); open(f); let closes = 0; f.api.close(() => { closes++; }); assert.equal(closes, 0); f.clock.advance(120); assert.equal(closes, 0);

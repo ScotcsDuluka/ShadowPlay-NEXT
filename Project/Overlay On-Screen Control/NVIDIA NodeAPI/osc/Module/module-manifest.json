@@ -370,7 +370,7 @@
       "module": "/Module/Notifier/OSC-Adapter.js",
       "owner": "notifier",
       "bytes": 22123,
-      "sha256": "e79dbdf6932656fdb4bcea1f31117f664f90363d290f963430a68a115ceeeefd",
+      "sha256": "46a14ad76392a7218828aa9d66255a065979a7df647902653a738c1bacf7f98d",
       "type": "js",
       "originallyIndexed": true
     },
@@ -423,8 +423,8 @@
       "source": "/mods/nv-layout-v5-core.js",
       "module": "/Module/MainMenu/OSCFreestyleV5/nv-layout-v5-core.js",
       "owner": "mainmenu.freestyle-v5",
-      "bytes": 17209,
-      "sha256": "e288326aaa07150c457e2df380e54268a2acae330101d01842aea82aa89077fc",
+      "bytes": 17373,
+      "sha256": "a3862ae453582b99e81ac1f5b9e80cd871836f5abb53f7ab044f3c0d4af38fab",
       "type": "js",
       "originallyIndexed": true
     },
@@ -442,7 +442,7 @@
       "module": "/Module/MainMenu/OSCFreestyleV5/nv-next-v5-native.js",
       "owner": "mainmenu.freestyle-v5",
       "bytes": 15279,
-      "sha256": "31705fccaf63a196c834d59ea993e99a912fae5b7b487c94941dc05d5089d15d",
+      "sha256": "d08aecbce73a607df648e313ccc6a43193f24b6422305c5daf88236138665f6e",
       "type": "js",
       "originallyIndexed": true
     },
@@ -460,7 +460,7 @@
       "module": "/Module/Overlay/Background/osc-background.js",
       "owner": "overlay.background",
       "bytes": 18244,
-      "sha256": "325ce9dc41736315b4de03fdef0551ec007e3f7623c4b092c682c2f80feee0dd",
+      "sha256": "32c2114cdfe1910ddd8a953534b045dd0a2fff5a2d3bd19ac59112ba11449395",
       "type": "js",
       "originallyIndexed": true
     },
@@ -495,8 +495,8 @@
       "source": "/mods/osc-motion.css",
       "module": "/Module/Overlay/Motion/osc-motion.css",
       "owner": "overlay.motion",
-      "bytes": 1657,
-      "sha256": "2e971c1cd0b00c68084abf0f0bc29486a9e94604f91494a05cd8ca7b2b8bb30d",
+      "bytes": 3126,
+      "sha256": "f446cb0a22ceedcd24d0a3100de4e062992e3e849aec15a47b81af1f04837240",
       "type": "css",
       "originallyIndexed": true
     },
@@ -504,8 +504,8 @@
       "source": "/mods/osc-motion-engine.js",
       "module": "/Module/Overlay/Motion/osc-motion-engine.js",
       "owner": "overlay.motion",
-      "bytes": 5964,
-      "sha256": "d8ff75964da5f2cbf394c15593ac2e00f0ba3f0058f41fe2cef17dcdc670f12f",
+      "bytes": 6138,
+      "sha256": "55ac46438690e33f60afbb93c8f4dbe750a87328eca9b3311ad56ee18be145cd",
       "type": "js",
       "originallyIndexed": true
     },
@@ -513,8 +513,8 @@
       "source": "/mods/osc-motion.js",
       "module": "/Module/Overlay/Motion/osc-motion.js",
       "owner": "overlay.motion",
-      "bytes": 13666,
-      "sha256": "f84add197f655ef36c1b27e9a7fe335d7c64df62094f5350b97e0c4cf700a73d",
+      "bytes": 21176,
+      "sha256": "8a54d1005e877801fa057c3f67aa7cc5aae9584c8b883ad793a6ba171ac7afbc",
       "type": "js",
       "originallyIndexed": true
     },
@@ -622,7 +622,7 @@
       "module": "/Module/Settings/Capture/video-capture-options.css",
       "owner": "settings.capture",
       "bytes": 12818,
-      "sha256": "77e58944b3a8ea6380b1feacd113063af60e530c9e3882fc4bd9a11cb0328ecc",
+      "sha256": "0944099018dad2078bbd727e7e7cb8ff3df8e6873f05328ff13ea4249600e15f",
       "type": "css",
       "originallyIndexed": false
     },
@@ -631,7 +631,7 @@
       "module": "/Module/Settings/Capture/video-capture-options.js",
       "owner": "settings.capture",
       "bytes": 41867,
-      "sha256": "95c9262e7122a12a088dd6c68a78c6b21d8bc8b39de880d251dd7d24f3733970",
+      "sha256": "8a3bd356c3e4155ff7a3b786451b4b19d5ab72faaec57c41b016784aa3398403",
       "type": "js",
       "originallyIndexed": false
     }

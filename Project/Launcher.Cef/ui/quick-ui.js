@@ -20,6 +20,17 @@
     node.setAttribute('data-i18n', key);
     node.textContent = tr(key);
   }
+  var TAB_STORAGE_KEY = 'nv-quick-tab-v1';
+  function readStoredTab() {
+    try {
+      var saved = window.localStorage.getItem(TAB_STORAGE_KEY);
+      for (var i = 0; i < tabs.length; i++) if (tabs[i] === saved) return saved;
+    } catch (e) {}
+    return null;
+  }
+  function storeTab(tab) {
+    try { window.localStorage.setItem(TAB_STORAGE_KEY, tab); } catch (e) {}
+  }
   function show(tab) {
     for (var i = 0; i < tabs.length; i++) {
       var name = tabs[i], active = name === tab;
@@ -32,6 +43,7 @@
       }
     }
     if ($('quickMain')) $('quickMain').scrollTop = 0;
+    storeTab(tab);
   }
   for (var t = 0; t < tabs.length; t++) {
     (function (name) {
@@ -39,6 +51,19 @@
       if (button) button.addEventListener('click', function () { show(name); });
     })(tabs[t]);
   }
+  // Digits 1..N switch quick pages; typing contexts are left alone.
+  if (typeof document.addEventListener === 'function') {
+    document.addEventListener('keydown', function (event) {
+      if (!event || event.ctrlKey || event.altKey || event.metaKey) return;
+      var key = event.key;
+      if (!key || key.length !== 1 || key < '1' || key > String(tabs.length)) return;
+      var target = event.target;
+      var tag = target && target.tagName ? target.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'select' || tag === 'textarea' || target.isContentEditable) return;
+      show(tabs[Number(key) - 1]);
+    });
+  }
+  show(readStoredTab() || 'Power');
   // The desktop Launcher provides local process/file telemetry; do not
   // represent it as authoritative server-owned catalog/version metadata.
   function moduleState(info) {
@@ -69,7 +94,10 @@
     var known = typeof state.overlayEnabled === 'boolean';
     var toggle = $('quickPowerToggle');
     var card = document.querySelector && document.querySelector('.quick-power-card');
-    if (card) card.classList.toggle('on', known && enabled);
+    if (card) {
+      card.classList.toggle('on', known && enabled);
+      card.classList.toggle('connecting', !known);
+    }
     setMessage('quickPowerState', known ? (enabled ? 'quickIsOn' : 'quickIsOff') : 'connecting');
     setMessage('quickPowerNote', known ? 'quickPowerExplain' : 'quickRuntimeUnknown');
     if (toggle) {

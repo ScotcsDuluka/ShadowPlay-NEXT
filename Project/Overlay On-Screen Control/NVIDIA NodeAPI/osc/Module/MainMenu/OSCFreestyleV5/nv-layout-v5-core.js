@@ -47,14 +47,16 @@
   }
   function defaultLayout() {
     var s = blank();
+    // Default approved from the latest OSC screenshot: left controls stay native,
+    // then Instant Replay, Record, Stream and Broadcast LIVE across the center.
     s.panels.left.push(group('g1', [
       block('side', 'single', ['Screenshot']),
-      block('side', 'single', ['Mods']),
-      block('side', 'single', ['ManualRecord'])
+      block('side', 'single', ['Ansel']),
+      block('side', 'single', ['Mods'])
     ]));
-    s.panels.center.push(group('g2', [block('big', 'single', ['Stream'])]));
-    s.panels.center.push(group('g3', [block('big', 'single', ['InstantReplay'])]));
-    s.panels.center.push(group('g4', [block('big', 'single', ['Ansel'])]));
+    s.panels.center.push(group('g2', [block('big', 'single', ['InstantReplay'])]));
+    s.panels.center.push(group('g3', [block('big', 'single', ['ManualRecord'])]));
+    s.panels.center.push(group('g4', [block('big', 'single', ['Stream'])]));
     s.panels.center.push(group('g5', [block('big', 'single', ['Broadcast'])]));
     s.panels.right.push(group('g6', [
       block('small', 'triple', ['Performance', 'Mic', 'Camera']),

@@ -58,7 +58,18 @@ if(-not $listener){
     $env:DULUKA_Database__Path=$accountDb
     $env:DULUKA_Cbt1__Enabled='false'
     $env:DULUKA_Cbt1__DatabasePath=Join-Path $env:LOCALAPPDATA 'DulukaAccount\CBT1\Applications.db'
-    $env:DULUKA_GitHub__ClientSecret=''
+    # Respect an operator-provided secret — never force-clear a credential
+    # configured outside this script (mirrors the funnel script).
+    if([string]::IsNullOrWhiteSpace($env:DULUKA_GitHub__ClientSecret)){$env:DULUKA_GitHub__ClientSecret=''}
+    # Operator integration credentials live at USER env scope (set once via
+    # System Properties). Pull them here so a stale parent shell still starts
+    # the console with the same view as the public server.
+    foreach($iname in @('GitHub__ClientSecret','GitHub__WebRedirectUri','Smtp__Host','Smtp__Port','Smtp__User','Smtp__Pass','Smtp__From','Discord__WebhookUrl')){
+        $iv=[Environment]::GetEnvironmentVariable('DULUKA_'+$iname,'User')
+        if($iv -and [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable('DULUKA_'+$iname))){
+            Set-Item -Path ('Env:DULUKA_'+$iname) -Value $iv
+        }
+    }
     $logDir=Join-Path $env:LOCALAPPDATA 'DulukaAccount\AdminLogs'
     New-Item -ItemType Directory -Path $logDir -Force|Out-Null
     $logId=[guid]::NewGuid().ToString('N')

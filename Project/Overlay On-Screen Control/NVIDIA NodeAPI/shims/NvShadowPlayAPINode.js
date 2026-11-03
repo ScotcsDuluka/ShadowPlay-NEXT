@@ -30,11 +30,17 @@ const hotkeyEventIds = {
 };
 
 // ---- settings persistence (OSC-DATA-CONTRACT §3: ค่า seed จากของแท้) ----
+// SINGLE SOURCE OF TRUTH: the shared capture-quality-store reads/writes
+// Config\capture-osc.json — the same file the worker reads at recording
+// start. This shim's section defaults merge over the shared store.
 const fs = require('fs');
-const SETTINGS_FILE = process.env.NV_SHADOWPLAY_SETTINGS_FILE ||
-  path.join(__dirname, '..', 'shadowplay-settings.json');
+const qualityStore = require('./capture-quality-store');
 const SETTINGS_DEFAULTS = {
-  record:       { quality: 'VeryGood', resolution: 'In-game', framerate: 60, bitrateBps: 50000000 },
+  quality:      'Custom',
+  resolution:   'In-game',
+  framerate:    60,
+  bitrateBps:   130000000,
+  record:       { quality: 'Custom', resolution: 'In-game', framerate: 60, bitrateBps: 130000000 },
   audio:        { mode: 'both' },
   broadcast:    { quality: 'Good', resolution: '720p HD', framerate: 30, bitrateBps: 3500000, provider: 'Twitch' },
   webcam:       { enable: false, position: 'RightBottom', size: 'Small' },
@@ -42,27 +48,10 @@ const SETTINGS_DEFAULTS = {
   customoverlay:{ enable: false, path: '' },
 };
 function loadSettings() {
-  try {
-    const stored = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
-    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) {
-      throw new Error('OSC settings must contain a JSON object');
-    }
-    return Object.assign({}, SETTINGS_DEFAULTS, stored);
-  } catch (e) {
-    if (e.code === 'ENOENT') return JSON.parse(JSON.stringify(SETTINGS_DEFAULTS));
-    throw e;
-  }
+  return qualityStore.loadSettings(SETTINGS_DEFAULTS);
 }
 function saveSettings(s) {
-  const temp = SETTINGS_FILE + '.' + process.pid + '.' + Date.now() + '.tmp';
-  try {
-    fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
-    fs.writeFileSync(temp, JSON.stringify(s, null, 2));
-    fs.renameSync(temp, SETTINGS_FILE);
-  } catch (e) {
-    try { fs.unlinkSync(temp); } catch (_) {}
-    throw e;
-  }
+  qualityStore.saveSettings(s);
 }
 
 function replyWithSettings(doReply, select) {
@@ -126,6 +115,50 @@ global.__nvFire = fire;
 
 const specific = {
   SetHotkeyCallback: function (cb) { hotkeyCallback = cb; },
+  // ---- Screenshot: wire the UI button to the REAL capture path. The
+  // container gateway takes the screenshot via the worker on the selected
+  // display (the same confirmed command the relay exposes). The genuine JS
+  // layer used to fall through to an empty stub here, which is why the
+  // button was completely silent. Fail-closed: errors reach the page.
+  CaptureScreenshot: function (doReply) {
+    const payload = JSON.stringify({ confirmed: true });
+    const port = Number(process.env.NV_CONTAINER_CONTROL_API_PORT || 59012);
+    const call = require('http').request({
+      hostname: '127.0.0.1', port: port, method: 'POST',
+      path: '/v1/capture/screenshot', timeout: 20000,
+      headers: { 'content-type': 'application/json',
+        'content-length': Buffer.byteLength(payload) }
+    }, function (reply) {
+      let raw = '';
+      reply.on('data', function (c) { raw += c; if (raw.length > 65536) reply.destroy(); });
+      reply.on('end', function () {
+        let body = null;
+        try { body = JSON.parse(raw); } catch (_e) {}
+        if (reply.statusCode === 200 && body && body.saved === true) {
+          if (typeof doReply === 'function') {
+            doReply(null, { status: 'ok', saved: true, file: body.file || '' });
+          }
+          return;
+        }
+        if (typeof doReply === 'function') {
+          doReply(new Error((body && (body.code || body.error)) ||
+            'screenshot_failed_' + reply.statusCode));
+        }
+      });
+      reply.on('error', function () {
+        if (typeof doReply === 'function') {
+          doReply(new Error('screenshot_gateway_unavailable'));
+        }
+      });
+    });
+    call.on('error', function () {
+      if (typeof doReply === 'function') {
+        doReply(new Error('screenshot_gateway_unavailable'));
+      }
+    });
+    call.on('timeout', function () { call.destroy(new Error('screenshot_gateway_timeout')); });
+    call.end(payload);
+  },
   // ---- settings: เก็บ/อ่านจริง (signature ตาม NvShadowPlayAPI.js ของแท้) ----
   GetManualRecordSettings: function (doReply) {
     return replyWithSettings(doReply, function (s) { return s.record; });

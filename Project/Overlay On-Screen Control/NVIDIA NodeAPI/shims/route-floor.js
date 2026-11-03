@@ -41,8 +41,9 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const hotkeyMonitorState = require('./hotkey-monitor-state').monitorState;
-const SETTINGS_FILE = process.env.NV_SHADOWPLAY_SETTINGS_FILE ||
-  path.join(__dirname, '..', 'shadowplay-settings.json');
+// Single shared store (Config\capture-osc.json) — same file the worker reads
+// at recording start; this module's section defaults merge over it.
+const qualityStore = require('./capture-quality-store');
 const SETTINGS_DEFAULTS = {
   record:       { quality: 'VeryGood', resolution: 'In-game', framerate: 60, bitrateBps: 50000000 },
   instantReplay:{ quality: 'Custom', resolution: '1440p HD', framerate: 60, bitrateBps: 50000000, replayLengthSeconds: 15 },
@@ -64,17 +65,10 @@ const SETTINGS_DEFAULTS = {
 };
 function loadSettings() {
   try {
-    const stored = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
-    const settings = Object.assign({}, SETTINGS_DEFAULTS, stored);
-    Object.keys(SETTINGS_DEFAULTS).forEach(function (key) {
-      const defaults = SETTINGS_DEFAULTS[key];
-      if (defaults && typeof defaults === 'object' && !Array.isArray(defaults)) {
-        settings[key] = Object.assign({}, defaults, stored[key] || {});
-      }
-    });
-    settings.microphoneSettings = Object.assign({}, SETTINGS_DEFAULTS.microphoneSettings, stored.microphoneSettings || {});
+    const settings = qualityStore.loadSettings(SETTINGS_DEFAULTS);
+    settings.microphoneSettings = Object.assign({}, SETTINGS_DEFAULTS.microphoneSettings, settings.microphoneSettings || {});
     settings.customoverlay.slots = Object.assign({}, SETTINGS_DEFAULTS.customoverlay.slots,
-      (stored.customoverlay && stored.customoverlay.slots) || {});
+      settings.customoverlay.slots || {});
     if (!Number.isFinite(settings.audioSettings.systemVolumePercent)) {
       settings.audioSettings.systemVolumePercent = 100;
     }
@@ -84,14 +78,14 @@ function loadSettings() {
     return settings;
   }
   catch (e) {
-    if (e.code !== 'ENOENT') throw e;
+    console.error('[osc-backend] settings read failed: ' + e.message);
     const settings = JSON.parse(JSON.stringify(SETTINGS_DEFAULTS));
     settings.highlights.tempSaveFolder = settings.recordpaths.videos;
     return settings;
   }
 }
 function saveSettings(s) {
-  writeJsonFileAtomic(SETTINGS_FILE, s);
+  qualityStore.saveSettings(s);
 }
 function persistSettings(s, res) {
   try {
@@ -186,7 +180,7 @@ function captureOptions(paths) {
   const configuredQuality = recording.Preset || recording.preset;
   const quality = ['Low', 'Medium', 'High', 'Custom'].indexOf(configuredQuality) >= 0
     ? configuredQuality : 'Custom';
-  return {
+  const settings = {
     engineMode: mode,
     quality: quality,
     apiCapture: apiCapture,
@@ -201,6 +195,20 @@ function captureOptions(paths) {
     height: Number(nestedCurrent.height || recording.Height || recording.height || 1080),
     replayLengthSeconds: Number(recording.replay_duration || recording.ReplayDuration || 60)
   };
+  // The live record quality is the single source of truth — the SAME file the
+  // worker reads at start (Config\capture-osc.json). The preview must show it,
+  // never a stale config.json bitrate.
+  try {
+    const qualityStore = readJsonFile(
+      path.join(path.dirname(paths.config), 'capture-osc.json'), null);
+    if (qualityStore && typeof qualityStore.bitrateBps === 'number' && qualityStore.bitrateBps > 0) {
+      settings.bitrateKbps = Math.round(qualityStore.bitrateBps / 1000);
+    }
+    if (qualityStore && Number(qualityStore.framerate) > 0) {
+      settings.fps = Number(qualityStore.framerate);
+    }
+  } catch (_e) { /* canonical store absent — config.json values stand */ }
+  return settings;
 }
 function validateCaptureOptions(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return 'Capture options require a JSON object';
@@ -376,6 +384,66 @@ module.exports = function routeFloor(app, io, options) {
       return res.status(503).json({ type: 'Error', code: -1,
         codeText: 'capture_record_bridge_unavailable',
         message: 'Capture command bridge is unavailable; recording command was not sent.' });
+    }
+    if (req.method === 'POST' && req.path === '/ShadowPlay/v.1.0/Screenshot/Capture') {
+      // The UI Screenshot button posts here; the genuine JS stub answered
+      // empty (silent button). Forward to the REAL capture path — container
+      // gateway → worker on the selected display — and on success emit the
+      // DisplayOscNotification the page's screenshot callback handler waits
+      // for (it shows the "Screenshot has been saved" toast).
+      readBody(req, function () {
+        const payload = JSON.stringify({ confirmed: true });
+        const port = Number(process.env.NV_CONTAINER_CONTROL_API_PORT || 59012);
+        const outbound = http.request({
+          hostname: '127.0.0.1', port: port, method: 'POST',
+          path: '/v1/capture/screenshot', timeout: 25000,
+          headers: { 'content-type': 'application/json',
+            'content-length': Buffer.byteLength(payload) }
+        }, function (reply) {
+          let raw = '';
+          reply.on('data', function (c) {
+            raw += c;
+            if (raw.length > 65536) reply.destroy();
+          });
+          reply.on('end', function () {
+            let body = null;
+            try { body = JSON.parse(raw); } catch (_e) {}
+            if (reply.statusCode === 200 && body && body.saved === true) {
+              // Toast channels: the genuine backend pushes notifications on
+              // /Notification (GeneralNotificationCallback contract) and the
+              // page also defines the DisplayOscNotification listener — emit
+              // BOTH so the screenshot callback handler always fires.
+              try {
+                emitCapture('/ShadowPlay/v.1.0/Notification',
+                  { notification: 'Screenshot', result: 0 });
+              } catch (_e) { /* cosmetic */ }
+              try {
+                emitCapture('/ShadowPlay/v.1.0/DisplayOscNotification',
+                  { notification: 'Screenshot', result: 0 });
+              } catch (_e) { /* cosmetic */ }
+              res.status(200).json({ status: 'ok', saved: true,
+                file: body.file || '' });
+              return;
+            }
+            res.status(reply.statusCode && reply.statusCode >= 400 ?
+              reply.statusCode : 502).json({ status: 'error', saved: false,
+              error: (body && (body.code || body.error)) || 'screenshot_failed' });
+          });
+          reply.on('error', function () {
+            res.status(502).json({ status: 'error', saved: false,
+              error: 'screenshot_gateway_unavailable' });
+          });
+        });
+        outbound.on('timeout', function () {
+          outbound.destroy(new Error('screenshot_gateway_timeout'));
+        });
+        outbound.on('error', function () {
+          res.status(502).json({ status: 'error', saved: false,
+            error: 'screenshot_gateway_unavailable' });
+        });
+        outbound.end(payload);
+      });
+      return;
     }
     next();
   });
@@ -642,12 +710,35 @@ module.exports = function routeFloor(app, io, options) {
           // It is disabled by default until the Capture legacy poller is
           // disabled in the same rollout; never run two command drivers.
           if (options.captureStateSync && options.captureStateSync.bridgeEnabled()) {
+            // State toast at PRESS time (Pipe ตรง): the page shows
+            // "กำลังเริ่มบันทึก" / "กำลังบันทึกไฟล์คลิป" instantly via the
+            // notifier, then the real state push takes over as the engine
+            // transitions. Best-effort only.
+            try {
+              emitCapture('/ShadowPlay/v.1.0/Notification', {
+                notification: enabled ? 'RecordStarting' : 'RecordSaving'
+              });
+            } catch (_e) { }
             return options.captureStateSync.requestRecord(enabled, function (status, result) {
               if (status < 200 || status >= 300) {
+                // 2026-11-01 corrective tile event: the page flips its record
+                // tile optimistically at press; a failed command must emit the
+                // pre-press state or the tile stays "recording" with nothing
+                // to correct it (the Actual handler only fires on transitions).
+                try {
+                  emitCapture('/ShadowPlay/v.1.0/Record/Running', { running: !enabled });
+                } catch (_e) { }
                 return res.status(status).json(Object.assign({ type: 'Error', code: -1,
                   codeText: result.error || result.code || 'capture_record_command_failed' }, result));
               }
               state.recordEnabled = enabled;
+              // "unchanged" on stop = nothing was recording: the tile must
+              // revert too (same corrective rationale).
+              if (result && result.unchanged && !enabled) {
+                try {
+                  emitCapture('/ShadowPlay/v.1.0/Record/Running', { running: false });
+                } catch (_e) { }
+              }
               // Keep the legacy OSC response field while retaining the
               // Container's authoritative command result.
               res.status(status).json(Object.assign({ status: enabled }, result));
@@ -779,6 +870,28 @@ module.exports = function routeFloor(app, io, options) {
           const s = loadSettings();
           s[key] = Object.assign(s[key] || {}, body);
           if (!persistSettings(s, res)) return;
+          // Mirror the audio choices into the WORKER's config: the engine
+          // reads SystemEnabled/SystemVolume/Mic* from its own config file
+          // and never saw this store — recordings silently used engine
+          // defaults (system on, 100%) no matter what the page showed.
+          try {
+            const paths = captureConfigPaths();
+            if (paths) {
+              const engineConfig = readJsonFile(paths.config, {});
+              const as = s.audioSettings || {};
+              engineConfig.SystemEnabled = as.systemAudio === true;
+              engineConfig.SystemVolume = Math.max(0, Math.min(1,
+                (typeof as.systemVolumePercent === 'number' ? as.systemVolumePercent : 100) / 100));
+              engineConfig.MicEnabled = as.microphone === true;
+              const mic = (s.microphoneSettings && (s.microphoneSettings['0'] || s.microphoneSettings[0])) || {};
+              engineConfig.MicVolume = Math.max(0, Math.min(1,
+                (typeof mic.volumePercent === 'number' ? mic.volumePercent : 100) / 100));
+              if (mic.name) engineConfig.MicDevice = mic.name;
+              if (mic.id) engineConfig.MicDeviceId = mic.id;
+              engineConfig.AudioTrackMode = as.separateTracks === true ? 'SeparateTrack' : 'SingleTrack';
+              writeJsonFileAtomic(paths.config, engineConfig);
+            }
+          } catch (_e) { /* audio mirror best-effort; engine keeps its persisted defaults */ }
           res.status(200).json({});
         });
         return;

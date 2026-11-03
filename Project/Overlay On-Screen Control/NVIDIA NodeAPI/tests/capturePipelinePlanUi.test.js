@@ -76,10 +76,12 @@ test('Native NVIDIA UI route is registered once in HEAD before bootstrap',()=>{
 });
 
 test('Main Video capture uses native OSC button and no longer inserts fake subpage',()=>{
-  assert.match(mainJs,/panelVersion = '75'/);
-  assert.match(mainJs,/openAdvancedCapture = function/);
-  assert.match(mainJs,/injector\.get\('\$state'\)\.go\('main\.osc-capture-advanced'\)/);
-  assert.match(mainJs,/advancedButton\.className = 'osc-button osc-button-gray nv-video-advanced-open-button'/);
+  assert.match(mainJs,/panelVersion = '77'/);
+  assert.match(mainJs,/Live encoder settings:/);
+  assert.match(mainJs,/nv-video-live-codec/);
+  assert.match(mainJs,/nv-video-live-preset/);
+  assert.doesNotMatch(mainJs,/openAdvancedCapture = function/);
+  assert.doesNotMatch(mainJs,/advancedButton\.className = 'osc-button osc-button-gray nv-video-advanced-open-button'/);
   assert.doesNotMatch(mainJs,/host\.appendChild\(advancedPage\)/);
   assert.doesNotMatch(mainJs,/panel\.appendChild\(advancedSection\)/);
   assert.doesNotMatch(mainJs,/classList\.add\('nv-video-advanced-open'\)/);

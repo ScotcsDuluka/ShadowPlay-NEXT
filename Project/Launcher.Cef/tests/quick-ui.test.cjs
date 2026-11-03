@@ -6,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const base = path.join(__dirname, '..', 'ui');
 const html = fs.readFileSync(path.join(base, 'index.html'), 'utf8');
-const css = fs.readFileSync(path.join(base, 'quick-ui.css'), 'utf8');
+const css = fs.readFileSync(path.join(base, 'main-menu-host.css'), 'utf8');
 const script = fs.readFileSync(path.join(base, 'quick-ui.js'), 'utf8');
 function createHarness(state) {
   const nodes = Object.create(null);
@@ -60,11 +60,22 @@ test('three primary tabs; no editable Core Module page',()=>{
   assert.doesNotMatch(html,/id="quickModuleLayout"/);
   assert.doesNotMatch(html,/src="module-profiles\.js/);
   assert.match(html,/<body class="quick-mode">/);
-  assert.match(css,/\.quick-mode \.workspace \{ display: none; \}/);
+  assert.match(css,/\.workspace\s*\{\s*display:\s*none;/);
   assert.match(html,/id="tglOverlay"/);
   assert.match(html,/id="appearanceSettings"/);
   assert.match(html,/src="quick-ui\.js/);
 });
+test('top navigation retains window and Launcher controls without the old sidebar',()=>{
+  const titlebar=html.match(/<nav id="titlebar"[\s\S]*?<\/nav>/)[0];
+  assert.doesNotMatch(titlebar,/nav-brand|brand-mark|nav-name|brand-next/);
+  assert.doesNotMatch(html,/<aside class="quick-sidebar"/);
+  for (const id of ['quickNavPower','quickNavCore','quickNavAddons','btnAccount',
+                    'launcherLanguage','btnMin','btnClose']) {
+    assert.match(titlebar,new RegExp('id="'+id+'"'));
+  }
+  assert.match(html,/<h1\b[^>]*data-i18n="quickPowerHeading"[^>]*>Control ShadowPlay<\/h1>/);
+});
+
 test('navigation only changes views and leaves native controls intact',()=>{
   const h=createHarness();
   for(const tab of ['Core','Addons','Power']) {
@@ -102,7 +113,7 @@ test('native module inventory differentiates installed/running/missing/unknown',
   assert.equal(h.nodes.quickStatusFfmpeg.textContent,'moduleWaiting');
 });
 
-test('Magisk-style directory has all 11 core modules and no placeholder add-ons', () => {
+test('directory has all 11 core modules and no placeholder add-ons', () => {
   const core=html.match(/<section class="quick-page" id="quickPageCore"[\s\S]*?<\/section>/)[0];
   const addons=html.match(/<section class="quick-page" id="quickPageAddons"[\s\S]*?<\/section>/)[0];
   const ids=[...core.matchAll(/data-module="([A-Za-z]+)"/g)].map(m=>m[1]);
@@ -128,9 +139,6 @@ test('Magisk-style directory has all 11 core modules and no placeholder add-ons'
   assert.doesNotMatch(addons,/data-module="/);
   assert.match(addons,/id="quickPageAddons"/);
   assert.match(addons,/data-i18n="quickAddonEmpty"/);
-  assert.match(css,/\.quick-module-grid \{ display: grid; grid-template-columns: minmax\(0,1fr\)/);
-  // The old generic `.quick-module p` style must not flatten the description's inset.
-  assert.match(css,/\.quick-module\s*>\s*p\.quick-module-description\s*\{[^}]*margin:\s*8px 20px 18px 73px/);
   assert.doesNotMatch(css,/\.quick-module-readonly|\.quick-core-lock/);
 });
 test('core module inventory cannot be edited through Launcher module UI',()=>{
@@ -146,22 +154,24 @@ test('core module inventory cannot be edited through Launcher module UI',()=>{
   assert.doesNotMatch(html,/id="btnApplyAppearance"[^>]*data-config-module/);
 });
 
-test('Web Github art direction renders complete Core cards without editing actions or remote assets',()=>{
+test('Main-Menu supplies the visual styles with only the requested MiSans font',()=>{
+  const styles=[...html.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(styles,[
+    'reference-main-menu/style.css','reference-main-menu/role.css',
+    'reference-main-menu/page.css','main-menu-host.css'
+  ]);
+  assert.doesNotMatch(html,/<(?:link|script|img|video|iframe)\b[^>]*(?:src|href)="(?:https?:|\/\/|\.\.\/)/i);
+  for (const file of styles) {
+    const contents=fs.readFileSync(path.join(base,file),'utf8');
+    // The user explicitly restored MiSans; other assets remain restricted.
+    assert.doesNotMatch(contents,/@import\b/i,file);
+    const urls=[...contents.matchAll(/url\s*\(\s*['"]?([^'"\s)]+)['"]?\s*\)/gi)].map(m=>m[1]);
+    assert.deepEqual(urls,file==='main-menu-host.css'?['fonts/MiSansThai.ttf']:[],file);
+  }
   const core=html.match(/<section class="quick-page" id="quickPageCore"[\s\S]*?<\/section>/)[0];
-  assert.match(core,/class="quick-core-stage"/);
-  assert.match(core,/class="quick-core-stage-grid"/);
-  assert.match(core,/class="quick-core-monogram"/);
-  assert.match(core,/class="quick-core-information"/);
-  assert.equal((core.match(/class="quick-module-accent"/g)||[]).length,11);
-  assert.equal((core.match(/class="quick-module-edge"/g)||[]).length,11);
-  assert.equal((core.match(/class="quick-module-meta"/g)||[]).length,11);
   assert.equal((core.match(/class="quick-module-state"/g)||[]).length,11);
   assert.equal((core.match(/data-lifecycle="suite-managed"/g)||[]).length,11);
-  assert.doesNotMatch(core,/<button\b|<input\b|<select\b|data-config-module|quick-module-readonly|READ ONLY/);
+  assert.doesNotMatch(core,/<button\b|<input\b|<select\b|data-config-module/);
   assert.match(core,/data-catalog-source="bundled-fallback"/);
   assert.match(core,/data-runtime-source="local-launcher"/);
-  assert.match(css,/#quickPageCore \.quick-module-grid\s*\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
-  assert.match(css,/#quickPageCore \.quick-core-stage-grid\s*\{/);
-  assert.match(css,/@media\(max-width:960px\)/);
-  assert.doesNotMatch(core,/https?:\/\/|<script\b|<iframe\b/);
 });

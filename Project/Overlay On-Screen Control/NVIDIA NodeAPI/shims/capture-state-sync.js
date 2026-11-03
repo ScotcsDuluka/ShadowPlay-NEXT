@@ -44,7 +44,10 @@ module.exports = function installCaptureStateSync(app, options) {
     : process.env.NV_CAPTURE_RUNTIME_ENABLED === '1';
   const configured = Number(options.port || process.env.NV_CONTAINER_CONTROL_API_PORT || 59012);
   const portValid = Number.isInteger(configured) && configured >= 1 && configured <= 65535;
-  const pollIntervalMs = Math.max(1000, Number(options.pollIntervalMs) || 2000);
+  // Real-time cadence: 100ms floor. Each poll is a bounded local container
+  // read; the UI also gets an immediate push after every record command, so
+  // the poll only covers changes initiated outside this process.
+  const pollIntervalMs = Math.max(100, Number(options.pollIntervalMs) || 100);
   const desiredBridge = options.desiredBridge !== undefined
     ? options.desiredBridge === true
     : process.env.NV_CAPTURE_DESIRED_BRIDGE === '1';
@@ -59,7 +62,8 @@ module.exports = function installCaptureStateSync(app, options) {
     // Raw last validated /v1/capture/status body, used for worker truth.
     lastRaw: null,
     commandInFlight: false,
-    pollCount: 0
+    pollCount: 0,
+    lastPollUtc: 0
   };
 
   function unknownPayload(reason) {
@@ -194,6 +198,7 @@ module.exports = function installCaptureStateSync(app, options) {
   function poll(done) {
     if (handle.stopped) return;
     handle.pollCount += 1;
+    handle.lastPollUtc = Date.now();
     fetchStatus(function (body) {
       if (handle.stopped) return;
       ingest(body);
@@ -233,11 +238,62 @@ module.exports = function installCaptureStateSync(app, options) {
         }
         const command = desired ? 'start' : 'stop';
         if (handle.lastRaw.recording === desired) {
+          // 2026-11-01 queue-and-go: a start edge arriving while the previous
+          // session is still finalizing must WAIT for Idle and then start —
+          // the truth dedupe alone swallows rapid RecordToggle re-presses and
+          // they surfaced as bogus "recording failed" errors. Bounded; the
+          // worker's own start gate queues the command the same way.
+          const lc = handle.lastRaw.runtimeTruth && handle.lastRaw.runtimeTruth.lifecycleState;
+          const stopRecentlyAccepted = desired &&
+            handle.lastStopEdgeAt && (Date.now() - handle.lastStopEdgeAt) < 12000;
+          if (desired && ((lc === 'Finalizing' || lc === 'Verifying' || lc === 'Stopping') ||
+                          stopRecentlyAccepted)) {
+            const deadline = Date.now() + 10000;
+            const waitIdle = function () {
+              if (handle.stopped) {
+                handle.commandInFlight = false;
+                return done(503, { error: 'capture_record_truth_unavailable' });
+              }
+              fetchStatus(function (body2) {
+                if (handle.stopped) {
+                  handle.commandInFlight = false;
+                  return done(503, { error: 'capture_record_truth_unavailable' });
+                }
+                ingest(body2);
+                if (handle.lastRaw.recording) {
+                  if (Date.now() > deadline) {
+                    handle.commandInFlight = false;
+                    return done(409, { error: 'capture_finalize_lockout_timeout' });
+                  }
+                  return setTimeout(waitIdle, 25);
+                }
+                sendRecordCommand('start', function (result2, status2) {
+                  handle.commandInFlight = false;
+                  if (!handle.stopped) poll();
+                  if (!status2 || !result2) {
+                    return done(504, { error: 'capture_record_start_outcome_unknown', outcomeUnknown: true });
+                  }
+                  done(status2, result2);
+                });
+              });
+            };
+            return waitIdle();
+          }
           handle.commandInFlight = false;
           return done(200, { accepted: true, unchanged: true });
         }
         sendRecordCommand(command, function (result, status) {
           handle.commandInFlight = false;
+          // Real-time UI: publish fresh truth immediately instead of waiting
+          // for the next poll tick. On stop the worker may still be
+          // finalizing; the fast poll keeps the page updated until Idle.
+          if (!handle.stopped) poll();
+          // Remember accepted stop edges: a start within the finalize window
+          // must queue-and-go instead of being deduped (see above).
+          if (command === 'stop' && status >= 200 && status < 300 &&
+              result && result.accepted) {
+            handle.lastStopEdgeAt = Date.now();
+          }
           if (!status || !result) {
             return done(504, { error: 'capture_record_' + command + '_outcome_unknown', outcomeUnknown: true });
           }
@@ -262,8 +318,27 @@ module.exports = function installCaptureStateSync(app, options) {
         }
       });
     }
-    handle.timer = setInterval(poll, pollIntervalMs);
-    if (handle.timer.unref) handle.timer.unref();
+    // Adaptive cadence (Pipe ตรง): the base poll is the configured interval,
+    // but while a command is in flight OR the worker lifecycle is
+    // transitional (Preparing/Finalizing/Verifying) the cadence tightens to
+    // 25ms so every transition reaches the UI ~immediately. Pushes only fire
+    // on change — steady state costs nothing.
+    function currentInterval() {
+      if (handle.commandInFlight) return 25;
+      const truth = handle.lastRaw;
+      const lc = truth && truth.workerRuntime && truth.workerRuntime.runtimeTruth &&
+        truth.workerRuntime.runtimeTruth.lifecycleState;
+      if (lc === 'Preparing' || lc === 'Finalizing' || lc === 'Verifying') return 25;
+      return pollIntervalMs;
+    }
+    function schedulePoll() {
+      if (handle.stopped) return;
+      handle.timer = setTimeout(function () {
+        poll(schedulePoll);
+      }, currentInterval());
+      if (handle.timer.unref) handle.timer.unref();
+    }
+    schedulePoll();
     poll();
   }
 

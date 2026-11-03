@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup>
+<OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
+<ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+</PropertyGroup>
+<ItemGroup>
+<ProjectReference Include="../Duluka Capture/Tests/Encoder/DulukaEngine.Encoder.Tests/DulukaEngine.Encoder.Tests.vbproj" />
+<ProjectReference Include="../Duluka Capture/Encoding/DulukaEngine.Encoder/DulukaEngine.Encoder.vbproj" />
+<ProjectReference Include="../Duluka Capture/Video/Contracts/DulukaEngine.Video/DulukaEngine.Video.vbproj" />
+<ProjectReference Include="../Duluka Capture/Recording/Native/DulukaEngine.DesktopAvClock.Native/DulukaEngine.DesktopAvClock.Native.csproj" />
+<Compile Include="../DesktopNvencSmoke.Tests/NvencH264PacketGate.cs" Link="Linked/NvencH264PacketGate.cs" />
+<Compile Include="../DesktopNvencSmoke.Tests/NativeNvencVideoMp4Experiment.cs" Link="Linked/NativeNvencVideoMp4Experiment.cs" />
+<Compile Include="../DesktopNvencSmoke.Tests/NativeMfTwoTrackDecodeEvidence.cs" Link="Linked/NativeMfTwoTrackDecodeEvidence.cs" />
+<Compile Include="../DesktopNvencSmoke.Tests/NativeVerifiedEvidencePublisher.cs" Link="Linked/NativeVerifiedEvidencePublisher.cs" />
+<Compile Include="../DesktopNvencSmoke.Tests/NativeNvencAvRecordingSession.cs" Link="Linked/NativeNvencAvRecordingSession.cs" />
+<Compile Include="../DesktopNvencSmoke.Tests/NativeNvencAvSerializedWorker.cs" Link="Linked/NativeNvencAvSerializedWorker.cs" />
+</ItemGroup>
+</Project>

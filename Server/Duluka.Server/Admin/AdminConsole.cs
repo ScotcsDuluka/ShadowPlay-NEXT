@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Duluka.Server.Data;
 using Duluka.Server.Domain;
+using Duluka.Server.Integrations;
 
 namespace Duluka.Server.Admin;
 
@@ -104,6 +105,7 @@ internal static class AdminConsole
                         $"displayName must be at most {ProfilePolicy.MaxDisplayNameLength} characters with no control characters.");
                 db.UpdateAccountProfile(id, string.IsNullOrWhiteSpace(displayName) ? null : displayName!.Trim(), account.ProfileImage);
                 log.LogInformation("[admin] rename account={Id} ip={Ip}", id, ctx.Connection.RemoteIpAddress);
+                Audit(db, "account.rename", id, "displayName=" + displayName);
                 return Wire.Ok(ctx.Request, new { updated = true });
             }));
 
@@ -115,6 +117,7 @@ internal static class AdminConsole
                 if (account is null) return Wire.Err(ctx.Request, 404, "nf.account", "No such account.");
                 db.UpdateAccountProfile(id, account.DisplayName, null);
                 log.LogInformation("[admin] clear-image account={Id} ip={Ip}", id, ctx.Connection.RemoteIpAddress);
+                Audit(db, "account.clear-image", id);
                 return Wire.Ok(ctx.Request, new { cleared = true });
             }));
 
@@ -130,6 +133,7 @@ internal static class AdminConsole
                 if (!db.AdminSetAccountStatus(id, status!))
                     return Wire.Err(ctx.Request, 404, "nf.account", "No such account.");
                 log.LogInformation("[admin] status={Status} account={Id} ip={Ip}", status, id, ctx.Connection.RemoteIpAddress);
+                Audit(db, "account.status", id, "status=" + status);
                 return Wire.Ok(ctx.Request, new { status });
             }));
 
@@ -139,6 +143,7 @@ internal static class AdminConsole
                 if (!db.AdminDeleteAccount(id))
                     return Wire.Err(ctx.Request, 404, "nf.account", "No such account.");
                 log.LogInformation("[admin] delete-account account={Id} ip={Ip}", id, ctx.Connection.RemoteIpAddress);
+                Audit(db, "account.delete", id);
                 return Wire.Ok(ctx.Request, new { deleted = true });
             }));
 
@@ -148,6 +153,7 @@ internal static class AdminConsole
                 if (!db.AdminRevokeSession(id))
                     return Wire.Err(ctx.Request, 404, "nf.session", "No such session (or already revoked).");
                 log.LogInformation("[admin] revoke-session session={Id} ip={Ip}", id, ctx.Connection.RemoteIpAddress);
+                Audit(db, "session.revoke", id);
                 return Wire.Ok(ctx.Request, new { revoked = true });
             }));
 
@@ -157,6 +163,7 @@ internal static class AdminConsole
                 if (db.RevokeDevice(id, DateTimeOffset.UtcNow) <= 0)
                     return Wire.Err(ctx.Request, 404, WireCodes.NfDevice, "No such device (or already revoked).");
                 log.LogInformation("[admin] revoke-device device={Id} ip={Ip}", id, ctx.Connection.RemoteIpAddress);
+                Audit(db, "device.revoke", id);
                 return Wire.Ok(ctx.Request, new { revoked = true });
             }));
 
@@ -166,6 +173,7 @@ internal static class AdminConsole
                 if (!db.AdminDeleteDevice(id))
                     return Wire.Err(ctx.Request, 404, WireCodes.NfDevice, "No such device.");
                 log.LogInformation("[admin] delete-device device={Id} ip={Ip}", id, ctx.Connection.RemoteIpAddress);
+                Audit(db, "device.delete", id);
                 return Wire.Ok(ctx.Request, new { deleted = true });
             }));
 
@@ -179,6 +187,7 @@ internal static class AdminConsole
                     db.Unlink(id, DateTimeOffset.UtcNow);
                     db.RevokeSessionsForLink(id, DateTimeOffset.UtcNow, "admin-unlink");
                     log.LogInformation("[admin] unlink link={Id} ip={Ip}", id, ctx.Connection.RemoteIpAddress);
+                    Audit(db, "link.unlink", id);
                 }
                 return Wire.Ok(ctx.Request, new { unlinked = true });
             }));
@@ -308,6 +317,7 @@ internal static class AdminConsole
                         "Type REVOKE-ALL to confirm the bulk session revoke.");
                 var revoked = db.AdminRevokeAllSessions();
                 log.LogInformation("[admin] revoke-ALL sessions count={Count} ip={Ip}", revoked, ctx.Connection.RemoteIpAddress);
+                Audit(db, "maintenance.revoke-all-sessions", null, "revoked=" + revoked);
                 return Wire.Ok(ctx.Request, new { revoked });
             });
         });
@@ -327,10 +337,63 @@ internal static class AdminConsole
                 db.AdminVacuum();
                 var after = db.AdminGetDbStats().FileBytes;
                 log.LogInformation("[admin] vacuum freed={Freed}B ip={Ip}", before - after, ctx.Connection.RemoteIpAddress);
+                Audit(db, "maintenance.vacuum", null, "freedBytes=" + (before - after));
                 return Wire.Ok(ctx.Request, new { freedBytes = before - after, afterBytes = after });
             });
         });
+
+        // ── audit trail + integrations status (operator console v3) ─────────
+
+        // recent operator audit trail, newest first
+        app.MapGet("/admin/api/audit", (int limit, HttpContext ctx) =>
+        Guarded(ctx, () =>
+            Wire.Ok(ctx.Request, new { entries = db.AdminListAudit(limit <= 0 ? 200 : limit) })));
+
+    // which outbound integrations are configured (env-only, read-only view —
+    // secrets live in DULUKA_* environment variables, never in the DB)
+    app.MapGet("/admin/api/integrations", (IConfiguration config, EmailSender email,
+        DiscordNotifier discord, HttpContext ctx) =>
+        Guarded(ctx, () => Wire.Ok(ctx.Request, new
+        {
+            smtp = new
+            {
+                configured = email.IsConfigured,
+                host = config["Smtp:Host"],
+                port = config.GetValue<int?>("Smtp:Port"),
+                from = config["Smtp:From"],
+            },
+            discord = new { configured = discord.IsConfigured },
+            github = new
+            {
+                clientId = config["GitHub:ClientId"],
+                secretConfigured = !string.IsNullOrWhiteSpace(config["GitHub:ClientSecret"]),
+                desktopRedirect = config["GitHub:RedirectUri"],
+                webRedirect = config["GitHub:WebRedirectUri"],
+            },
+            publicBaseUrl = config["Portal:PublicBaseUrl"],
+        })));
+
+    // end-to-end health of the shared account service: local API process +
+    // the PUBLIC funnel path (proves the tunnel, not just the process)
+    app.MapGet("/admin/api/accountsvc", async (ServiceStatus status, HttpContext ctx) =>
+        await GuardedAsync(ctx, async () =>
+        {
+            var (local, funnel, funnelUrl) = await status.CheckAsync(ctx.RequestAborted);
+            return Wire.Ok(ctx.Request, new
+            {
+                local,
+                funnel,
+                funnelUrl,
+                checkedAt = DateTimeOffset.UtcNow.ToString("o"),
+            });
+        }));
     }
+
+    // Every state-changing operator action lands in the audit trail. The actor
+    // is always "admin" in this version — the console is a loopback-only,
+    // single-operator surface (see the guard model above).
+    private static void Audit(Database db, string action, string? target = null, string? detail = null) =>
+        db.Audit("admin", action, target, detail);
 
     // ── guard plumbing ─────────────────────────────────────────────────────
 

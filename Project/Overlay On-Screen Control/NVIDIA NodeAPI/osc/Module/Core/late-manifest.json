@@ -90,13 +90,13 @@
       "name": "video-capture-options.css",
       "source": "/mods/video-capture-options.css",
       "module": "/Module/Settings/Capture/video-capture-options.css",
-      "v": "1792902453776-12818"
+      "v": "1793473324440-14848"
     },
     {
       "name": "video-capture-options.js",
       "source": "/mods/video-capture-options.js",
       "module": "/Module/Settings/Capture/video-capture-options.js",
-      "v": "1792903658871-41867"
+      "v": "1793475605836-44532"
     }
   ]
 }

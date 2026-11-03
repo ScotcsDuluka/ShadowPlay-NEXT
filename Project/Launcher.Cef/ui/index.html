@@ -1,101 +1,47 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="X-UA-Compatible" content="IE=edge">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ShadowPlay NEXT · Command Center</title>
-<link rel="stylesheet" href="app.css?v=modules20261024">
-<link rel="stylesheet" href="quick-ui.css?v=webgithub-core-20261024">
-<link rel="stylesheet" href="intro.css?v=github-loading-mp4-20261029">
-</head>
-<body class="quick-mode">
-  <!-- Real 2.54-second Loading.mp4 from ShadowPlay-NEXT GitHub, bundled locally. -->
-  <div id="launcherIntro" role="dialog" aria-label="ShadowPlay NEXT introduction" aria-modal="true">
-    <video id="launcherIntroVideo" class="intro-video" autoplay muted playsinline preload="auto" aria-hidden="true">
-      <!-- CEF 73 lacks H.264/AAC. VP8 WebM is the exact same GitHub MP4 transcoded for playback. -->
-      <source src="media/Loading.webm" type="video/webm">
-      <source src="media/Loading.mp4" type="video/mp4">
-    </video>
-    <div class="intro-shade" aria-hidden="true"></div>
-    <div class="intro-caption" aria-hidden="true"><span class="intro-accent"></span>SHADOWPLAY <strong>NEXT</strong></div>
-    <button type="button" class="intro-skip" id="launcherIntroSkip" aria-label="Skip introduction">SKIP INTRO →</button>
-    <div class="intro-progress" aria-hidden="true"><span id="launcherIntroProgress" class="intro-progress-fill"></span></div>
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>ShadowPlay Launcher</title>
+<link rel="stylesheet" href="reference-main-menu/style.css"><link rel="stylesheet" href="reference-main-menu/role.css">
+<link rel="stylesheet" href="reference-main-menu/page.css"><link rel="stylesheet" href="main-menu-host.css">
+</head><body class="quick-mode">
+<div class="custom-cursor" id="cursor" aria-hidden="true"></div><div class="cursor-dot" id="cursorDot" aria-hidden="true"></div>
+<canvas id="particles-canvas" aria-hidden="true"></canvas>
+<nav id="titlebar" class="main-nav" aria-label="Window">
+ <div class="nav-menu" aria-label="Launcher navigation">
+  <button type="button" id="quickNavPower" class="active" aria-current="page" data-i18n="quickPowerTab">ShadowPlay</button>
+  <button type="button" id="quickNavCore" data-i18n="quickCoreTab">Core modules</button>
+  <button type="button" id="quickNavAddons" data-i18n="quickAddonTab">Add-ons</button>
+ </div>
+ <div class="titlebar-actions">
+  <button type="button" id="btnAccount" class="hero-badge" data-i18n="accountPortal" data-i18n-title="accountPortalHint">ACCOUNT ↗</button>
+  <select id="launcherLanguage" aria-label="Launcher language" data-i18n-aria-label="languageSelect"><option value="en-US">English</option><option value="th-TH">ไทย</option></select>
+  <button id="btnMin" class="window-action" type="button" aria-label="Minimize" data-i18n-aria-label="minimize">−</button>
+  <button id="btnClose" class="window-action" type="button" aria-label="Close" data-i18n-aria-label="close">×</button>
+ </div>
+</nav>
+<div class="quick-layout" id="quickLayout"><main id="quickMain" class="animated-gradient-bg">
+<section class="quick-page active" id="quickPagePower" aria-label="ShadowPlay">
+ <div class="hero-section"><div class="hero-container">
+  <h1 class="hero-title" data-i18n="quickPowerHeading">Control ShadowPlay</h1>
+  <h2 class="animated-text-gradient" data-i18n="quickPowerIntro">Turn ShadowPlay on or off in one place.</h2>
+  <div class="obt3-banner quick-power-card">
+   <span class="obt3-corner c1" aria-hidden="true"></span><span class="obt3-corner c2" aria-hidden="true"></span><span class="obt3-corner c3" aria-hidden="true"></span><span class="obt3-corner c4" aria-hidden="true"></span>
+   <div class="obt3-runway" aria-hidden="true"><span></span></div>
+   <div class="obt3-inner">
+    <div class="obt3-head"><span class="obt3-tag" data-i18n="quickPowerLabel">SHADOWPLAY STATUS</span><h2 class="obt3-title" id="quickPowerState" data-i18n="connecting">CONNECTING</h2></div>
+    <p id="quickPowerNote" class="obt3-sub" data-i18n="quickPowerExplain">Controls the selected overlay system.</p>
+    <button type="button" class="obt3-dl" id="quickPowerToggle" disabled data-i18n="quickPowerOn">TURN ON</button>
+    <div class="obt3-meta"><span id="quickEngineStatus" data-i18n="quickRuntimeUnknown">Checking local services…</span><button type="button" class="btn-secondary" id="quickOpenOverlay" data-i18n="openOverlay">OPEN OVERLAY</button></div>
+   </div>
   </div>
-  <nav id="titlebar" aria-label="Window">
-    <div class="nav-brand">
-      <div class="brand-mark" aria-hidden="true"><span></span><span></span></div>
-      <span class="nav-name">NVIDIA <b>SHADOWPLAY</b></span>
-      <span class="brand-next">NEXT</span>
-    </div>
-    <div class="titlebar-actions">
-      <span class="top-system-state" id="headerHealth" data-i18n="connecting">CONNECTING</span>
-      <button type="button" id="btnAccount" class="quick-account-button" data-i18n="accountPortal" data-i18n-title="accountPortalHint" title="Open Duluka Account in your browser">ACCOUNT ↗</button>
-      <label for="launcherLanguage" data-i18n="language">Language</label>
-      <select id="launcherLanguage" data-i18n-aria-label="languageSelect" aria-label="Launcher language">
-        <option value="en-US">English</option><option value="th-TH">ไทย</option>
-      </select>
-      <div class="winbtns">
-        <button id="btnMin" class="winbtn" type="button" title="Minimize" aria-label="Minimize" data-i18n-title="minimize" data-i18n-aria-label="minimize"><svg viewBox="0 0 12 12"><path d="M1 6h10" stroke="currentColor" stroke-width="1.4"/></svg></button>
-        <button id="btnClose" class="winbtn winbtn-close" type="button" title="Close" aria-label="Close" data-i18n-title="close" data-i18n-aria-label="close"><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.4"/></svg></button>
-      </div>
-    </div>
-  </nav>
-
-  <!-- Three primary destinations. Per-module settings open from each card. -->
-  <div class="quick-layout" id="quickLayout">
-    <aside class="quick-sidebar">
-      <div class="quick-brand-label">SHADOWPLAY <span>NEXT</span></div>
-      <div class="quick-menu-caption" data-i18n="quickMenuCaption">LAUNCHER</div>
-      <nav class="quick-nav" aria-label="ShadowPlay navigation">
-        <button type="button" id="quickNavPower" class="quick-nav-button active" aria-current="page"><span class="quick-nav-icon" aria-hidden="true">◉</span><span data-i18n="quickPowerTab">ShadowPlay</span><span class="quick-nav-chevron">›</span></button>
-        <button type="button" id="quickNavCore" class="quick-nav-button"><span class="quick-nav-icon" aria-hidden="true">▦</span><span data-i18n="quickCoreTab">Core modules</span><span class="quick-nav-chevron">›</span></button>
-        <button type="button" id="quickNavAddons" class="quick-nav-button"><span class="quick-nav-icon" aria-hidden="true">✦</span><span data-i18n="quickAddonTab">Add-ons</span><span class="quick-nav-chevron">›</span></button>
-      </nav>
-      <div class="quick-sidebar-footer"><span class="quick-side-light"></span><span data-i18n="quickLocalOnly">LOCAL MODULE SYSTEM</span></div>
-    </aside>
-    <main class="quick-main" id="quickMain">
-      <section class="quick-page active" id="quickPagePower" aria-label="ShadowPlay">
-        <div class="quick-heading"><span class="quick-eyebrow" data-i18n="quickControlLabel">CONTROL / SHADOWPLAY</span><h1>SHADOWPLAY <em>NEXT</em></h1><p data-i18n="quickPowerIntro">Turn ShadowPlay on or off in one place.</p></div>
-        <div class="quick-power-card">
-          <div class="quick-power-symbol" id="quickPowerSymbol" aria-hidden="true">⏻</div>
-          <div class="quick-power-details">
-            <span class="quick-eyebrow" data-i18n="quickPowerLabel">SHADOWPLAY STATUS</span>
-            <h2 id="quickPowerState" data-i18n="connecting">CONNECTING</h2>
-            <p id="quickPowerNote" data-i18n="quickPowerExplain">Power controls the configured overlay system.</p>
-          </div>
-          <button type="button" class="quick-power-button" id="quickPowerToggle" disabled data-i18n="quickPowerOn">TURN ON</button>
-        </div>
-        <div class="quick-utility-row">
-          <button type="button" id="quickOpenOverlay" class="quick-open-overlay" data-i18n="openOverlay">OPEN OVERLAY</button>
-          <span id="quickEngineStatus" class="quick-subtle" data-i18n="quickRuntimeUnknown">Checking local services…</span>
-        </div>
-        <p class="quick-notice" data-i18n="quickPowerCaution">Power status comes from saved settings; it does not guarantee recording or injection is ready.</p>
-      </section>
-
-            <section class="quick-page" id="quickPageCore" aria-label="Core modules">
-        <div class="quick-core-stage">
-          <div class="quick-core-stage-grid" aria-hidden="true"></div>
-          <div class="quick-core-stage-copy">
-            <span class="quick-core-kicker" data-i18n="quickModulesLabel">MODULES / CORE</span>
-            <h1 data-i18n="quickCoreTab">CORE MODULES</h1>
-            <span class="quick-core-title-underline" aria-hidden="true"></span>
-            <p data-i18n="quickCoreIntro">Built-in components powering ShadowPlay NEXT.</p>
-          </div>
-          <div class="quick-core-stage-mark" aria-hidden="true"><span class="quick-core-monogram">N</span><span class="quick-core-mark-label">NEXT / CORE</span></div>
-          <span class="quick-core-stage-corner c1" aria-hidden="true"></span>
-          <span class="quick-core-stage-corner c2" aria-hidden="true"></span>
-          <span class="quick-core-stage-corner c3" aria-hidden="true"></span>
-          <span class="quick-core-stage-corner c4" aria-hidden="true"></span>
-        </div>
-        <div class="quick-core-information">
-          <div class="quick-core-stat"><strong>11</strong><span data-i18n="quickCoreCount">BUILT-IN COMPONENTS</span></div>
-          <div class="quick-core-information-divider" aria-hidden="true"></div>
-          <div class="quick-core-source"><span class="quick-core-source-dot" aria-hidden="true"></span><span data-i18n="quickServerCatalogPending">Module details are bundled; server catalog is not connected yet.</span></div>
-        </div>
-        <div class="quick-module-grid" id="quickCoreGrid" data-catalog-source="bundled-fallback" data-runtime-source="local-launcher">
-          <article class="quick-module" data-lifecycle="suite-managed" data-module="Container">
-            <div class="quick-module-accent" aria-hidden="true"></div>
+  <p class="launcher-note" data-i18n="quickPowerCaution">Power status comes from saved settings; it does not guarantee recording or injection is ready.</p>
+ </div></div>
+</section>
+<section class="quick-page" id="quickPageCore" aria-label="Core modules"><div class="launcher-section">
+ <div class="section-header"><h1 class="section-title" data-i18n="quickCoreTab">Core modules</h1><p class="section-subtitle" data-i18n="quickCoreIntro">Built-in components powering ShadowPlay NEXT.</p></div>
+ <p class="launcher-note" data-i18n="quickServerCatalogPending">Module details are bundled; server catalog is not connected yet.</p>
+ <div class="quick-module-grid" id="quickCoreGrid" data-catalog-source="bundled-fallback" data-runtime-source="local-launcher">
+          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Container">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">▣</span>
               <div class="quick-module-copy">
@@ -105,10 +51,8 @@
               <span class="quick-module-state" id="quickStatusContainer" data-i18n="moduleWaiting">—</span>
             </div>
             <p class="quick-module-description" data-i18n="quickDescContainer">NVIDIA Container</p>
-            <div class="quick-module-edge" aria-hidden="true"><i></i><i></i><i></i></div>
           </article>
-          <article class="quick-module" data-lifecycle="suite-managed" data-module="Overlay">
-            <div class="quick-module-accent" aria-hidden="true"></div>
+          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Overlay">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">▤</span>
               <div class="quick-module-copy">
@@ -118,10 +62,8 @@
               <span class="quick-module-state" id="quickStatusOverlay" data-i18n="moduleWaiting">—</span>
             </div>
             <p class="quick-module-description" data-i18n="quickDescOverlay">On-Screen Control</p>
-            <div class="quick-module-edge" aria-hidden="true"><i></i><i></i><i></i></div>
           </article>
-          <article class="quick-module" data-lifecycle="suite-managed" data-module="NodeApi">
-            <div class="quick-module-accent" aria-hidden="true"></div>
+          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="NodeApi">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">⌘</span>
               <div class="quick-module-copy">
@@ -131,10 +73,8 @@
               <span class="quick-module-state" id="quickStatusNodeApi" data-i18n="moduleWaiting">—</span>
             </div>
             <p class="quick-module-description" data-i18n="quickDescNodeApi">NVIDIA NodeAPI</p>
-            <div class="quick-module-edge" aria-hidden="true"><i></i><i></i><i></i></div>
           </article>
-          <article class="quick-module" data-lifecycle="suite-managed" data-module="Capture">
-            <div class="quick-module-accent" aria-hidden="true"></div>
+          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Capture">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">◉</span>
               <div class="quick-module-copy">
@@ -144,10 +84,8 @@
               <span class="quick-module-state" id="quickStatusCapture" data-i18n="moduleWaiting">—</span>
             </div>
             <p class="quick-module-description" data-i18n="quickDescCapture">NVIDIA Capture</p>
-            <div class="quick-module-edge" aria-hidden="true"><i></i><i></i><i></i></div>
           </article>
-          <article class="quick-module" data-lifecycle="suite-managed" data-module="Graphics">
-            <div class="quick-module-accent" aria-hidden="true"></div>
+          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Graphics">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">▧</span>
               <div class="quick-module-copy">
@@ -157,10 +95,8 @@
               <span class="quick-module-state" id="quickStatusGraphics" data-i18n="moduleWaiting">—</span>
             </div>
             <p class="quick-module-description" data-i18n="quickDescGraphics">NVIDIA Graphics</p>
-            <div class="quick-module-edge" aria-hidden="true"><i></i><i></i><i></i></div>
           </article>
-          <article class="quick-module" data-lifecycle="suite-managed" data-module="Helper">
-            <div class="quick-module-accent" aria-hidden="true"></div>
+          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Helper">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">⌨</span>
               <div class="quick-module-copy">
@@ -170,10 +106,8 @@
               <span class="quick-module-state" id="quickStatusHelper" data-i18n="moduleWaiting">—</span>
             </div>
             <p class="quick-module-description" data-i18n="quickDescHelper">ShadowPlay Helper</p>
-            <div class="quick-module-edge" aria-hidden="true"><i></i><i></i><i></i></div>
           </article>
-          <article class="quick-module" data-lifecycle="suite-managed" data-module="Adapter">
-            <div class="quick-module-accent" aria-hidden="true"></div>
+          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Adapter">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">⌁</span>
               <div class="quick-module-copy">
@@ -183,10 +117,8 @@
               <span class="quick-module-state" id="quickStatusAdapter" data-i18n="moduleWaiting">—</span>
             </div>
             <p class="quick-module-description" data-i18n="quickDescAdapter">OSC Adapter</p>
-            <div class="quick-module-edge" aria-hidden="true"><i></i><i></i><i></i></div>
           </article>
-          <article class="quick-module" data-lifecycle="suite-managed" data-module="Hook">
-            <div class="quick-module-accent" aria-hidden="true"></div>
+          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Hook">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">⚙</span>
               <div class="quick-module-copy">
@@ -196,10 +128,8 @@
               <span class="quick-module-state" id="quickStatusHook" data-i18n="moduleWaiting">—</span>
             </div>
             <p class="quick-module-description" data-i18n="quickDescHook">Duluka Hook</p>
-            <div class="quick-module-edge" aria-hidden="true"><i></i><i></i><i></i></div>
           </article>
-          <article class="quick-module" data-lifecycle="suite-managed" data-module="Ansel">
-            <div class="quick-module-accent" aria-hidden="true"></div>
+          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Ansel">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">✧</span>
               <div class="quick-module-copy">
@@ -209,10 +139,8 @@
               <span class="quick-module-state" id="quickStatusAnsel" data-i18n="moduleWaiting">—</span>
             </div>
             <p class="quick-module-description" data-i18n="quickDescAnsel">Ansel Adapter</p>
-            <div class="quick-module-edge" aria-hidden="true"><i></i><i></i><i></i></div>
           </article>
-          <article class="quick-module" data-lifecycle="suite-managed" data-module="Ffmpeg">
-            <div class="quick-module-accent" aria-hidden="true"></div>
+          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Ffmpeg">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">▦</span>
               <div class="quick-module-copy">
@@ -222,10 +150,8 @@
               <span class="quick-module-state" id="quickStatusFfmpeg" data-i18n="moduleWaiting">—</span>
             </div>
             <p class="quick-module-description" data-i18n="quickDescFfmpeg">FFmpeg</p>
-            <div class="quick-module-edge" aria-hidden="true"><i></i><i></i><i></i></div>
           </article>
-          <article class="quick-module" data-lifecycle="suite-managed" data-module="Config">
-            <div class="quick-module-accent" aria-hidden="true"></div>
+          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Config">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">▥</span>
               <div class="quick-module-copy">
@@ -235,21 +161,14 @@
               <span class="quick-module-state" id="quickStatusConfig" data-i18n="moduleWaiting">—</span>
             </div>
             <p class="quick-module-description" data-i18n="configRoleTitle">NVIDIA Config</p>
-            <div class="quick-module-edge" aria-hidden="true"><i></i><i></i><i></i></div>
           </article>
-        </div>
-        <p class="quick-core-footer-note" data-i18n="quickStatusNotice">Core status is a local runtime snapshot.</p>
-      </section>
-
-
-      <section class="quick-page" id="quickPageAddons" aria-label="Add-ons">
-        <div class="quick-heading"><span class="quick-eyebrow" data-i18n="quickExtensionsLabel">MODULES / ADD-ONS</span><h1 data-i18n="quickAddonTab">ADD-ONS</h1><p data-i18n="quickAddonIntro">Optional components, media dependencies and launcher themes.</p></div>
-        <div class="quick-empty-addons"><span class="quick-empty-icon" aria-hidden="true">◇</span><h2 data-i18n="quickAddonEmpty">No add-on modules installed</h2><p data-i18n="quickAddonEmptyDetail">Only core modules are listed for now. Optional modules will appear here when supported.</p></div>
-        <p class="quick-lifecycle-note" data-i18n="quickAddonLifecycle">Add-ons are independent, optional modules. Future supported add-ons can be enabled, disabled and removed individually.</p>
-      </section>
-    </main>
-  </div>
-
+ </div><p class="launcher-note" data-i18n="quickStatusNotice">Core status is a local runtime snapshot.</p></div>
+</section>
+<section class="quick-page" id="quickPageAddons" aria-label="Add-ons"><div class="launcher-section">
+ <div class="section-header"><h1 class="section-title" data-i18n="quickAddonTab">Add-ons</h1><p class="section-subtitle" data-i18n="quickAddonIntro">Optional components, media dependencies and launcher themes.</p></div>
+ <div class="feature-card launcher-empty"><h2 data-i18n="quickAddonEmpty">No add-on modules installed</h2><p data-i18n="quickAddonEmptyDetail">Only core modules are listed for now. Optional modules will appear here when supported.</p></div>
+ <p class="launcher-note" data-i18n="quickAddonLifecycle">Add-ons are independent, optional modules. Future supported add-ons can be enabled, disabled and removed individually.</p></div>
+</section></main></div>
   <div class="workspace">
     <aside class="sidebar">
       <div class="sidebar-top">
@@ -475,15 +394,7 @@
     </div>
   </div>
 
-  <footer>
-    <div class="foot-left"><span class="ver">SHADOWPLAY NEXT</span><span class="bridge" id="bridgeState" role="status" aria-live="polite" data-i18n="connecting">CONNECTING</span><span class="action-status" id="actionStatus" role="status" aria-live="polite"></span></div>
-    <div class="foot-right"><button id="btnObt3" type="button" class="btn-secondary">OBT3 ↗</button><button id="btnExit" type="button" class="btn-danger" data-i18n="exitAll">EXIT ALL</button></div>
-  </footer>
-
-<script src="osc-locales.js"></script>
-<script src="i18n.js"></script>
-<script src="app.js"></script>
-<script src="quick-ui.js?v=server-readonly-20261024"></script>
-<script src="intro.js?v=github-loading-mp4-20261029"></script>
-</body>
-</html>
+<button type="button" id="btnExit" hidden data-i18n="exitAll">EXIT ALL</button>
+<div class="launcher-feedback"><span id="bridgeState" role="status" aria-live="polite"></span><span id="actionStatus" role="status" aria-live="polite"></span></div>
+<script src="osc-locales.js"></script><script src="i18n.js"></script><script src="app.js"></script><script src="quick-ui.js"></script><script src="main-menu-motion.js"></script>
+</body></html>

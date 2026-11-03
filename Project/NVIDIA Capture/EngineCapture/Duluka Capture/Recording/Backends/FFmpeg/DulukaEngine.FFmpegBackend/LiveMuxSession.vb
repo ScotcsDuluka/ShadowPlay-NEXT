@@ -68,6 +68,13 @@ Namespace DulukaEngine.FFmpegBackend
     Public NotInheritable Class LiveMuxSession
         Implements IDisposable
 
+        ' Single-pass finalize: when CaptureSession folds sidecar audio (P3-D)
+        ' after stop, the internal faststart remux is a wasted full-file copy
+        ' — the second pass reads the fragmented file directly and writes the
+        ' final MP4 with faststart in one pass. CaptureSession sets this
+        ' before Stop() whenever a sidecar WAV exists.
+        Public Property SkipFaststartRemux As Boolean
+
         Private Const PipeBufferBytes As Integer = 1024 * 1024
         Private Const ConnectTimeoutMs As Integer = 15000
         ' ★ AUDIT FIX #5 (GLM/6): chunk-count caps were meaningless across
@@ -420,6 +427,20 @@ Namespace DulukaEngine.FFmpegBackend
                 res.DroppedBytes = _video.DroppedBytes + If(_audio IsNot Nothing, _audio.DroppedBytes, 0) + If(_mic IsNot Nothing, _mic.DroppedBytes, 0)
 
                 If res.FFmpegExitCode = 0 AndAlso File.Exists(_fragPath) Then
+                    If SkipFaststartRemux Then
+                        ' Single-pass finalize: hand the fragmented file to
+                        ' the caller — the P3-D second pass reads it directly
+                        ' (fMP4 is a valid input) and writes the final MP4
+                        ' with faststart, saving a full-file copy.
+                        Try
+                            If File.Exists(_finalPath) Then File.Delete(_finalPath)
+                            File.Move(_fragPath, _finalPath)
+                        Catch
+                        End Try
+                        res.Succeeded = File.Exists(_finalPath)
+                        res.ErrorMessage &= " fragmented file kept for single-pass fold (SkipFaststartRemux)"
+                        Return res
+                    End If
                     ' +faststart remux (stream copy — cheap)
                     Dim remuxOk As Boolean = RunRemux()
                     res.UsedFaststartRemux = remuxOk
@@ -519,8 +540,22 @@ Namespace DulukaEngine.FFmpegBackend
                     If p IsNot Nothing Then
                         Try : _onProcessStarted?.Invoke(p) : Catch : End Try
                     End If
+                    ' The faststart remux is a disk-bound stream copy of the
+                    ' WHOLE fragmented recording — the fixed 30s budget killed
+                    ' 6+ GB remuxes mid-write (no moov → second-pass mux and
+                    ' verification all failed). Size the budget conservatively
+                    ' at a 50 MB/s floor on top of the base 30s, capped at 15
+                    ' minutes.
+                    Dim remuxBudgetMs As Integer = 30000
+                    Try
+                        If File.Exists(_fragPath) Then
+                            remuxBudgetMs = CInt(Math.Min(900000.0R,
+                                30000.0R + New FileInfo(_fragPath).Length / 50.0R * 1000.0R))
+                        End If
+                    Catch
+                    End Try
                     Dim errTask = p.StandardError.ReadToEndAsync()
-                    If Not p.WaitForExit(30000) Then
+                    If Not p.WaitForExit(remuxBudgetMs) Then
                         Try : p.Kill() : Catch : End Try
                         Return False
                     End If

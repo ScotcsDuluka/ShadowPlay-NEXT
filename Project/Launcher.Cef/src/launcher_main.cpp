@@ -145,6 +145,9 @@ int NvLauncherCefMain(void) {
                           "NVIDIA Launcher\\Cef\\Resources\\launcher, exeDir\\ui)");
     return 2;
   }
+  params->intro_mp4_path = launcherutil::JoinPath(
+      launcherutil::Utf8ToWide(ui_root), L"media\\Loading.mp4");
+  params->native_intro = params->show_window && !cl->HasSwitch("url");
   std::string err;
   if (!server.Start(ui_root, &err)) {
     launcherutil::LogLine("ui http server FAILED: " + err);

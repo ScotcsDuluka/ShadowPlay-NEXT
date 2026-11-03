@@ -5,7 +5,7 @@
   var catalogEndpoint = '/DulukaCapture/v.1.0/engines';
   var panelId = 'nv-video-capture-options';
   var panelStackId = 'nv-video-capture-panels';
-  var panelVersion = '75';
+  var panelVersion = '77';
   var state = null;
   var statusNode = null;
   var captureFields = [];
@@ -202,6 +202,43 @@
     return /#\/base\/preferences\/video(?:[/?]|$)/.test(window.location.hash);
   }
 
+  // The effective capture resolution is ALWAYS the display's native
+  // resolution (store record.resolution = 'In-game'; every verified session
+  // captured the display's exact size). The native GFE Resolution dropdown
+  // shows a disconnected model value (e.g. '2160p 4K') that never affects
+  // recordings — lock it to the truth instead of letting it mislead.
+  function lockNativeResolutionDisplay(host) {
+    try {
+      if (!host || host.getAttribute('data-nv-resolution-lock') === '1') return;
+      var sel = null;
+      Array.prototype.forEach.call(host.querySelectorAll('md-select'), function (s) {
+        if (sel) return;
+        var node = s;
+        for (var depth = 0; node && depth < 4 && node !== host; depth += 1) {
+          var text = (node.textContent || '').trim();
+          if (/^Resolution\b/i.test(text)) { sel = s; return; }
+          node = node.parentElement;
+        }
+      });
+      if (!sel) return;
+      host.setAttribute('data-nv-resolution-lock', '1');
+      sel.setAttribute('disabled', 'disabled');
+      sel.style.pointerEvents = 'none';
+      sel.setAttribute('aria-label', 'Resolution — In-game (Native, locked)');
+      var value = sel.querySelector('.md-select-value');
+      var assert = function () {
+        if (!value || !value.isConnected) value = sel.querySelector('.md-select-value');
+        if (value && value.textContent !== 'In-game (Native)') {
+          value.textContent = 'In-game (Native)';
+        }
+      };
+      assert();
+      if (window.MutationObserver) {
+        new MutationObserver(assert).observe(sel, { subtree: true, childList: true, characterData: true });
+      }
+    } catch (_e) { /* cosmetic lock; never break the page */ }
+  }
+
   function fetchWithTimeout(url, options, timeoutMs) {
     var limit = Number(timeoutMs) > 0 ? Number(timeoutMs) : 12000;
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -314,12 +351,9 @@
     if (panelScope) panelScope.$destroy();
     panelScope = injector.get('$rootScope').$new();
     panelScope.captureUi = {};
-    // Session-centric architecture UI is a local, non-persisted design draft.
-    // No draft choice is sent to /settings or to a capture runtime.
-    // The advanced screen is a real ui-router State, not a hidden clone.
-    panelScope.openAdvancedCapture = function () {
-      return injector.get('$state').go('main.osc-capture-advanced');
-    };
+    // The Advanced Capture entry was retired: its pipeline-design section
+    // was a non-persisted preview and its live encoder controls now live on
+    // THIS page (Live encoder settings below).
     panelScope.captureSettingsReady = false;
     panelScope.captureDisplayReady = false;
     panelScope.captureDisplayChoices = [];
@@ -738,15 +772,35 @@
     displayStatusNode.textContent = '{{captureDisplayStatus}}';
     displaySection.appendChild(displayStatusNode);
 
-    // Main page stays lightweight: display, status and one OSC navigation button.
+    // Main page stays lightweight: display, live encoder settings, status.
     panel.appendChild(displaySection);
-    var advancedButton = document.createElement('button');
-    advancedButton.setAttribute('type', 'button');
-    advancedButton.className = 'osc-button osc-button-gray nv-video-advanced-open-button';
-    advancedButton.textContent = 'Advanced Capture';
-    advancedButton.setAttribute('ng-click', 'openAdvancedCapture()');
-    advancedButton.setAttribute('hover-focus', '');
-    panel.appendChild(advancedButton);
+    // Live encoder settings — moved up from the retired Advanced Capture
+    // page. The codec/preset selects drive the SAME persisted engine
+    // settings (state.encoder / state.encoderPreset) through the catalog
+    // route gate and the GPU negative-evidence filter in
+    // syncEncoderControls(); onEncoderChange/onPresetChange persist.
+    // The row reuses the SAME two-column grid classes as the native
+    // engine/API fields so the styling matches the rest of the page.
+    var encoderSection = makeSection('Live encoder settings:');
+    var encoderRow = document.createElement('div');
+    encoderRow.className = 'resolution-fps layout-row nv-video-engine-fields-row';
+    var codecSelect = makeSelect(
+      'nv-video-live-codec', 'Codec encoder',
+      'captureUi.encoder', 'captureEncoderChoices', 'onEncoderChange()'
+    );
+    encoderRow.appendChild(codecSelect.wrap);
+    var presetSelect = makeSelect(
+      'nv-video-live-preset', 'Encoder preset',
+      'captureUi.encoderPreset', 'capturePresetChoices', 'onPresetChange()'
+    );
+    encoderRow.appendChild(presetSelect.wrap);
+    encoderSection.appendChild(encoderRow);
+    var codecNote = document.createElement('p');
+    codecNote.className = 'nv-video-engine-codec-note';
+    codecNote.setAttribute('role', 'status');
+    codecNote.textContent = '{{captureCodecStatus}}';
+    encoderSection.appendChild(codecNote);
+    panel.appendChild(encoderSection);
 
     var footer = document.createElement('div');
     footer.className = 'nv-video-engine-row nv-video-engine-footer';
@@ -889,6 +943,7 @@
     if (!resolutionRow) return;
     // Enhance the original NVIDIA quality row, never create a second row.
     installNativeQualityPresets(host);
+    lockNativeResolutionDisplay(host);
     var existing = document.getElementById(panelId);
     if (existing && existing.getAttribute('data-nv-ui-version') === panelVersion &&
         hasSingleCaptureControlPair(resolutionRow)) return;
@@ -903,7 +958,7 @@
     if (runtimeStatusTimer) window.clearInterval(runtimeStatusTimer);
     refreshCaptureRuntimeStatus();
     refreshCaptureDisplays();
-    runtimeStatusTimer = window.setInterval(refreshCaptureRuntimeStatus, 5000);
+    runtimeStatusTimer = window.setInterval(refreshCaptureRuntimeStatus, 1000);
     statusNode.textContent = 'Loading…';
     readCaptureSettingsAndCatalog().then(function () {
       statusNode.classList.remove('highlights-item-disabled');
@@ -925,6 +980,7 @@
       // six presets, without rebuilding any original NVIDIA quality button.
       var nativeHost = document.querySelector('nv-preferences-video #topLevel');
       var installed = installNativeQualityPresets(nativeHost);
+      lockNativeResolutionDisplay(nativeHost);
       var qualityList = nativeHost && nativeHost.querySelector(
         'settings-customize .quality-list-box');
       var visibleCount = qualityList ?

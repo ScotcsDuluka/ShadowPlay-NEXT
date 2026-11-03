@@ -9,6 +9,8 @@
 struct LauncherLaunchParams {
   std::string url;            // page to load (http://127.0.0.1:<port>/index.html)
   std::string trusted_url;    // ONLY Launcher-hosted page may use privileged CEF RPC
+  std::wstring intro_mp4_path; // original MP4 in the resolved UI bundle
+  bool native_intro = false;  // normal visible Launcher, not custom URL/hidden
   bool show_window = true;    // --hidden suppresses
   bool supervise = true;      // --no-supervise (smoke/proof runs)
   bool gpu_accel = true;      // NVIDIA Share.json nv-gpu-accel parity switch

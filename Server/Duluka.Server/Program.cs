@@ -7,6 +7,7 @@ using Duluka.Server.Portal;
 using Duluka.Server.Auth;
 using Duluka.Server.Data;
 using Duluka.Server.Domain;
+using Duluka.Server.Integrations;
 using Duluka.Server.Security;
 
 // CWD-independence (C/1): ContentRoot defaults to the process's CURRENT
@@ -62,12 +63,17 @@ builder.Services.AddSingleton<NativeAuthService>();
 builder.Services.AddSingleton<SessionService>();
 builder.Services.AddSingleton<Cbt1Store>();
 builder.Services.AddSingleton<Cbt1InviteStore>();
+builder.Services.AddSingleton<EmailSender>();
+builder.Services.AddSingleton<DiscordNotifier>();
+builder.Services.AddSingleton<ServiceStatus>();
 // Browser API calls come only from the project's GitHub Pages origin.
 builder.Services.AddCors(options => options.AddPolicy("cbt1-web", policy =>
     policy.WithOrigins("https://scotcsduluka.github.io")
           .WithMethods("GET", "POST", "DELETE")
           .AllowAnyHeader()));
 builder.Services.AddHttpClient("github");
+builder.Services.AddHttpClient("discord");
+builder.Services.AddHttpClient("status");
 
 builder.Services.AddSingleton<Database>(sp =>
 {
@@ -253,6 +259,7 @@ app.MapGet("/healthz/ready", () =>
 var flows = app.Services.GetRequiredService<OAuthFlowStore>();
 var github = app.Services.GetRequiredService<GitHubOAuthService>();
 var provisioning = app.Services.GetRequiredService<AccountProvisioningService>();
+var emailSender = app.Services.GetRequiredService<EmailSender>();
 
 app.MapPost("/v1/auth/{provider}/start", async (string provider, HttpRequest req) =>
 {
@@ -268,24 +275,42 @@ app.MapPost("/v1/auth/{provider}/start", async (string provider, HttpRequest req
         return Wire.Err(req, 400, WireCodes.BadRequest, "Request body must be valid JSON.");
     var deviceName = body.RootElement.TryGetProperty("deviceName", out var dn) ? dn.GetString() : null;
     var deviceKey = body.RootElement.TryGetProperty("deviceKey", out var dk) ? dk.GetString() : null;
+    // mode:"web" switches the flow to the BROWSER portal redirect
+    // (GitHub:WebRedirectUri); the default stays the desktop listener.
+    var mode = body.RootElement.TryGetProperty("mode", out var m) ? m.GetString() : null;
 
     if (string.IsNullOrWhiteSpace(deviceName) || deviceName.Length > 64)
         return Wire.Err(req, 400, "invalid_device_name", "deviceName is required (max 64 chars).");
     if (string.IsNullOrWhiteSpace(deviceKey) || deviceKey.Length < 43)
         return Wire.Err(req, 400, "invalid_device_key", "deviceKey must be a client-generated base64url value of at least 43 chars (256 bits).");
+    if (mode is not (null or "" or "web"))
+        return Wire.Err(req, 400, "invalid_mode", "mode must be omitted or 'web'.");
+
+    var redirectUri = github.RedirectFor(mode);
+    if (mode == "web" && string.IsNullOrWhiteSpace(redirectUri))
+        return Wire.Err(req, 501, "github_web_redirect_not_configured",
+            "Web GitHub sign-in is not configured yet (GitHub:WebRedirectUri).");
 
     var state = Secrets.NewToken("duluka_state_");
     var flow = flows.Put(new OAuthFlow(
         state, Secrets.NewPkceVerifier(), SessionTokenHash: null, DeviceKeyHash: null,
-        deviceName.Trim(), DateTimeOffset.UtcNow + TimeSpan.FromMinutes(10)));
+        deviceName.Trim(), DateTimeOffset.UtcNow + TimeSpan.FromMinutes(10),
+        RedirectUri: string.IsNullOrWhiteSpace(redirectUri) ? null : redirectUri));
 
     // The client's device key is delivered with the COMPLETING callback request
     // (kept client-side until then); the flow binds it via the callback body.
-    var (_, url) = github.BuildAuthorizeUrl(flow);
-    // The state is returned RAW: it is this client's own correlation value and
-    // must be echoed on the callback. Redaction (§9.2) applies to LOGS, never
-    // to the value the flow itself handed to this client.
-    return Wire.Ok(req, new { authorizationUrl = url, state = flow.State, expiresInMinutes = 10 });
+    try
+    {
+        var (_, url) = github.BuildAuthorizeUrl(flow, redirectUri);
+        // The state is returned RAW: it is this client's own correlation value and
+        // must be echoed on the callback. Redaction (§9.2) applies to LOGS, never
+        // to the value the flow itself handed to this client.
+        return Wire.Ok(req, new { authorizationUrl = url, state = flow.State, expiresInMinutes = 10 });
+    }
+    catch (GitHubOAuthException ex)
+    {
+        return Wire.Err(req, 501, ex.Message, "GitHub sign-in is not configured on this server.");
+    }
 }).RequireRateLimiting("auth-start");
 
 app.MapPost("/v1/auth/{provider}/callback", async (string provider, HttpRequest req) =>
@@ -664,6 +689,124 @@ app.MapPost("/v1/account/password", async (HttpRequest req) =>
         return Wire.Err(req, 500, WireCodes.ServerInternal, "Internal error — retry the request with the same id.");
     }
 }).RequireRateLimiting("api");
+
+// ─── account email binding (recovery address, NEVER an identity anchor) ─────
+
+app.MapGet("/v1/account/email", (HttpRequest req) =>
+{
+    var token = BearerToken(req);
+    var validation = token is null ? null : sessionService.Validate(token);
+    if (validation is null)
+        return Wire.DeadSessionErr(req, sessionService, token, "Session is expired, revoked, or unknown.");
+    var email = db.GetAccountEmail(validation.Value.Item3.AccountId);
+    return Wire.Ok(req, new { email });
+}).RequireRateLimiting("api");
+
+app.MapPost("/v1/account/email", async (HttpRequest req) =>
+{
+    var token = BearerToken(req);
+    var validation = token is null ? null : sessionService.Validate(token);
+    if (validation is null)
+        return Wire.DeadSessionErr(req, sessionService, token, "Session is expired, revoked, or unknown.");
+
+    using var body = await Wire.TryParseBodyAsync(req);
+    if (body is null)
+        return Wire.Err(req, 400, WireCodes.BadRequest, "Request body must be valid JSON.");
+    string? email = body.RootElement.TryGetProperty("email", out var e) && e.ValueKind == JsonValueKind.String
+        ? e.GetString()?.Trim() : null;
+    if (!string.IsNullOrEmpty(email))
+    {
+        if (!EmailPolicy.IsValid(email))
+            return Wire.Err(req, 400, "invalid_email", "Enter a valid email address.");
+        email = email.ToLowerInvariant();
+    }
+
+    var accountId = validation.Value.Item3.AccountId;
+    if (!db.SetAccountEmail(accountId, email))
+        return Wire.Err(req, 409, "email_taken", "That email is already bound to another account.");
+    app.Logger.LogInformation("Account {AccountId} {Action} recovery email",
+        accountId, email is null ? "cleared" : "bound");
+    return Wire.Ok(req, new { email });
+}).RequireRateLimiting("api");
+
+// ─── self-service password reset via the bound email ────────────────────────
+// Request: ALWAYS a generic 200 — the response never reveals whether the
+// username/email exists or whether mail is configured (no enumeration).
+// Confirm: single-use hashed token → new password → every session revoked.
+
+app.MapPost("/v1/auth/password/reset-request", async (HttpRequest req) =>
+{
+    using var body = await Wire.TryParseBodyAsync(req);
+    if (body is null)
+        return Wire.Err(req, 400, WireCodes.BadRequest, "Request body must be valid JSON.");
+    var value = body.RootElement.TryGetProperty("usernameOrEmail", out var v) && v.ValueKind == JsonValueKind.String
+        ? v.GetString()?.Trim() ?? "" : "";
+    if (value.Length is 0 or > 254)
+        return Wire.Err(req, 400, "invalid_request", "Enter your username or email.");
+
+    var accountId = db.FindAccountIdByUsernameOrEmail(value);
+    var email = accountId is null ? null : db.GetAccountEmail(accountId);
+    if (accountId is not null && email is not null && emailSender.IsConfigured)
+    {
+        try
+        {
+            var raw = db.CreateEmailResetToken(accountId, TimeSpan.FromMinutes(15));
+            var baseUrl = (builder.Configuration["Portal:PublicBaseUrl"]
+                ?? "https://shadowplay-next.pages.dev/Page/CBT1-Register/index.html").TrimEnd('/');
+            var link = baseUrl + "?reset=" + Uri.EscapeDataString(raw);
+            await emailSender.SendPasswordResetAsync(email, link,
+                "DID : " + accountId.Replace("duluka_acc_", ""));
+        }
+        catch (Exception ex)
+        {
+            // The client answer stays identical on every failure path.
+            app.Logger.LogWarning(ex, "Password reset mail could not be delivered for {AccountId}", accountId);
+        }
+    }
+    return Wire.Ok(req, new
+    {
+        sent = true,
+        message = "If that account has a bound email and the mail service is on, a reset link is on its way.",
+    });
+}).RequireRateLimiting("auth-start");
+
+app.MapPost("/v1/auth/password/reset-confirm", async (HttpRequest req) =>
+{
+    using var body = await Wire.TryParseBodyAsync(req);
+    if (body is null)
+        return Wire.Err(req, 400, WireCodes.BadRequest, "Request body must be valid JSON.");
+    string get(string name) =>
+        body.RootElement.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.String
+            ? el.GetString() ?? "" : "";
+    var raw = get("token");
+    var newPassword = get("newPassword");
+    if (string.IsNullOrWhiteSpace(raw) || raw.Length > 512)
+        return Wire.Err(req, 400, "invalid_token", "Reset token missing or malformed.");
+    if (!UsernamePolicy.IsValidPassword(newPassword))
+        return Wire.Err(req, 400, WireCodes.InvalidPassword,
+            $"Password must be {UsernamePolicy.MinPasswordLength}-{UsernamePolicy.MaxPasswordLength} characters.");
+
+    var accountId = db.ConsumeEmailResetToken(raw);
+    if (accountId is null)
+        return Wire.Err(req, 400, "invalid_token", "This reset link is invalid, expired, or already used.");
+    if (!db.HasNativeCredential(accountId))
+        return Wire.Err(req, 400, "no_password_login",
+            "This account signs in with GitHub only, so it has no password to reset.");
+
+    try
+    {
+        db.UpdateNativePassword(accountId, Secrets.HashPassword(newPassword));
+        var revoked = sessionService.RevokeAll(accountId, "email-reset");
+        app.Logger.LogInformation("Password reset via email for {AccountId}; revoked {Count} sessions",
+            accountId, revoked);
+        return Wire.Ok(req, new { reset = true, revokedSessions = revoked });
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogError(ex, "Unhandled email reset failure");
+        return Wire.Err(req, 500, WireCodes.ServerInternal, "Internal error — retry the request with the same id.");
+    }
+}).RequireRateLimiting("auth-start");
 
 app.MapPost("/v1/auth/session/revoke", (HttpRequest req) =>
 {

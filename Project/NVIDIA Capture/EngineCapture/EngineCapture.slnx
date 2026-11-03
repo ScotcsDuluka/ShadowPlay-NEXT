@@ -22,6 +22,9 @@
   <Folder Name="/Duluka Capture/Recording/">
     <Project Path="Duluka Capture/Recording/DulukaEngine.Recording/DulukaEngine.Recording.vbproj" />
   </Folder>
+  <Folder Name="/Duluka Capture/Recording/Native/">
+    <Project Path="Duluka Capture/Recording/Native/DulukaEngine.DesktopAvClock.Native/DulukaEngine.DesktopAvClock.Native.csproj" />
+  </Folder>
   <Folder Name="/Duluka Capture/Recording/Backends/" />
   <Folder Name="/Duluka Capture/Recording/Backends/FFmpeg/">
     <Project Path="Duluka Capture/Recording/Backends/FFmpeg/DulukaEngine.FFmpegBackend/DulukaEngine.FFmpegBackend.vbproj" />
@@ -86,6 +89,9 @@
     <Project Path="Routing/ShadowPlay.Capture.Routing.csproj" />
   </Folder>
   <Project Path="AudioOffline.Tests/AudioOffline.Tests.csproj" />
+  <Project Path="DesktopAvContinuity.Tests/DesktopAvContinuity.Tests.csproj" />
+  <Project Path="DesktopNvencSessionChaos.Tests/DesktopNvencSessionChaos.Tests.csproj" />
+  <Project Path="DesktopNvencSmoke.Tests/DesktopNvencSmoke.Tests.csproj" />
   <Project Path="DisplaySelection.Tests/DisplaySelection.Tests.vbproj" />
   <Project Path="ExclusiveCapture.Tests/ExclusiveCapture.Tests.vbproj" />
   <Project Path="HardwareReadiness.Tests/HardwareReadiness.Tests.csproj" />

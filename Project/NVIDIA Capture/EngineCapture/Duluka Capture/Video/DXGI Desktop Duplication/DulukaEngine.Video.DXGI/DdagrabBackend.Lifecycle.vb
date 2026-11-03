@@ -69,6 +69,7 @@ Namespace DulukaEngine.Video.Backends.Ddagrab
                 _duplicationRecreateFailures = 0
                 _recoveryStarted = 0
             End SyncLock
+            Dim workerStarted As Boolean = False
             Try
                 recreate()
                 SyncLock _sync
@@ -80,6 +81,7 @@ Namespace DulukaEngine.Video.Backends.Ddagrab
                             .IsBackground = True, .Name = "DdagrabBackend.Worker"
                         }
                         _workerThread.Start()
+                        workerStarted = True
                     Catch
                         _workerQuiescent = True
                         _workerThread = Nothing
@@ -89,7 +91,19 @@ Namespace DulukaEngine.Video.Backends.Ddagrab
                 End SyncLock
             Catch
                 SyncLock _sync
-                    If Not _disposed AndAlso Not _stopSignal Then _state = DdagrabBackendState.Faulted
+                    If Not _disposed AndAlso Not _stopSignal Then
+                        ' 2026-11-01: a start that failed BEFORE its worker
+                        ' thread existed (recreate budget exhausted inside a
+                        ' nvlddmkm suspend storm) never started a producer —
+                        ' leaving the backend Faulted wedged every later start
+                        ' behind start_requires_initialized_or_stopped. Return
+                        ' to Stopped so the next Record press retries cleanly.
+                        If workerStarted OrElse _state = DdagrabBackendState.Running Then
+                            _state = DdagrabBackendState.Faulted
+                        ElseIf _state = DdagrabBackendState.Starting Then
+                            _state = DdagrabBackendState.Stopped
+                        End If
+                    End If
                     _callbacksEnabled = False
                 End SyncLock
                 Throw

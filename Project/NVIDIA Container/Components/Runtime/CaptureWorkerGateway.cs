@@ -638,6 +638,22 @@ internal sealed class CaptureWorkerGateway
             var worker = result.Data!.Value;
             bool succeeded = Bool(worker, start ? "started" : "stopped");
             string error = Text(worker, "error");
+            // Quick-ack: the worker accepted the stop edge and replied before
+            // finalize completes (accepted:true, stopped:false). The session
+            // owns the saved evidence; /status truth carries Finalizing until
+            // the background finalize lands, then the saved broadcast fires.
+            if (!start && IsBool(worker, "accepted") && Bool(worker, "accepted"))
+            {
+                return (200, new
+                {
+                    accepted = true, action, outcomeUnknown = false,
+                    saved = (bool?)null,
+                    finalizationState = Text(worker, "finalizationState"),
+                    pending = true,
+                    workerResult = result.Data,
+                    error = ""
+                });
+            }
             bool pending = error is "start_status_pending_timeout" or "stop_status_pending_timeout";
             if (pending)
             {

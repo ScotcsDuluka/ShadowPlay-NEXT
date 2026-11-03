@@ -326,7 +326,7 @@ public static class Cbt1Registration
 
         group.MapPost("/apply", async (
             HttpContext context, IConfiguration config, Cbt1Store store, Cbt1InviteStore invites,
-            SessionService sessions, Database accounts) =>
+            SessionService sessions, Database accounts, Integrations.DiscordNotifier discord) =>
         {
             var tester = AuthenticatedTester(context.Request, sessions, accounts);
             if (tester is null)
@@ -375,6 +375,14 @@ public static class Cbt1Registration
             // account's details when an email uniqueness rule prevents insertion.
             if (!saved && store.ForAccount(tester.Value.AccountId) is null)
                 return Error(409, "cbt1.cannot_apply", "Application could not be saved.");
+            // Discord notify is best-effort: a webhook failure must never
+            // fail a submitted application (fire, log, forget).
+            _ = Task.Run(async () =>
+            {
+                var did = tester.Value.AccountId.Replace("duluka_acc_", "");
+                await discord.PostAsync($"📥 **CBT1 application** — {tester.Value.Username} / {p.Alias!.Trim()}\n" +
+                                        $"DID : {did} · GPU: {p.GpuVendor} · focus: {p.TestingFocus}");
+            });
             return Results.Json(new { ok = true, received = true,
                 application = store.ForAccount(tester.Value.AccountId) });
         }).RequireRateLimiting("cbt1-apply");

@@ -11,6 +11,11 @@ Namespace DulukaEngine.Media
         Public Property Packets As Long
         Public Property VerificationPending As Boolean
         Public Property PacketTimelineVerified As Boolean
+        ' 2026-11-01 black-content evidence carried from the deep decode
+        ' (CaptureMediaInspector blackdetect) so consumers (the session
+        ' content gate) never need a second full decode pass.
+        Public Property ContentAllBlack As Boolean
+        Public Property ContentBlackRatio As Double?
     End Class
     Public NotInheritable Class SessionMediaVerifier
         ' AAC frame padding and small encoder priming are permitted only if
@@ -41,6 +46,11 @@ Namespace DulukaEngine.Media
                 End If
                 Dim probe = IO.Path.Combine(IO.Path.GetDirectoryName(IO.Path.GetFullPath(ffmpeg)), "ffprobe.exe")
                 Dim deep = Global.CaptureMediaInspector.InspectWithVideoDecode(path, probe, ffmpeg)
+                ' Carry the blackdetect luminance evidence from the SAME decode
+                ' pass — the session content gate reads these instead of
+                ' spawning a second bounded decode.
+                result.ContentAllBlack = deep.ContentAllBlack
+                result.ContentBlackRatio = deep.ContentBlackRatio
                 If Not deep.Verified OrElse Not deep.VideoDecodeVerified Then
                     If deep.Reason = "ffprobe_timeout" OrElse deep.Reason = "ffmpeg_decode_timeout" Then
                         result.VerificationPending = True

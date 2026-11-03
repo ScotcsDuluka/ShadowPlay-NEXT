@@ -120,6 +120,16 @@ Namespace DulukaEngine.Recording
         Public Function CreateCapture(plan As CaptureCompositionPlan, cursor As Boolean, logger As EngineLogger) As IVideoCaptureRuntime Implements IRecordingBackendFactory.CreateCapture
             plan.RequireWired()
             ValidateTarget(plan)
+            ' 2026-11-01: shared-handle mode was tried here to escape the
+            ' cross-device direct-copy black-frame path (valid-bitstream black
+            ' MP4s). On this rig's driver the shared path captured ZERO frames
+            ' (every duplication died inside the nvlddmkm suspend storms before
+            ' a first frame could land), so the factory keeps the last-known
+            ' direct behavior; the session-level black-content gate in
+            ' CaptureSession.Run now prevents any all-black MP4 from being
+            ' presented as saved footage either way. Revisit shared handles
+            ' together with the capture-source route decision (native DDA vs
+            ' ffmpeg ddagrab) — see the 2026-11-01 black-clip forensics.
             Return New DdagrabBackend(logger) With {.RequestedTarget = plan.Target, .CaptureCursor = cursor}
         End Function
         Public Function CreateEncoder(plan As CaptureCompositionPlan, logger As EngineLogger) As IEncoderRuntimeBackend Implements IRecordingBackendFactory.CreateEncoder

@@ -42,6 +42,7 @@ button { outline-offset: -2px; }
 .nav-name { font-family: var(--display); font-size: 14px; letter-spacing: .7px; color: #a2a6a8; }
 .nav-name b { color: var(--white); }
 .brand-next { margin-left: 10px; font-size: 10px; font-weight: 800; color: var(--green-bright); border: 1px solid #4a622c; padding: 2px 6px; letter-spacing: 1px; }
+.titlebar-actions { margin-left: auto; }
 .titlebar-actions > * + * { margin-left: 12px; }
 .titlebar-actions label { color: var(--muted); font-size: 12px; }
 .titlebar-actions select { min-width: 126px; max-width: 165px; background: #202224; border: 1px solid #3b3e40; color: var(--white); height: 32px; padding: 0 9px; font-size: 12px; }

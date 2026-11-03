@@ -1,14 +1,12 @@
 /* ShadowPlay NEXT Launcher MP4 intro — isolated, fail-open, CEF 73 / ES5.
- * Plays the GitHub Loading.mp4, then reveals the existing quick launcher.
+ * Plays the compatible video derived from Loading.mp4, then reveals the launcher.
  * Never invokes native actions and never stores personal account data.
  */
 (function (window, document) {
   'use strict';
   var intro = document.getElementById('launcherIntro');
   var video = document.getElementById('launcherIntroVideo');
-  var skip = document.getElementById('launcherIntroSkip');
-  var progress = document.getElementById('launcherIntroProgress');
-  if (!intro || !video || !skip) return;
+  if (!intro || !video) return;
 
   var done = false;
   var played = false;
@@ -28,25 +26,15 @@
     try { video.pause(); } catch (ignore) {}
     intro.classList.add('intro-leaving');
     document.body.classList.remove('intro-visible');
-    skip.setAttribute('tabindex', '-1');
     intro.setAttribute('aria-hidden', 'true');
     removeTimer = setTimeout(function () {
       intro.style.display = 'none';
     }, 400);
   }
-  function progressUpdate() {
-    if (done || !progress) return;
-    var duration = video.duration, current = video.currentTime;
-    if (isFinite(duration) && duration > 0 && isFinite(current)) {
-      var percent = Math.max(0, Math.min(100, (current / duration) * 100));
-      progress.style.width = percent.toFixed(2) + '%';
-    }
-  }
-  skip.addEventListener('click', function () { finish('skipped'); });
   document.addEventListener('keydown', function (event) {
     if (done) return;
     if (event.key === 'Escape') { event.preventDefault(); finish('escape'); }
-    if (event.key === 'Tab') { event.preventDefault(); skip.focus(); }
+    if (event.key === 'Tab') { event.preventDefault(); intro.focus(); }
   }, true);
   video.addEventListener('playing', function () {
     if (done) return;
@@ -55,7 +43,6 @@
     state.reason = 'playing';
     clearTimeout(startTimer);
   });
-  video.addEventListener('timeupdate', progressUpdate);
   video.addEventListener('ended', function () { finish('ended'); });
   video.addEventListener('error', function () { finish('video-error'); });
   video.addEventListener('stalled', function () {
@@ -70,7 +57,7 @@
     if (!played) finish('startup-timeout');
   }, 3000);
   document.body.classList.add('intro-visible');
-  skip.focus();
+  intro.focus();
   try {
     video.muted = true; // autoplay is intentionally silent.
     video.volume = 0;

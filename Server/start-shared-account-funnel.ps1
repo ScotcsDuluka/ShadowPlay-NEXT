@@ -78,7 +78,9 @@ $env:DULUKA_Database__Path=$db
 $env:DULUKA_Cbt1__Enabled='false'
 $env:DULUKA_Cbt1__DatabasePath=Join-Path $env:LOCALAPPDATA 'DulukaAccount\CBT1\Applications.db'
 $env:DULUKA_Cbt1__InviteEnabled='true'
-$env:DULUKA_GitHub__ClientSecret=''
+# Respect an operator-provided secret (user/machine env or session) — never
+# force-clear a credential the operator configured outside this script.
+if([string]::IsNullOrWhiteSpace($env:DULUKA_GitHub__ClientSecret)){$env:DULUKA_GitHub__ClientSecret=''}
 $logs=Join-Path $env:LOCALAPPDATA 'DulukaAccount\SharedPortalLogs'
 New-Item -ItemType Directory -Force -Path $logs|Out-Null
 $logid=[guid]::NewGuid().ToString('N')
@@ -125,7 +127,7 @@ finally {
     $remaining=(& $ts funnel status --json|Out-String).Trim()
     if($remaining -ne '{}'){Write-Warning 'Public Funnel route may remain: run -Stop.'}
     else{Write-Output 'No public route remains; main DB untouched.'}
-    foreach($name in @('DULUKA_Urls','DULUKA_PublicApi__Enabled','DULUKA_PublicApi__Proxy','DULUKA_PublicApi__Hostname','DULUKA_PublicApi__AllowRegistration','DULUKA_Portal__AccountMode','DULUKA_LocalAdmin__Enabled','DULUKA_Database__Path','DULUKA_Cbt1__Enabled','DULUKA_Cbt1__InviteEnabled','DULUKA_Cbt1__DatabasePath','DULUKA_GitHub__ClientSecret')){
+    foreach($name in @('DULUKA_Urls','DULUKA_PublicApi__Enabled','DULUKA_PublicApi__Proxy','DULUKA_PublicApi__Hostname','DULUKA_PublicApi__AllowRegistration','DULUKA_Portal__AccountMode','DULUKA_LocalAdmin__Enabled','DULUKA_Database__Path','DULUKA_Cbt1__Enabled','DULUKA_Cbt1__InviteEnabled','DULUKA_Cbt1__DatabasePath','DULUKA_GitHub__ClientSecret','DULUKA_GitHub__WebRedirectUri','DULUKA_Smtp__Host','DULUKA_Smtp__Port','DULUKA_Smtp__User','DULUKA_Smtp__Pass','DULUKA_Smtp__From','DULUKA_Discord__WebhookUrl','DULUKA_Portal__PublicBaseUrl','DULUKA_AccountService__LocalHealthUrl','DULUKA_AccountService__PublicHealthUrl')){
         Remove-Item ('Env:'+$name) -ErrorAction SilentlyContinue
     }
 }
