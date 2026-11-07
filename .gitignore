@@ -27,6 +27,9 @@ desktop.ini
 Thumbs.db
 .DS_Store
 
+# Agent/ZCode local workspace (same debris class that once got .zcode/ tracked)
+.zwork/
+
 # Logs and ad-hoc output captures
 *.log
 output.txt
@@ -144,3 +147,6 @@ Project/Overlay OSC/Docs ShadowPlay - Real/GenuineRuntime/
 Project/Overlay OSC/NVIDIA ShadowPlay API/node.exe
 Project/Overlay OSC/NVIDIA ShadowPlay API/node.exe.genuine-bak
 /docs
+
+# OWNER licensed NVIDIA payload (693 MB) ย้ายมาอยู่ที่นี่ 2026-11-07 — LOCAL ONLY ห้าม push (ต่อยอดกฎ OWNER 2026-10-03 ด้านบน)
+/Local-Only/

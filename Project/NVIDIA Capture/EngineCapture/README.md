@@ -109,7 +109,7 @@ flowchart TB
 | Desktop API — Windows Native (WGC) | ⚠️ มีโค้ด **ยังไม่ wire** | `WgcCapture/WgcFrameSource.cs` ไม่มีใครอ้าง |
 | Exclusive API (Verified Native Source) | 🟡 **ระบบเลือก+ตรวจ+monitor พร้อมแล้ว (2026-10-29)** — `ExclusiveCapturePolicy` (fail-closed, เฉพาะ DXGI ที่ implement), `ExclusiveVerificationGate` (ต้องพิสูจน์เฟรมจริงบน target ปักหมุด), `DxgiDisplayModeMonitor` (bounded poll อ่านอย่างเดียว) — tests 24/24; **source แบบ game-hook ยังไม่มี** และการยืนยันต่อเกมจริงแต่ละ API ยังต้องทดสอบ (ตาม ADR §J) |
 | Encoder NVENC | ✅ Wired, พิสูจน์ synthetic + E2E จริง | 1080 Ti บนเครื่องนี้ |
-| Encoder Intel QSV | ⏸️ **หยุดชั่วคราว** — มีโค้ด NV12 path, fail-closed | งานต่ออยู่ใน `GLM-HANDOFF-INTEL-I2-20261029.md` |
+| Encoder Intel QSV | ⏸️ **หยุดชั่วคราว** — มีโค้ด NV12 path, fail-closed | งานต่ออยู่ใน [GLM-HANDOFF-INTEL-I2-20261029.md](../../docs/archive/handoffs/GLM-HANDOFF-INTEL-I2-20261029.md) |
 | Encoder AMD AMF | 🔮 Future ตามผัง | ไม่มีโค้ด |
 | Native WASAPI (System/Mic) | ✅ มีจริง (AudioEngineSession) | FFmpeg AudioSidecar ยังเป็น stub ตามสัญญา |
 | Native MP4 Muxer | ❌ ยังไม่ wired | `CaptureSession` ใช้ FFmpeg `LiveMuxSession` จริง จึงยังไม่ผ่าน Native 100% |

@@ -191,6 +191,7 @@ public class Bridge
 
     public string StartBuild(bool clean)
     {
+        var no = ReadCounter() + 1;   // เลขที่ build รอบนี้จะได้เมื่อสำเร็จ (UI ใช้แสดง "กำลัง build #N")
         lock (_lock)
         {
             if (_running)
@@ -203,7 +204,6 @@ public class Bridge
             _cancel = false;
             _exit = -1;
 
-            var no = ReadCounter() + 1;   // เลขที่ build รอบนี้จะได้เมื่อสำเร็จ
             _proc = new Process
             {
                 StartInfo = new ProcessStartInfo
