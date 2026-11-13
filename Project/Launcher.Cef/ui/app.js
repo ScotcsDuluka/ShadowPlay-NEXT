@@ -341,20 +341,27 @@
   publishLanguage(i18n.getLanguage());
 
   // ── Toggles (user action only — config.json is the source of truth) ─
-  on(el.tglOverlay, 'click', function () {
-    var on = !this.classList.contains('on');
-    this.dataset.userHold = '1';
-    this.dataset.pending = String(on);
-    this.classList.toggle('on', on);
-    this.setAttribute('aria-checked', on ? 'true' : 'false');
-    rpc('LAUNCHER_SET_OVERLAY', { value: on }).then(function (result) {
+  // Both Launcher views use this command; legacy markup is an optional view.
+  function setOverlayEnabled(on) {
+    if (el.tglOverlay) {
+      el.tglOverlay.dataset.userHold = '1';
+      el.tglOverlay.dataset.pending = String(on);
+      el.tglOverlay.classList.toggle('on', on);
+      el.tglOverlay.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+    return rpc('LAUNCHER_SET_OVERLAY', { value: on }).then(function (result) {
       if (!result || result.ok === false) throw new Error('setting was not saved');
       announce('settingSaved', false);
     }).catch(function (error) {
-      el.tglOverlay.dataset.userHold = '';
+      if (el.tglOverlay) el.tglOverlay.dataset.userHold = '';
       reportFailure('saveFailed', error);
       pull();
     });
+  }
+  window.LauncherCommands = window.LauncherCommands || {};
+  window.LauncherCommands.setOverlayEnabled = setOverlayEnabled;
+  on(el.tglOverlay, 'click', function () {
+    setOverlayEnabled(!this.classList.contains('on'));
   });
   activateByKeyboard(el.tglOverlay, function () {
     this.click();

@@ -8,7 +8,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const root = path.resolve(__dirname, '../../..');
 const product = path.join(root, 'build', 'NVIDIA ShadowPlay');
 const log = path.join(product, 'Logs', 'launcher-cef.log');
-const original = path.join(root, 'Loading.mp4');
+const original = require('./intro-media-source.cjs');
 const deployed = path.join(product, 'NVIDIA Launcher', 'Cef', 'Resources', 'launcher', 'media', 'Loading.mp4');
 const offset = Number(process.argv[2]);
 if (!process.argv[2] || !Number.isSafeInteger(offset) || offset < 0) throw Error('Provide pre-launch log byte offset');

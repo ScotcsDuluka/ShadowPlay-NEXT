@@ -101,7 +101,8 @@
     setMessage('quickPowerState', known ? (enabled ? 'quickIsOn' : 'quickIsOff') : 'connecting');
     setMessage('quickPowerNote', known ? 'quickPowerExplain' : 'quickRuntimeUnknown');
     if (toggle) {
-      toggle.disabled = !known || busy || typeof window.cefQuery !== 'function';
+      toggle.disabled = !known || busy || typeof window.cefQuery !== 'function' ||
+        !window.LauncherCommands || typeof window.LauncherCommands.setOverlayEnabled !== 'function';
       toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
       toggle.setAttribute('data-i18n', enabled ? 'quickPowerOff' : 'quickPowerOn');
       toggle.textContent = tr(enabled ? 'quickPowerOff' : 'quickPowerOn');
@@ -117,11 +118,11 @@
   var power = $('quickPowerToggle');
   if (power) power.addEventListener('click', function () {
     if (busy || !lastState || typeof lastState.overlayEnabled !== 'boolean') return;
-    var oldSwitch = $('tglOverlay');
-    if (!oldSwitch || typeof oldSwitch.click !== 'function') return;
+    var commands = window.LauncherCommands;
+    if (!commands || typeof commands.setOverlayEnabled !== 'function') return;
     busy = true;
     power.disabled = true;
-    oldSwitch.click(); // app.js owns the suite-level LAUNCHER_SET_OVERLAY.
+    commands.setOverlayEnabled(!lastState.overlayEnabled);
     if (busyTimer) clearTimeout(busyTimer);
     busyTimer = setTimeout(function () {
       busy = false;

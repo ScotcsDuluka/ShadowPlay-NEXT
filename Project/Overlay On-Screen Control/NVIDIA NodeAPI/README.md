@@ -7,8 +7,21 @@
 - `index.js`, `package.json` — Node service and route composition.
 - `osc/` — [OSC UI source map](osc/README.md), translations (`l10n/`) and project mods.
 - `shims/` — bounded proxies for Capture, Gallery, Game Filter and other module APIs.
+- `shims/container-events-route.js` — ContainerEvents HTTP validation and dispatch. `index.js` registers it with the shared hotkey state/dispatcher, GPU/GameWatcher validators and a lazy Socket.IO emitter; native toggle queuing remains in `container-hotkey-event.js`.
 - `NVIDIA Web Helper/` — managed host of the active Node runtime; its separate `Backend/` subtree is not the active product service.
 - `tests/` — Node regressions, security checks and UI contracts.
+
+## ContainerEvents separation — 5 November 2026
+
+The `/Backend/v.1.0/ContainerEvents` handler now lives in its own shim. Its route, request limits, validation, response counts/status codes and native toggle ownership are preserved. Registration stays after the local origin guard and before the legacy cookie middleware. Socket.IO is resolved when delivering an event because its initialization occurs later in startup.
+
+From this directory, run the focused checks:
+
+```powershell
+node --test tests/containerEventsRoute.test.js tests/containerHotkeyEvent.test.js tests/gpuRuntimeValidation.test.js tests/gameWatcherValidation.test.js tests/localApiSecurity.test.js
+```
+
+Verified on Node 24.22.0: **37/37 runner cases passed**, including 18 new handler cases and two validator scripts counted at file level. New handler tests use fake requests/responses and injected native dispatch; existing helper/security tests use test-owned loopback servers. Syntax checks of the entry point and shim also passed. This is source/test evidence only; no installed service restart, deployment, live Overlay check or recording was performed.
 
 ## Latest architecture audit — 25 October 2026
 

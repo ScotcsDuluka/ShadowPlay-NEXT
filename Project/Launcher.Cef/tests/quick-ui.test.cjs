@@ -12,6 +12,7 @@ function createHarness(state) {
   const nodes = Object.create(null);
   const ids = Array.from(html.matchAll(/\bid="([^"]+)"/g), match => match[1]);
   let oldPowerClicks = 0, oldOverlayClicks = 0;
+  const powerCommands = [];
   function node(id) {
     const selected = new Set();
     const handlers = Object.create(null);
@@ -44,10 +45,11 @@ function createHarness(state) {
   const win = {
     __quickState: state || null,
     cefQuery() {},
+    LauncherCommands: { setOverlayEnabled(value) { powerCommands.push(value); } },
     LauncherI18n: { t(key) { return key; } }
   };
   vm.runInNewContext(script,{document, window:win, setTimeout(){return 1;}, clearTimeout(){}},{filename:'quick-ui.js'});
-  return {nodes,powerCard,win,get oldPowerClicks(){return oldPowerClicks;},
+  return {nodes,powerCard,win,powerCommands,get oldPowerClicks(){return oldPowerClicks;},
     get oldOverlayClicks(){return oldOverlayClicks;}};
 }
 test('three primary tabs; no editable Core Module page',()=>{
@@ -86,13 +88,14 @@ test('navigation only changes views and leaves native controls intact',()=>{
   }
   assert.equal(h.oldPowerClicks,0);
 });
-test('power status uses real config flag, clicks existing native toggle',()=>{
+test('power status uses real config flag and calls the shared power command',()=>{
   const h=createHarness({overlayEnabled:false,overlayApi:{running:false},modules:{}});
   assert.equal(h.nodes.quickPowerState.textContent,'quickIsOff');
   assert.equal(h.nodes.quickPowerToggle.textContent,'quickPowerOn');
   assert.equal(h.nodes.quickPowerToggle.disabled,false);
   h.nodes.quickPowerToggle.click();
-  assert.equal(h.oldPowerClicks,1);
+  assert.deepEqual(h.powerCommands,[true]);
+  assert.equal(h.oldPowerClicks,0);
   h.win.onQuickLauncherState({overlayEnabled:true,overlayApi:{running:true,ready:true},modules:{}});
   assert.equal(h.nodes.quickPowerState.textContent,'quickIsOn');
   assert.equal(h.nodes.quickEngineStatus.textContent,'quickServiceReady');
