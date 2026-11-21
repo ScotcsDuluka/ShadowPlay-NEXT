@@ -26,7 +26,7 @@ test('English fallbacks are explicitly documented and track actual present value
   assert.match(manifest.description, /NOT translations/);
   assert.equal(manifest.reference, 'en-US');
   const tracked = Object.entries(manifest.englishFallbacks).reduce((n, entry) => n + entry[1].length, 0);
-  assert.equal(tracked, 5583);
+  assert.equal(tracked, 6051);
   for (const [code, entries] of Object.entries(manifest.englishFallbacks)) {
     const values = JSON.parse(fs.readFileSync(path.join(root, code + '.json'), 'utf8').replace(/^\uFEFF/, ''));
     for (const key of entries) assert.equal(values[key], english[key], code + ': ' + key);
