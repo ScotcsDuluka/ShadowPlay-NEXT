@@ -43,7 +43,9 @@ Module Program
             Test("saved choice not overwritten by rejected request", CaptureDisplayCatalog.Resolve(root, displays).OutputIndex = 2)
             Test("null selection refused", Failed(Sub() CaptureDisplayCatalog.SaveSelection(root, Nothing, displays)))
             Dim args = CaptureScreenshotEngine.BuildArguments(2, Path.Combine(root, "screen.png"))
-            Test("single-frame screenshot uses exact DXGI output", Array.IndexOf(args, "ddagrab=output_idx=2:draw_mouse=1:framerate=1:dup_frames=0") >= 0)
+            ' CaptureScreenshotEngine switched one-shot duplication to framerate=60
+            ' (first frame arrives immediately; -frames:v 1 still takes exactly one frame).
+            Test("single-frame screenshot uses exact DXGI output", Array.IndexOf(args, "ddagrab=output_idx=2:draw_mouse=1:framerate=60:dup_frames=0") >= 0)
             Test("hardware texture downloaded for PNG", Array.IndexOf(args, "hwdownload,format=bgra") >= 0)
             Test("no screenshot NVENC or audio", Array.IndexOf(args, "h264_nvenc") < 0 AndAlso Array.IndexOf(args, "-an") >= 0)
             Test("bad output number refused", Failed(Sub() CaptureScreenshotEngine.BuildArguments(-1, Path.Combine(root, "screen.png"))))

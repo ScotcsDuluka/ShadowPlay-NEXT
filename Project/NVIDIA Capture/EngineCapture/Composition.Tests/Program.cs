@@ -89,9 +89,14 @@ static class Program
         Reject(() => factory.Plan(conflict), "index_conflict", "adapter-local output conflict rejected");
         Reject(() => new RecordingBackendFactory(() => Snapshot(tn)).Plan(Startup(ti)), "stale_or_ambiguous", "disappeared adapter never switches to NVIDIA");
         Reject(() => new RecordingBackendFactory(() => Snapshot(Target(intel, 0))).Plan(Startup(ti)), "stale_or_ambiguous", "output reorder never switches monitor");
-        Reject(() => new RecordingBackendFactory(() => Snapshot(Target(intel, 2, handle: 5))).Plan(Startup(ti)), "stale_or_ambiguous", "monitor handle change requires re-resolution");
+        // Since 2026-11-03 the durable identity is the CCD monitor path + adapter LUID + output
+        // index (CaptureTarget.SameOutput); the raw HMONITOR handle and geometry are volatile and
+        // must not fail same-monitor revalidation. Plan re-resolves onto the snapshot's target.
+        Check(new RecordingBackendFactory(() => Snapshot(Target(intel, 2, handle: 5))).Plan(Startup(ti)).Target.Monitor == new IntPtr(5),
+            "volatile monitor handle re-resolves by durable CCD path");
         Reject(() => new RecordingBackendFactory(() => Snapshot(Target(intel, 2, monitorPath: "replacement"))).Plan(Startup(ti)), "stale_or_ambiguous", "same-size monitor replacement rejected");
-        Reject(() => new RecordingBackendFactory(() => Snapshot(Target(intel, 2, width: 1280))).Plan(Startup(ti)), "stale_or_ambiguous", "mode resize invalidates plan");
+        Check(new RecordingBackendFactory(() => Snapshot(Target(intel, 2, width: 1280))).Plan(Startup(ti)).Target.Width == 1280,
+            "volatile mode geometry re-resolves to the current snapshot mode");
         Reject(() => new RecordingBackendFactory(() => Snapshot(ti, ti)).Plan(Startup(ti)), "stale_or_ambiguous", "duplicate output identity fails closed");
         Reject(() => factory.Plan(Startup()), "more than one", "auto default refuses two primary candidates");
         var amd = Target(Id(77, GpuVendor.Amd));
