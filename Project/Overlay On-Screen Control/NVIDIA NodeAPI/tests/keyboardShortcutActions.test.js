@@ -4,15 +4,22 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 
-test('NVIDIA Keyboard shortcuts Back/Reset controls are compact and scoped',()=>{
- const css=fs.readFileSync(path.join(__dirname,'../osc/Module/Base/UI/base.css'),'utf8');
- const scope='nv-preferences-keyboard-shortcuts .osc-side-buttons > .osc-button';
- const start=css.indexOf(scope+' {');
- assert(start!==-1,'must target original NVIDIA keyboard shortcuts buttons only');
- const styles=css.slice(start,css.indexOf('}',start));
- for(const s of ['width: 184px !important','height: 46px !important',
- 'margin: 0 0 14px 0 !important','font-size: 15px !important',
- 'box-sizing: border-box !important'])assert(styles.includes(s),s);
- assert(css.includes(scope+':focus'));
- assert(css.includes(scope+':hover'));
+function escapeRegExp(text){return text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
+
+test('NVIDIA Keyboard shortcuts page keeps its styling scoped to the route',()=>{
+ // The compact fixed-size side-button override (184x46) was retired by the
+ // 2026-10-28 preferences flex rework; the Back/Reset controls now use native
+ // NVIDIA sizing. The protective intent is that styling stays scoped to the
+ // keyboard shortcuts route instead of leaking into other preferences pages.
+ const css=fs.readFileSync(path.join(__dirname,'../osc/Module/Base/UI/preferences.css'),'utf8');
+ const route='body[data-nv-route="preferences-keyboard-shortcuts"]';
+ for(const rule of [route+' .preferences-root-panel',
+                    route+' .keyboard-shortcuts-item-container',
+                    route+' .keyboard-shortcuts-block']){
+  assert(css.includes(rule),'missing scoped rule: '+rule);
+ }
+ assert(new RegExp(escapeRegExp(route)+' \\.keyboard-shortcuts-item-container \\{\\s*flex:\\s*1 1 auto !important')
+   .test(css),'item container must fill the route panel without forcing fixed sizes');
+ assert(!css.includes(route+' .osc-side-buttons'),
+   'no page-wide side-button override may leak native NVIDIA button sizing');
 });

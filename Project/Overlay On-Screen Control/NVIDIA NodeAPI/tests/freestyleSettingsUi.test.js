@@ -1,6 +1,8 @@
 'use strict';
 
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const { createFilterSettingsModel, filterSettingsTemplate } = require('../osc/Module/Settings/GPUStatus/gpu-status-panel.js');
 
 const endpoint = '/Duluka/v.1.0/GameFilter/Settings';
@@ -219,10 +221,16 @@ function nativeTemplate() {
   assert(/<md-switch\b[^>]*ng-disabled=/.test(template), 'settings must remain disabled before confirmed loading and during saves');
   assert(/aria-live=["']polite["']/.test(template), 'async status must be announced accessibly');
   assert(/ng-click=["']filterSettings\.retry\(\)["']/.test(template), 'retry action must be reachable without reopening the page');
-  const installer = template.match(/<button\b[^>]*>\s*Install ReShade\s*<\/button>/);
-  assert(installer, 'installer placeholder is missing');
-  assert(/\bdisabled(?:\s|=|>)/.test(installer[0]), 'installer UI must not promise an implemented action');
-  assert(/\bosc-button-disabled\b/.test(installer[0]), 'installer must use native disabled appearance');
+  // The disabled Install ReShade placeholder became the Open ReShade Manager
+  // action (OSC-UI-COMPLIANCE-AUDIT-20261024). The action stays native and
+  // reachable, and its wiring must fail closed when the Manager mod is absent.
+  const manager = template.match(/<button\b[^>]*ng-click=["']filterSettings\.openReShadeManager\(\)["'][^>]*>\s*Open ReShade Manager\s*<\/button>/);
+  assert(manager, 'Open ReShade Manager action is missing from the settings template');
+  assert(/\bhover-focus\b/.test(manager[0]), 'manager action keeps native hover/focus behavior');
+  assert(/aria-describedby=["']nv-reshade-install-help["']/.test(manager[0]), 'manager action keeps its NVIDIA help association');
+  const wiring = fs.readFileSync(path.join(__dirname, '../osc/Module/Settings/GPUStatus/gpu-status-panel.js'), 'utf8');
+  assert(wiring.includes('window.NvReShadeManager && window.NvReShadeManager.open'), 'manager wiring delegates to the loaded Manager mod');
+  assert(wiring.includes('ReShade Manager UI is not loaded'), 'manager wiring fails closed with an explicit error when the mod is absent');
 }
 
 async function main() {

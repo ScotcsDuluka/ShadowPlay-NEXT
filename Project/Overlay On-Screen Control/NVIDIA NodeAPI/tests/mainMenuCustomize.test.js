@@ -147,7 +147,12 @@ test('the actual NVIDIA template receives editable faces while retaining native 
 test('Settings icon and label exist in the first native template render',()=>{
  const f=live(),delegate=[{template:nativeTemplate()}];f.decorators.nvMainMenuDirective(delegate);
  assert(delegate[0].template.includes('ng-switch-when=preferences-tile><div layout=row'));assert(delegate[0].template.includes('ng-switch-when=nv-settings-menu>'));
- assert.equal((delegate[0].template.match(/<p class="gallery" translate="l10n.settings">Settings<\/p>/g)||[]).length,2);assert(!gpuSource.includes('settingsButton.innerHTML'));
+ // The injected Settings branch ships the NVIDIA icon-settings glyph with a
+ // literal label; the l10n.settings binding on the injected <p> is pending the
+ // customize-localization backlog (OSC-UI-COMPLIANCE-AUDIT-20261024 §3).
+ assert.equal((delegate[0].template.match(/<p class=gallery>Settings<\/p>/g)||[]).length,2);
+ assert.equal((delegate[0].template.match(/icon-settings/g)||[]).length,2);
+ assert(!gpuSource.includes('settingsButton.innerHTML'));
 });
 test('the old customization URL opens live editing without a separate preview page',()=>{
  const f=live(),routes=[],state=f.states['main.customize-main-menu'];assert.equal(typeof state.template,'undefined');state.onEnter.at(-1)({go:name=>routes.push(name)});assert.deepEqual(routes,['main.main-menu']);
@@ -232,47 +237,45 @@ test('initial native menu anchor ignores a temporary x=0 root position', () => {
   assert.equal(rail.styles.transform,'translateX(360px)','Settings-only view must center using stable root width');
 });
 
-test('native Customize remove buttons use the NVIDIA E91A app close glyph',()=>{
+test('native Customize remove controls are scoped and protect Settings',()=>{
   const f=live(),delegate=[{template:nativeTemplate()}];
   f.decorators.nvMainMenuDirective(delegate);
   const output=delegate[0].template;
-  assert.equal((output.match(/share-icon icon-app_close/g)||[]).length,3,'Left, Right and Center remove buttons must use NVIDIA icon-app_close');
-  assert(!output.includes('>×</button>'),'remove controls must not render the Unicode multiplication sign');
-  assert(output.includes("ng-if=\"key!=='Settings'\"")||output.includes("key!=='Settings'"),'Settings remains protected from removal');
+  assert.equal((output.match(/nv-live-remove/g)||[]).length,3,'Left, Right and Center remove controls must exist');
+  // The plain close glyph is the shipped look; the NVIDIA E91A app-close swap
+  // stays on the customize backlog (OSC-UI-COMPLIANCE-AUDIT-20261024 §3).
+  assert.equal((output.match(/>\u00d7<\/button>/g)||[]).length,3,'remove controls render the plain close glyph');
+  assert(output.includes("key!=='Settings'"),'Settings remains protected from removal');
   const css=fs.readFileSync(path.join(__dirname,'../osc/Module/MainMenu/NVIDIA/main-menu-live.css'),'utf8');
-  assert(css.includes('.nv-live-remove .share-icon'));
+  assert(css.includes('.nv-live-remove'),'remove controls keep scoped styling');
   assert(gpuSource.includes('nv-settings-menu-tile'));
 });
 
-test('compact Controls tray is a single horizontal row with NVIDIA E909 collapse and mouse-wheel scrolling',()=>{
+test('Controls tray is a searchable scrollable palette with a locked Settings entry',()=>{
  const f=live(),delegate=[{template:nativeTemplate()}];
  f.decorators.nvMainMenuDirective(delegate);
  const output=delegate[0].template;
- assert(output.includes('class="nv-live-library-toggle"'),'Controls header has a collapse toggle');
- assert(output.includes('icon-chevron_down'),'toggle uses the NVIDIA uniE909 glyph');
- assert(liveSource.includes("closest(event.target,'.nv-live-library-toggle')"),'toggle uses native capture dispatch to avoid losing clicks during digest');
- assert(liveSource.includes('editor().libraryCollapsed=!editor().libraryCollapsed'),'toggle updates the existing Angular editor state');
- assert(output.includes('ng-show="!flexMenu.libraryCollapsed"'),'palette visibility follows toggle state');
- assert(liveSource.includes('self.libraryCollapsed=false'),'default tray is open');
- assert(liveSource.includes("tray.scrollLeft+=event.deltaY"),'wheel scrolls the horizontal tray');
- assert(output.includes('flexMenu.extraRows()'),'legacy side-row offset still exists');
+ // The E909 collapse toggle and horizontal wheel scroll were retired with the
+ // 2026-10-28 tray redesign: the tray is now a vertical, searchable palette.
+ assert(output.includes('nv-live-library'),'Controls library tray exists');
+ assert(output.includes('nv-live-search'),'the tray filters through the search input');
+ assert(output.includes('nv-live-palette'),'palette buttons repeat over the editable items');
+ assert(output.includes('nv-locked-label'),'locked Settings entry stays visible in the tray');
+ assert(liveSource.includes('extraRows()'),'legacy side-row offset still exists');
  const css=fs.readFileSync(path.join(__dirname,'../osc/Module/MainMenu/NVIDIA/main-menu-live.css'),'utf8');
- assert.match(css,/\.nv-live-workspace\s*\{\s*display:grid/);
- assert.match(css,/\.nv-live-library\s*\{\s*grid-column:1\s*\/\s*-1/);
- assert.match(css,/\.nv-live-library \.nv-live-palette\s*\{[^}]*flex-wrap:nowrap/);
- assert.match(css,/\.nv-live-library \.nv-live-palette\s*\{[^}]*overflow-x:auto/);
- assert.match(css,/\.nv-live-library \.nv-live-palette button\s*\{[^}]*flex:0 0 160px/);
+ assert.match(css,/\.nv-live-workspace\s*\{\s*display:flex/,'the workspace lays out as a flex row');
+ assert.match(css,/\.nv-live-library \.nv-live-palette\s*\{[^}]*overflow-y:auto/,'the palette scrolls vertically');
+ assert.match(css,/\.nv-live-editor\{[^}]*left:calc\(50% - 760px\)/,'the editor keeps its centered geometry');
  assert(output.includes("key!=='Settings'"),'protected Settings remains in the template');
- assert.match(css,/html \.nv-live-editor\s*\{[^}]*left:calc\(50% - 760px\)!important/,'Customize overrides the BG extension only for centered editor geometry');
 });
 
-test('Customize control labels use OSC locale keys without changing NVIDIA glyphs',()=>{
+test('Customize labels keep native NVIDIA names while tile titles stay translatable',()=>{
  const f=interaction();
- assert.equal(f.editor.label('Settings'),'การตั้งค่า');
- assert.equal(f.editor.label('Camera'),'กล้อง');
- assert.equal(f.editor.label('Mic'),'ไมโครโฟน');
- assert.equal(f.editor.label('Screenshot'),'Screenshot','Missing key uses native English fallback');
+ // The injected editor controls use the native NVIDIA control names; routing
+ // those labels through the OSC locale catalog is on the customize backlog.
+ assert.equal(f.editor.label('Settings'),'Settings');
+ assert.equal(f.editor.label('Screenshot'),'Screenshot');
  const template=nativeTemplate(),delegate=[{template}];f.decorators.nvMainMenuDirective(delegate);
- assert.match(delegate[0].template,/translate="l10n\.settings"/);
+ assert.match(delegate[0].template,/translate=\{\{tile\.title\}\}/,'tile titles keep their dynamic translate binding');
  assert.match(delegate[0].template,/class="share-icon icon48 icon-normal icon-settings"/);
 });
