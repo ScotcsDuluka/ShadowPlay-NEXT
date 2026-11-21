@@ -14,8 +14,10 @@
   <ItemGroup>
     <!-- Production classes under audit (hardware-independent FFmpeg side):
          LiveMuxSession (salvage/remux path) + SessionResult.Pass contract. -->
-    <ProjectReference Include="..\..\..\..\Project\ShadowPlay\NvCapture\CaptureEngine.FFmpegBackend.dll\CaptureEngine.FFmpegBackend.vbproj" />
-    <ProjectReference Include="..\..\..\..\Project\ShadowPlay\NvCapture\CaptureEngine.Recording.dll\CaptureEngine.Recording.vbproj" />
+    <!-- 2026-11-22: owners moved from the retired Project/ShadowPlay/NvCapture
+         layout to the Duluka Capture tree. -->
+    <ProjectReference Include="..\..\..\..\Project\NVIDIA Capture\EngineCapture\Duluka Capture\Recording\Backends\FFmpeg\DulukaEngine.FFmpegBackend\DulukaEngine.FFmpegBackend.vbproj" />
+    <ProjectReference Include="..\..\..\..\Project\NVIDIA Capture\EngineCapture\Duluka Capture\Recording\DulukaEngine.Recording\DulukaEngine.Recording.vbproj" />
   </ItemGroup>
 
 </Project>

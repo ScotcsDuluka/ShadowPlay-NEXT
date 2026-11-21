@@ -14,7 +14,9 @@
 
   <ItemGroup>
     <!-- Production mux layer under observation (hardware-independent). -->
-    <ProjectReference Include="..\..\..\..\Project\ShadowPlay\NvCapture\CaptureEngine.FFmpegBackend.dll\CaptureEngine.FFmpegBackend.vbproj" />
+    <!-- 2026-11-22: the FFmpegBackend owner moved from the retired
+         Project/ShadowPlay/NvCapture layout to the Duluka Capture tree. -->
+    <ProjectReference Include="..\..\..\..\Project\NVIDIA Capture\EngineCapture\Duluka Capture\Recording\Backends\FFmpeg\DulukaEngine.FFmpegBackend\DulukaEngine.FFmpegBackend.vbproj" />
   </ItemGroup>
 
 </Project>

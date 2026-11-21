@@ -1641,7 +1641,10 @@ internal static class Program
         db.UpdateAccountProfile(account.AccountId, "Pre", TinyPngDataUrl());
         db.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
-        ExecRaw(dbPath, "DELETE FROM SchemaHistory WHERE Version=4");
+        // The schema reached v5 (email surface) after this test was written;
+        // rewind every marker at v4 and above so the additive v4/v5 migrations
+        // re-apply on the next Bootstrap.
+        ExecRaw(dbPath, "DELETE FROM SchemaHistory WHERE Version>=4");
         ExecRaw(dbPath, "ALTER TABLE DulukaAccount DROP COLUMN ProfileImage");
 
         var db2 = new Database(dbPath, NullLogger<Database>.Instance);
@@ -1914,7 +1917,11 @@ internal static class Program
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         for (var i = 0; i < 10 && dir is not null; i++)
         {
-            var candidate = Path.Combine(dir.FullName, "Server", "Duluka.Server", "Duluka.Server.csproj");
+            // 2026-11-22: the server lives in its own repo. Accept both the
+            // current sibling-repo layout and the retired in-tree Server/ layout.
+            var candidate = Path.Combine(dir.FullName, "Production - Private", "ShadowPlay-NEXT-Server", "Duluka.Server", "Duluka.Server.csproj");
+            if (File.Exists(candidate)) return candidate;
+            candidate = Path.Combine(dir.FullName, "Server", "Duluka.Server", "Duluka.Server.csproj");
             if (File.Exists(candidate)) return candidate;
             dir = dir.Parent;
         }

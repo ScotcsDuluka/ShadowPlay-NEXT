@@ -33,8 +33,8 @@ Imports System.Diagnostics
 Imports System.IO
 Imports System.Linq
 Imports System.Text
-Imports CaptureEngine.FFmpegBackend
-Imports CaptureEngine.Recording
+Imports DulukaEngine.FFmpegBackend
+Imports DulukaEngine.Recording
 
 Module Program
 

@@ -57,12 +57,25 @@ internal sealed class ServerApp : IDisposable
         if (inheritedExchanges is not null) Exchanges.AddRange(inheritedExchanges);
     }
 
-    public static string RepoRoot()
+    /// <summary>Directory that holds Duluka.Server.csproj, discovered from the
+    /// test binary upward. 2026-11-22: the server lives in its own repo, so the
+    /// current layout is a sibling tree
+    /// (…/Production - Private/ShadowPlay-NEXT-Server/Duluka.Server/); the
+    /// retired in-tree layout (…/Server/Duluka.Server/) stays accepted.</summary>
+    public static string ServerProjectDir()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Server", "Duluka.Server", "Duluka.Server.csproj")))
-            dir = dir.Parent!;
-        return dir?.FullName ?? throw new InvalidOperationException("repo root not found from " + AppContext.BaseDirectory);
+        for (var i = 0; i < 10 && dir is not null; i++)
+        {
+            var current = Path.Combine(dir.FullName, "Production - Private", "ShadowPlay-NEXT-Server", "Duluka.Server", "Duluka.Server.csproj");
+            if (File.Exists(current))
+                return Path.Combine(dir.FullName, "Production - Private", "ShadowPlay-NEXT-Server", "Duluka.Server");
+            var legacy = Path.Combine(dir.FullName, "Server", "Duluka.Server", "Duluka.Server.csproj");
+            if (File.Exists(legacy))
+                return Path.Combine(dir.FullName, "Server", "Duluka.Server");
+            dir = dir.Parent;
+        }
+        throw new InvalidOperationException("Duluka.Server.csproj not found above " + AppContext.BaseDirectory);
     }
 
     private static string ServerDll()
@@ -81,10 +94,10 @@ internal sealed class ServerApp : IDisposable
 
         lock (BuildLock)
         {
-            var dll = Path.Combine(RepoRoot(), "Server", "Duluka.Server", "bin", "Release", "net10.0", "Duluka.Server.dll");
+            var dll = Path.Combine(ServerProjectDir(), "bin", "Release", "net10.0", "Duluka.Server.dll");
             if (!_serverBuilt || !File.Exists(dll))
             {
-                var csproj = Path.Combine(RepoRoot(), "Server", "Duluka.Server", "Duluka.Server.csproj");
+                var csproj = Path.Combine(ServerProjectDir(), "Duluka.Server.csproj");
                 var psi = new ProcessStartInfo("dotnet", $"build \"{csproj}\" -c Release --nologo -v q")
                 {
                     RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
@@ -139,6 +152,15 @@ internal sealed class ServerApp : IDisposable
         {
             psi.Environment["DULUKA_GitHub__ClientId"] = "duluka-itest-client";
             psi.Environment["DULUKA_GitHub__ClientSecret"] = "duluka-itest-secret";
+        }
+        else
+        {
+            // The suite owns its own launch configuration: a host-level
+            // DULUKA_GitHub__ClientSecret must never leak into an
+            // "unconfigured" group and turn offline assertions into live
+            // github.com calls. ClientId stays as configured (appsettings) so
+            // start flows keep their designed half-configured semantics.
+            psi.Environment["DULUKA_GitHub__ClientSecret"] = "";
         }
         if (extraEnv is not null)
             foreach (var (k, v) in extraEnv)

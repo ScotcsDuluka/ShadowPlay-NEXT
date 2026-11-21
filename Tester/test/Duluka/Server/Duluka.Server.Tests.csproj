@@ -11,7 +11,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\Server\Duluka.Server\Duluka.Server.csproj" />
+    <!-- 2026-11-22: the server moved to its own repo under Production - Private. -->
+    <ProjectReference Include="..\..\..\..\..\Production - Private\ShadowPlay-NEXT-Server\Duluka.Server\Duluka.Server.csproj" />
   </ItemGroup>
 
 </Project>
