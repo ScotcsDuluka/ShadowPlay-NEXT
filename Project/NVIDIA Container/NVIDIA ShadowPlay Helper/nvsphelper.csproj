@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <ApplicationIcon>NVIDIA ShadowPlay.ico</ApplicationIcon>
+    <ApplicationIcon>NV.ico</ApplicationIcon>
     <AssemblyTitle>NVIDIA ShadowPlay Helper Services</AssemblyTitle>
     <Product>NVIDIA ShadowPlay</Product>
     <Company>NVIDIA Corporation</Company>

@@ -9,7 +9,7 @@
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.26100.0</SupportedOSPlatformVersion>
     <Platforms>AnyCPU;x64</Platforms>
-    <ApplicationIcon>Assets\NVIDIA ShadowPlay.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\NV.ico</ApplicationIcon>
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>

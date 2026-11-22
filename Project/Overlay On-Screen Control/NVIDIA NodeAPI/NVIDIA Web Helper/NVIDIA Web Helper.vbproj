@@ -22,7 +22,7 @@
     <Platforms>AnyCPU;x64</Platforms>
     <!-- OWNER icon mandate: every new executable project uses the canonical
          Overlay icon (single source of truth in Assets\). -->
-    <ApplicationIcon>NVIDIA ShadowPlay.ico</ApplicationIcon>
+    <ApplicationIcon>NV.ico</ApplicationIcon>
     <AssemblyTitle>NVIDIA Web Helper Services</AssemblyTitle>
     <Product>NVIDIA ShadowPlay</Product>
     <Company>NVIDIA Corporation</Company>
@@ -30,7 +30,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="..\..\..\NVIDIA Container\NvContainer-Capture\NVIDIA ShadowPlay.ico" Link="NVIDIA ShadowPlay.ico" />
+    <Content Include="NV.ico" Link="NV.ico" />
   </ItemGroup>
 
 </Project>
