@@ -1,8 +1,8 @@
 # Project NodeAPI — NVIDIA Web Helper host
 
 This managed host is built from `NVIDIA Web Helper.vbproj` and staged beside
-the active `Project\Overlay OSC\NVIDIA NodeAPI` payload as
-`Overlay OSC\NVIDIA NodeAPI\NVIDIA Web Helper.exe` plus its `.dll` body.
+the active `Project\Overlay On-Screen Control\NVIDIA NodeAPI` payload as
+`Overlay On-Screen Control\NVIDIA NodeAPI\NVIDIA Web Helper.exe` plus its `.dll` body.
 The host runs that tree's `NvNode.exe index.js`; it does not launch the
 nested `NVIDIA Web Helper\Backend` project.
 
@@ -26,7 +26,7 @@ are not part of the active Build Tree staging contract.
 |---|------|-------|
 | 1 | Project host / EXE | `NVIDIA Web Helper.vbproj` → `NVIDIA Web Helper.exe` |
 | 2 | production name | `<AssemblyName>NVIDIA Web Helper</AssemblyName>` (exe + body dll) |
-| 3 | installed owner-layout, not repo cwd | everything resolves from `AppContext.BaseDirectory` (the deployed `Overlay OSC\NVIDIA NodeAPI\`) |
+| 3 | installed owner-layout, not repo cwd | everything resolves from `AppContext.BaseDirectory` (the deployed `Overlay On-Screen Control\NVIDIA NodeAPI\`) |
 | 4 | backend on port 59011 | spawns `NvNode.exe index.js` with cwd = installed NodeAPI; port = env `NVSP_PORT` > `config.json` > 59011 |
 | 5 | stdout/stderr/logging ชัด | console + `Logs\NVIDIA Web Helper.log` beside the exe; child lines tagged `[NODE]`/`[NODE!]` |
 | 6 | duplicate-process guard | named mutex (`Global\NvBackend.WebHelperHost.<dirhash>`, `Local\` fallback) → exit 0; port guard: healthy backend already up → exit 0 idempotent; foreign port holder → exit 1, no doomed spawn |
