@@ -49,9 +49,9 @@ still reproduces exactly · SKIP = environment not capable.
 | M-6 | Device-key UNIQUE race escapes `LoginOrLink` | **STILL VIOLATED** (severity reduced) | RACE-DEV evidence: 7/8 threads still hit the unguarded `CreateDevice` UNIQUE violation; the callback's new catch-all now answers a well-formed 500 envelope instead of a naked one — the functional loss (a concurrent same-device login fails instead of converging) remains |
 | M-7 | No endpoint carries the `api` rate-limit policy | **STILL VIOLATED** | RL-3: 260 consecutive `/me` hits, zero 429 |
 | M-8 | 401 root causes conflated into `session_invalid` | **FIXED** | ME-7: revoked → `auth.session_revoked`, expired/unknown/missing → `auth.session_expired` (frozen §7.2 registry has no `unknown_session` code; the conflation of unknown with expired is the documented registry decision) |
-| M-9 | Second revoke → 401 (C/2 SES-2b: idempotent 200) | **STILL VIOLATED** | SES-5: second revoke → 401 `auth.session_revoked`; no-resurrect security property holds |
+| M-9 | Second revoke → 401 (C/2 SES-2b: idempotent 200) | **FIXED** (WO-BASE-002-NEXT) | SES-5: second revoke → idempotent 200 `{revoked:true}` with no write; use-after-revoke stays 401 `auth.session_revoked` (AUTH-3); sibling session untouched; concurrent revokes all 200; revoke survives restart (`verify-m9-session-revoke.ps1` in the server repo, 28/28) |
 
-**Score: 5 of 9 fixed (M-1, M-3, M-4, M-5, M-8); 4 still violated (M-2, M-6, M-7, M-9).**
+**Score after the WO-BASE-002-NEXT M-9 closure: 6 of 9 fixed (M-1, M-3, M-4, M-5, M-8, M-9); 3 still violated (M-2, M-6, M-7).**
 
 ## 2. Newly discovered mismatches (this pass)
 
@@ -147,3 +147,22 @@ provider-only state is seeded through the production data layer); `budget: 0`.
 | DEL-4 | anchors freed | SAME username re-registers onto a NEW account; SAME device key enrolls; old password dead |
 | DEL-5 | provider-only account | deletes on session possession (password body ignored); GitHub identity anchor freed → production `LoginOrLink` bootstraps a FRESH account |
 | DEL-6 | log sweep | deletion password never in any response body or server log |
+
+## 6. M-9 closure — idempotent session revoke (WO-BASE-002-NEXT, 2026-11-22)
+
+Main's owner call: **align to C/2 SES-2b (idempotent 200)**. The server repo
+implements it (`Program.cs` revoke endpoint + `SessionService.SessionWasRevoked`),
+and this suite's SES-5 now asserts the contract plus the security invariants:
+
+- second revoke → 200 `{revoked:true}` (identical shape to the first revoke;
+  the write is a no-op — `RevokedAt`, expiry and every other field untouched)
+- use-after-revoke `/me` → 401 `auth.session_revoked` forever (AUTH-3)
+- unknown token revoke → 401 `auth.session_expired`, no account data
+- sibling session/devices untouched; concurrent revokes all 200 (exactly one
+  write wins — `UPDATE … WHERE RevokedAt IS NULL`)
+- revoke persists across a server restart on the same SQLite file
+
+The server-repo companion check `verify-m9-session-revoke.ps1` proves all six
+invariants end-to-end (28/28 PASS) and the `r.Mismatch("M-9", …)` ledger entry
+is retired. Historical ledger counts in earlier sections describe their own
+passes and are intentionally left as written.

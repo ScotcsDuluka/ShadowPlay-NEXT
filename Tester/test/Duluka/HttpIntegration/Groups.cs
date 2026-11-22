@@ -24,7 +24,11 @@ namespace Duluka.Http.Integration.Tests;
 /// tests); M-1, M-2, M-6, M-7, M-9 still violated (tracked); M-10 newly
 /// discovered (409s carry conflict=null, §6.2 wants the current resource).
 /// E2E-completion pass update: M-1, M-2, M-6, M-7, M-10, M-11 FIXED (now
-/// contract-PASS tests); M-9 remains the recorded OWNER CALL (keep 401).
+/// contract-PASS tests); M-9 was the recorded OWNER CALL (keep 401).
+/// M-9 closure (WO-BASE-002-NEXT): the server now answers the idempotent
+/// 200 (C/2 SES-2b / contract §6.6) — SES-5 asserts the contract and the
+/// ledger row is retired; use-after-revoke stays 401 auth.session_revoked
+/// (AUTH-3) and the no-resurrect property is asserted in the same test.
 ///
 /// Grouping law: one REAL server process per group with a fresh SQLite file,
 /// and the in-memory per-IP rate limiter (10/min on auth-start endpoints) is
@@ -494,15 +498,17 @@ internal static class Groups
                 ServerApp.ExpectOk(app.Get("/v1/account/me", tA3), "SES-4/sibling");
             });
 
-            r.Run("SES-5 revoke again → 401 auth.session_revoked — MISMATCH M-9 (unfixed)", () =>
+            r.Run("SES-5 revoke again → idempotent 200 (M-9 FIXED); no resurrect, sibling intact", () =>
             {
-                // The session STAYS dead (no resurrect) — the security property
-                // holds. But the STATUS is a tracked mismatch: C/2 SES-2b (and
-                // R2 §14 G-3) requires the second revoke to answer an idempotent
-                // 200, because the goal state is already reached. C/5 kept the
-                // 401 (now with the distinguishing registry code).
-                ServerApp.ExpectErr(app.Post("/v1/auth/session/revoke", bearer: tA2), 401, "auth.session_revoked", "SES-5");
-                r.Mismatch("M-9", "second session revoke → 401 auth.session_revoked (C/2 SES-2b / R2 G-3: idempotent 200 — goal state already reached)");
+                // M-9 (C/2 SES-2b / contract §6.6): the second revoke answers
+                // the SAME 200 {revoked:true} — the goal state is already
+                // reached and the server writes nothing. Security invariants
+                // re-asserted in the same test: the dead session STAYS dead
+                // (no resurrect; AUTH-3 use-after-revoke remains 401
+                // auth.session_revoked) and the sibling session is untouched.
+                ServerApp.ExpectOk(app.Post("/v1/auth/session/revoke", bearer: tA2), "SES-5");
+                ServerApp.ExpectErr(app.Get("/v1/account/me", tA2), 401, "auth.session_revoked", "SES-5/after");
+                ServerApp.ExpectOk(app.Get("/v1/account/me", tA3), "SES-5/sibling");
             });
 
             r.Run("SES-6 revoke-all → counts exactly the unrevoked sessions, all live ones die incl. caller", () =>
