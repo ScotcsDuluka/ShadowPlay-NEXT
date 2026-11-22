@@ -10,6 +10,9 @@ module.exports = function registerContainerEvents(app, options) {
     var isValidGpuRuntimeState = gpuRuntimeValidation.isValidGpuRuntimeState;
     var gameWatcherValidation = options.gameWatcherValidation;
     var emit = options.emit;
+    // UI ใหม่ (NVIDIA App port) เปิดเมนูจาก persistent WindowStateChange —
+    // ผลัก {windowMsg:'overlayToggle'} คู่กับ native toggle ทุกครั้ง (มาจาก index.js)
+    var crimsonWindowStateToggle = options.crimsonWindowStateToggle;
 
     app.post('/Backend/v.1.0/ContainerEvents', function (req, res) {
         var remote = req.socket && req.socket.remoteAddress;
@@ -44,6 +47,9 @@ module.exports = function registerContainerEvents(app, options) {
                         // the OSC Host will update the CEF route on its own.
                         var routed = containerHotkeyEvents.normalizeContainerHotkeyEvent(event);
                         if (routed.name === '/ShadowPlay/v.1.0/WindowState') {
+                            if (typeof crimsonWindowStateToggle === 'function') {
+                                crimsonWindowStateToggle();
+                            }
                             nativeToggles.push(containerHotkeyEvents.dispatchNativeOscToggle(event.data));
                         } else {
                             emit(routed.name, routed.data);

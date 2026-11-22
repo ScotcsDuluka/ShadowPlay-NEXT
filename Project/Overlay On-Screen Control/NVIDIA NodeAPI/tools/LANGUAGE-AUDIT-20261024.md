@@ -33,7 +33,7 @@ node "Project\Overlay On-Screen Control\NVIDIA NodeAPI\tools\verify-live-locales
 ## Tests
 ```powershell
 node --test "Project\Overlay On-Screen Control\NVIDIA NodeAPI\tests\localeCoverage.test.js" "Project\Overlay On-Screen Control\NVIDIA NodeAPI\tests\launcherLanguageSync.test.js" "Project\Overlay On-Screen Control\NVIDIA NodeAPI\tests\oscUiLocalization.test.js"
-node --test "Project\Launcher.Cef\tests\languageCoverage.test.cjs"
+node --test "Project\Launcher.Cef\tests\language-coverage.test.cjs"
 node --test "build_test\Launcher Localization_Test\launcher-i18n.test.cjs"
 ```
 Locale tests pass. The **full NodeAPI regression remains red due to unrelated in-progress UI tests**, including `freestyleSettingsUi.test.js` (missing installer placeholder) and `mainMenuV5Overflow.test.js` (expected 40px inset rule). Do not change their UX contracts as part of localization.
