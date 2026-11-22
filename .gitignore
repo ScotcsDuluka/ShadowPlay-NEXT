@@ -147,6 +147,15 @@ Project/Overlay OSC/Docs ShadowPlay - Real/GenuineRuntime/
 Project/Overlay OSC/NVIDIA ShadowPlay API/node.exe
 Project/Overlay OSC/NVIDIA ShadowPlay API/node.exe.genuine-bak
 /docs
+!/docs/
+/docs/*
+!/docs/APP-STRUCTURE.md
 
 # OWNER licensed NVIDIA payload (693 MB) ย้ายมาอยู่ที่นี่ 2026-11-07 — LOCAL ONLY ห้าม push (ต่อยอดกฎ OWNER 2026-10-03 ด้านบน)
 /Local-Only/
+# Close Project — โซนโมดูลที่ปิดการใช้งานเพื่อทำใหม่ (NVIDIA Capture + FFmpeg ย้าย 2026-11-22)
+# ของเก่า recover ได้จาก git history ที่พาธเดิม Project/NVIDIA Capture/ และ Project/FFmpeg/
+/PROJECT/Close Project/
+
+# salvage ชั่วคราวจากการล้างขยะ build 2026-11-22 (ลบได้เมื่อยืนยันไม่ต้องใช้)
+/_salvage-build-media-2026-11-22/
