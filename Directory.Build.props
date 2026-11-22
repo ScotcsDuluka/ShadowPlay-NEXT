@@ -32,7 +32,7 @@
        ============================================================================ -->
 
   <PropertyGroup>
-    <SharedBuildNumberFile Condition="'$(SharedBuildNumberFile)' == ''">$(MSBuildThisFileDirectory)Build\Build-Config\build.txt</SharedBuildNumberFile>
+    <SharedBuildNumberFile Condition="'$(SharedBuildNumberFile)' == '' And '$(ShadowPlayBuildProfile)' != 'CBT1'">$(MSBuildThisFileDirectory)Build\Build-Config\build.txt</SharedBuildNumberFile>
     <SharedBuildNumber Condition="'$(SharedBuildNumber)' == ''">0</SharedBuildNumber>
     <GitShaFile Condition="'$(GitShaFile)' == ''">$(MSBuildThisFileDirectory)obj\bl1-commit.txt</GitShaFile>
 
@@ -46,13 +46,17 @@
   <PropertyGroup>
     <HardcoreVersion Condition="'$(HardcoreVersion)' == ''"></HardcoreVersion>
   </PropertyGroup>
+  <!-- Preserve legacy imports for non-CBT1 callers only. -->
   <Import Project="$(MSBuildThisFileDirectory)Build\Build-Config\version.props"
-          Condition="Exists('$(MSBuildThisFileDirectory)Build\Build-Config\version.props')" />
+          Condition="'$(ShadowPlayBuildProfile)' != 'CBT1' And Exists('$(MSBuildThisFileDirectory)Build\Build-Config\version.props')" />
   <!-- Per-project version map written by Build.exe (Version page, SaveVersions).
-       Each entry sets _Bl1ProjectVersion, consumed by _Bl1Stamp in
-       Directory.Build.targets (base version only — the stamp appends
-       .<SharedBuildNumber>.61 itself, so the counter stays authoritative). -->
+       Legacy callers keep their original per-project version semantics. -->
   <Import Project="$(MSBuildThisFileDirectory)Build\Build-Config\versions.props"
-          Condition="Exists('$(MSBuildThisFileDirectory)Build\Build-Config\versions.props')" />
+          Condition="'$(ShadowPlayBuildProfile)' != 'CBT1' And Exists('$(MSBuildThisFileDirectory)Build\Build-Config\versions.props')" />
+
+  <!-- CBT1 is opt-in only. Historical Null/version.props has outdated
+       identity values; this active bridge owns BOTH CBT1 identity and stamp. -->
+  <Import Project="$(MSBuildThisFileDirectory)Build\Config-Build\Build-DEV\cbt1.version.props"
+          Condition="'$(ShadowPlayBuildProfile)' == 'CBT1' And Exists('$(MSBuildThisFileDirectory)Build\Config-Build\Build-DEV\cbt1.version.props')" />
 
 </Project>

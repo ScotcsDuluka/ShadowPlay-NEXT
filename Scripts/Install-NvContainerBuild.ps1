@@ -4,7 +4,8 @@
 param(
     [string]$SourceDirectory = '',
     [string]$BuildDirectory = '',
-    [switch]$StageOnly
+    [switch]$StageOnly,
+    [switch]$AllowProductionStage
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -16,6 +17,18 @@ if ([string]::IsNullOrWhiteSpace($SourceDirectory)) {
 }
 $SourceDirectory = [IO.Path]::GetFullPath($SourceDirectory)
 $BuildDirectory = [IO.Path]::GetFullPath($BuildDirectory)
+# This installer can be invoked directly, outside build-dev.ps1. Apply the
+# Production-stage opt-in independently, BEFORE creating paths or writing files.
+$productionRoot = [IO.Path]::GetFullPath((Join-Path $repo 'Build\NVIDIA ShadowPlay')).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
+$installPath = $BuildDirectory.TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
+$inProduction = $installPath.Equals($productionRoot,[StringComparison]::OrdinalIgnoreCase) -or
+    $installPath.StartsWith($productionRoot + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)
+if ($inProduction -and -not $AllowProductionStage) {
+    throw 'Refusing implicit Production NvContainer install: pass -AllowProductionStage only after authorized maintenance approval.'
+}
+if ($AllowProductionStage -and -not $inProduction) {
+    throw '-AllowProductionStage is only valid for the installed Production Runtime.'
+}
 $files = @('NvContainer.exe','NvContainer.dll','NvContainer.deps.json','NvContainer.runtimeconfig.json')
 # The locked routing baseline lives in Project/NVIDIA Config, not in NvContainer/bin.
 # Install only if absent; never override existing product/user routing policy.

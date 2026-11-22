@@ -13,6 +13,15 @@ $capture = Join-Path $repo 'Project\NVIDIA Capture'
 $project = Join-Path $capture 'NVIDIA Capture.vbproj'
 $native = Join-Path $capture 'EngineCapture\Duluka Capture\Encoding\Intel\Native'
 $buildRoot = if ($Dest) { [IO.Path]::GetFullPath($Dest) } else { Join-Path $repo 'build_test\NVIDIA Capture Unified_Test' }
+# CaptureUnified creates immutable, undeployed staging artifacts; it is not a
+# live Runtime installer. An explicit -Dest inside Production must fail before
+# QSV probes, builds, creates, or writes a single file.
+$productionRoot = [IO.Path]::GetFullPath((Join-Path $repo 'Build\NVIDIA ShadowPlay')).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
+$stageRoot = [IO.Path]::GetFullPath($buildRoot).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
+if ($stageRoot.Equals($productionRoot,[StringComparison]::OrdinalIgnoreCase) -or
+    $stageRoot.StartsWith($productionRoot + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) {
+    throw 'CaptureUnified is an isolated staging tool: refusing -Dest inside installed Production Runtime; choose a build_test or other non-runtime destination.'
+}
 $output = Join-Path $buildRoot 'NVIDIA Capture'
 $manifestPath = Join-Path $buildRoot 'capture-build-manifest.json'
 $package = if ($QsvNativePackageDirectory) { [IO.Path]::GetFullPath($QsvNativePackageDirectory) } else { Join-Path $native 'bin\package' }

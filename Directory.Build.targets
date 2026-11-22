@@ -49,6 +49,17 @@
        re-sets FileVersion/InformationalVersion for Overlay itself with the
        SAME scheme, so both paths converge on one number.
        ============================================================================ -->
+  <!-- CBT1 profile must explicitly import its version authority. No other
+       build profile is affected by these gates. -->
+  <Target Name="_RequireCbt1OptInStamp" BeforeTargets="_Bl1Stamp"
+          Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'">
+    <Error Condition="'$(Cbt1VersionTemplate)' == '' Or '$(Cbt1ResolvedVersion)' == ''"
+           Text="CBT1 version props missing: run static CBT1 preflight before building." />
+    <Error Condition="'$(HardcoreVersion)' != '$(Cbt1ResolvedVersion)'"
+           Text="CBT1 version conflict: HardcoreVersion differs from Cbt1ResolvedVersion." />
+    <Error Condition="'$(SharedBuildNumber)' != '$(Cbt1BuildNumber)'"
+           Text="CBT1 version conflict: SharedBuildNumber differs from Cbt1BuildNumber." />
+  </Target>
   <Target Name="_Bl1Stamp" BeforeTargets="BeforeBuild;BeforeCompile">
 
     <!-- 1. git commit — resolve once per build. Windows uses Exec+redirect
@@ -73,7 +84,9 @@
     </PropertyGroup>
 
     <!-- 2. authoritative build number (Overlay/build.txt) -->
-    <PropertyGroup Condition="Exists('$(SharedBuildNumberFile)')">
+    <!-- For opt-in CBT1 the build number comes from cbt1.version.props.
+         Never re-read the unrelated legacy counter file for this profile. -->
+    <PropertyGroup Condition="'$(ShadowPlayBuildProfile)' != 'CBT1' And Exists('$(SharedBuildNumberFile)')">
       <SharedBuildNumber>$([System.IO.File]::ReadAllText($(SharedBuildNumberFile)).Trim())</SharedBuildNumber>
     </PropertyGroup>
     <PropertyGroup Condition="'$(SharedBuildNumber)' == ''">

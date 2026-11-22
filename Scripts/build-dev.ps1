@@ -8,10 +8,90 @@ param(
     [ValidateSet('All', 'Capture')]
     [string]$Module = 'All',
     [string]$QsvNativePackageDirectory = '',
-    [switch]$RequireNativeQsv
+    [switch]$RequireNativeQsv,
+    [switch]$AllowProductionStage,
+    [switch]$AllowCBT1Stage
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Both -Module All and -Module Capture can write directly to the installed
+# Runtime. No default command should mutate Production simply by being run.
+$guardRepo = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot)).TrimEnd('\')
+$guardRuntime = [IO.Path]::GetFullPath((Join-Path $guardRepo 'Build\NVIDIA ShadowPlay')).TrimEnd('\')
+$guardCbt1 = [IO.Path]::GetFullPath((Join-Path $guardRepo 'Build\Build-DEV\ShadowPlay NEXT [CBT1]')).TrimEnd('\')
+$guardCaptureDefault = [IO.Path]::GetFullPath((Join-Path $guardRepo 'build_test\NVIDIA Capture Unified_Test')).TrimEnd('\')
+$guardDestination = if ([string]::IsNullOrWhiteSpace($Dest)) {
+    if ($Module -eq 'Capture') { $guardCaptureDefault } else { $guardCbt1 }
+} else {
+    [IO.Path]::GetFullPath($Dest).TrimEnd('\')
+}
+$isProductionDest = $guardDestination.Equals($guardRuntime,[StringComparison]::OrdinalIgnoreCase)
+$withinProduction = $isProductionDest -or
+    $guardDestination.StartsWith($guardRuntime + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)
+if ($withinProduction -and -not $AllowProductionStage) {
+    throw 'Refusing implicit Production stage: use -Dest <new test build folder> or obtain authorization and use -AllowProductionStage during a maintenance window.'
+}
+if ($AllowProductionStage -and -not $isProductionDest) {
+    throw '-AllowProductionStage is only valid with the installed Production destination.'
+}
+if ($isProductionDest) {
+    $runtimeBoundary = $guardRuntime + [IO.Path]::DirectorySeparatorChar
+    $active = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
+        if (-not $_.ExecutablePath) { return $false }
+        try { return [IO.Path]::GetFullPath([string]$_.ExecutablePath).StartsWith($runtimeBoundary,[StringComparison]::OrdinalIgnoreCase) }
+        catch { return $false }
+    })
+    if ($active.Count -gt 0) {
+        throw "Refusing Production stage while product processes are running (PID $($active[0].ProcessId))."
+    }
+}
+
+# CBT1 is a protected existing DEV tree, not a scratch destination. Never
+# touch it by default, including when -NoBuild is supplied (that still stages).
+$isCbt1Dest = $guardDestination.Equals($guardCbt1,[StringComparison]::OrdinalIgnoreCase)
+$testStagingRoot = [IO.Path]::GetFullPath((Join-Path $guardRepo 'build_test')).TrimEnd('\')
+$underTestStaging = $guardDestination.StartsWith($testStagingRoot + '\',[StringComparison]::OrdinalIgnoreCase)
+$underRepo = $guardDestination.Equals($guardRepo,[StringComparison]::OrdinalIgnoreCase) -or
+    $guardDestination.StartsWith($guardRepo + '\',[StringComparison]::OrdinalIgnoreCase)
+if ($AllowCBT1Stage -and ($Module -ne 'All' -or -not $isCbt1Dest)) {
+    throw '-AllowCBT1Stage is valid ONLY for -Module All at the exact CBT1 DEV destination.'
+}
+if ($isCbt1Dest -and -not $AllowCBT1Stage) {
+    throw 'CBT1 DEV staging requires explicit -AllowCBT1Stage; -NoBuild is not read-only.'
+}
+if ($Module -eq 'Capture' -and $AllowProductionStage) {
+    throw '-Module Capture cannot accept -AllowProductionStage; use the isolated Capture destination.'
+}
+if ($guardDestination.Length -le 3 -or
+    ($underRepo -and -not ($isCbt1Dest -or $isProductionDest -or $underTestStaging))) {
+    throw 'Refusing unsafe Build destination: use an isolated build_test subdirectory or exact authorized CBT1 destination.'
+}
+if ($isCbt1Dest -and $AllowCBT1Stage) {
+    $cbt1RuntimeBoundary = $guardCbt1 + '\'
+    $activeCbt1 = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
+        if (-not $_.ExecutablePath) { return $false }
+        try {
+            return [IO.Path]::GetFullPath([string]$_.ExecutablePath).StartsWith($cbt1RuntimeBoundary,[StringComparison]::OrdinalIgnoreCase)
+        } catch { return $false }
+    })
+    if ($activeCbt1.Count -gt 0) {
+        throw "Refusing CBT1 stage while executable(s) are running from CBT1 output (PID $($activeCbt1[0].ProcessId))."
+    }
+}
+# Defend explicit destinations from reparse-point redirects before Clean/copy.
+$pathToInspect = $guardDestination
+while ($pathToInspect -and $pathToInspect.Length -ge $guardRepo.Length) {
+    if (Test-Path -LiteralPath $pathToInspect) {
+        $item = Get-Item -LiteralPath $pathToInspect -Force
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Refusing Build destination through reparse point: $pathToInspect"
+        }
+    }
+    $parent = Split-Path -Parent $pathToInspect
+    if (-not $parent -or $parent -eq $pathToInspect) { break }
+    $pathToInspect = $parent
+}
 
 if ($Module -eq 'Capture') {
     if ($Clean) { throw 'Capture staging preserves existing files; choose a new -Dest instead of -Clean.' }
@@ -24,12 +104,9 @@ if ($QsvNativePackageDirectory -or $RequireNativeQsv) {
 
 $Repo = Split-Path -Parent $PSScriptRoot
 $ProjectRoot = Join-Path $Repo 'Project'
-$BuildRoot = if ([string]::IsNullOrWhiteSpace($Dest)) {
-    Join-Path $Repo 'Build\NVIDIA ShadowPlay'
-} else {
-    [IO.Path]::GetFullPath($Dest)
-}
-$ConfigRoot = Join-Path $Repo 'Build\Build-Config'
+# The destination was normalized and guarded before any staging path is used.
+$BuildRoot = $guardDestination
+$ConfigRoot = Join-Path $Repo 'Build\Config-Build\Build-DEV'
 $LayoutFile = Join-Path $ConfigRoot 'dev-layout.json'
 $Configuration = 'Release'
 $TargetFramework = 'net10.0-windows10.0.26100.0'
@@ -46,6 +123,59 @@ if (Test-Path -LiteralPath $overlayConfig) {
 }
 
 if (-not (Test-Path -LiteralPath $LayoutFile)) { throw "Layout config missing: $LayoutFile" }
+# Validate the CBT1 inputs BEFORE any restore, build, staging, or cleanup.
+# This is an in-process fail-closed gate, not an invocation of -NoBuild.
+$contractFile = Join-Path $ConfigRoot 'build-paths.json'
+$stampFile = Join-Path $ConfigRoot 'cbt1.version.props'
+$versionFile = Join-Path $ConfigRoot 'version.json'
+foreach ($required in @($contractFile, $stampFile, $versionFile)) {
+    if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
+        throw "Required CBT1 configuration missing: $required"
+    }
+}
+$cbt1Contract = Get-Content -LiteralPath $contractFile -Raw | ConvertFrom-Json
+$cbt1VersionInput = Get-Content -LiteralPath $versionFile -Raw | ConvertFrom-Json
+if ($cbt1Contract.profile -cne 'CBT1' -or $cbt1Contract.schemaVersion -ne 1) {
+    throw 'Invalid CBT1 build-path contract.'
+}
+$contractOutput = [IO.Path]::GetFullPath((Join-Path $Repo ([string]$cbt1Contract.paths.devOutput).Replace('/', '\'))).TrimEnd('\')
+if (-not $contractOutput.Equals($guardCbt1, [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'CBT1 output contract does not match protected CBT1 destination.'
+}
+$cbt1Template = [string]$cbt1VersionInput.version
+$cbt1BuildNumber = [int]$cbt1Contract.version.buildNumber
+if ($cbt1Template -cne [string]$cbt1Contract.version.template -or
+    $cbt1Template -cnotmatch '^\d+\.\d+\.\$build\.\d+$') {
+    throw 'CBT1 version.json template is invalid or differs from build-paths.json.'
+}
+$cbt1Resolved = $cbt1Template.Replace('$build', $cbt1BuildNumber.ToString())
+$expectedMarker = Join-Path $ConfigRoot ($cbt1Resolved + '.Build')
+$allCbt1Markers = @(Get-ChildItem -LiteralPath $ConfigRoot -Filter '*.Build' -File)
+if ($allCbt1Markers.Count -ne 1) {
+    throw 'Expected exactly one CBT1 .Build marker in the active config.'
+}
+if ($cbt1Resolved -cne [string]$cbt1Contract.version.expectedCBT1Version -or
+    -not (Test-Path -LiteralPath $expectedMarker -PathType Leaf)) {
+    throw 'CBT1 resolved version and .Build marker do not agree.'
+}
+$stampXml = New-Object System.Xml.XmlDocument
+$stampXml.XmlResolver = $null
+$stampXml.Load($stampFile)
+$stampGroup = $stampXml.SelectSingleNode('/Project/PropertyGroup')
+if ($null -eq $stampGroup -or
+    $stampGroup.Cbt1VersionTemplate -cne $cbt1Template -or
+    [int]$stampGroup.Cbt1BuildNumber -ne $cbt1BuildNumber -or
+    $stampGroup.Cbt1ResolvedVersion -cne $cbt1Resolved -or
+    $stampGroup.Company -cne [string]$cbt1VersionInput.company -or
+    $stampGroup.Authors -cne [string]$cbt1VersionInput.authors -or
+    $stampGroup.Product -cne [string]$cbt1VersionInput.product -or
+    $stampGroup.Copyright -cne [string]$cbt1VersionInput.copyright) {
+    throw 'CBT1 MSBuild stamp props differ from version.json or the .Build marker.'
+}
+$layoutPreview = Get-Content -LiteralPath $LayoutFile -Raw | ConvertFrom-Json
+if ([string]$layoutPreview.outputRoot -cne [string]$cbt1Contract.paths.devOutput) {
+    throw 'CBT1 dev-layout.json outputRoot differs from protected build-paths.json.'
+}
 if ([string]::IsNullOrWhiteSpace($CefSdk) -or
     -not (Test-Path -LiteralPath (Join-Path $CefSdk 'Release\libcef.lib'))) {
     throw 'Set CEF_ROOT to the CEF 73 SDK directory before building the active Project tree.'
@@ -127,10 +257,10 @@ function Invoke-ProjectBuild([string]$ProjectFile, [string]$Platform) {
     if (-not (Test-Path -LiteralPath $ProjectFile)) { throw "Active Project owner missing: $ProjectFile" }
     $extension = [IO.Path]::GetExtension($ProjectFile)
     if ($extension -in '.csproj','.vbproj') {
-        & $MSBuild $ProjectFile /t:Restore "/p:Configuration=$Configuration" "/p:Platform=$Platform" "/p:CEF_ROOT=$CefSdk" /m:1 /nr:false /v:minimal /nologo
+        & $MSBuild $ProjectFile /t:Restore "/p:Configuration=$Configuration" "/p:Platform=$Platform" "/p:CEF_ROOT=$CefSdk" "/p:ShadowPlayBuildProfile=CBT1" /m:1 /nr:false /v:minimal /nologo
         if ($LASTEXITCODE -ne 0) { throw "RESTORE FAILED: $ProjectFile (exit $LASTEXITCODE)" }
     }
-    & $MSBuild $ProjectFile /t:Build "/p:Configuration=$Configuration" "/p:Platform=$Platform" "/p:CEF_ROOT=$CefSdk" /m:1 /nr:false /v:minimal /nologo
+    & $MSBuild $ProjectFile /t:Build "/p:Configuration=$Configuration" "/p:Platform=$Platform" "/p:CEF_ROOT=$CefSdk" "/p:ShadowPlayBuildProfile=CBT1" /m:1 /nr:false /v:minimal /nologo
     if ($LASTEXITCODE -ne 0) { throw "BUILD FAILED: $ProjectFile (exit $LASTEXITCODE)" }
 }
 
@@ -252,7 +382,7 @@ $nativeCoreFiles = @('NvContainer.exe','NvContainer.dll','NvContainer.deps.json'
 # overwrites. When the running supervisor owns these files, stage automatically
 # and report a pending activation; no game or OSC process is force-stopped.
 Copy-RuntimeFiles $containerSource $containerOutput $nativeCoreFiles
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Install-NvContainerBuild.ps1') -SourceDirectory $containerSource -BuildDirectory $containerOutput
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Install-NvContainerBuild.ps1') -SourceDirectory $containerSource -BuildDirectory $containerOutput -AllowProductionStage:$AllowProductionStage
 if ($LASTEXITCODE -eq 2) {
     $pending.Add('NvContainer native update staged; install after its normal shutdown.')
 } elseif ($LASTEXITCODE -ne 0) {
@@ -370,7 +500,9 @@ $manifest = [ordered]@{
     sourceRoot = 'Project'
     projects = @($activeProjects | ForEach-Object { $_.Path })
     output = $BuildRoot
-    layout = 'Build/Build-Config/dev-layout.json'
+    layout = 'Build/Config-Build/Build-DEV/dev-layout.json'
+    buildProfile = 'CBT1'
+    expectedVersion = $cbt1Resolved
     retiredSourceExcluded = 'Project/Close Project'
     pendingArtifacts = @($pending)
 }

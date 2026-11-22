@@ -3,9 +3,15 @@
 [CmdletBinding()]
 param(
     [string]$ExpectedBackup = '',
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$AllowProductionDeploy
 )
 $ErrorActionPreference = 'Stop'
+# Direct invocation can stop Launcher/Container and replace Production files.
+# Dry-run remains read-only; live deployment requires explicit opt-in.
+if (-not $DryRun -and -not $AllowProductionDeploy) {
+    throw 'Refusing implicit live Container deployment: use -DryRun for inspection or explicitly authorize -AllowProductionDeploy for maintenance.'
+}
 $repo = Split-Path -Parent $PSScriptRoot
 $buildRoot = Join-Path $repo 'build\NVIDIA ShadowPlay'
 $containerDir = Join-Path $buildRoot 'NVIDIA Container'
@@ -89,7 +95,7 @@ try {
     Start-Sleep -Seconds 2
     if (@(Exact 'NvContainer.exe' $installedExe).Count -gt 0)
         { throw 'Container respawned while installing; refusing partial deployment' }
-    & (Join-Path $repo 'Scripts\Install-NvContainerBuild.ps1') -SourceDirectory $staging -BuildDirectory $containerDir
+    & (Join-Path $repo 'Scripts\Install-NvContainerBuild.ps1') -SourceDirectory $staging -BuildDirectory $containerDir -AllowProductionStage
     if (@(Exact 'NvContainer.exe' $installedExe).Count -gt 0)
         { throw 'Container unexpectedly restarted during install' }
     foreach($name in $files) {
