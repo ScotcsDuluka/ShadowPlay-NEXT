@@ -329,6 +329,11 @@ internal sealed class CaptureWorkerGateway
                     (bool?)Bool(value, "appliesOnEngineRebuild"),
                 effectiveNow = screenshot ? (bool?)null :
                     (IsBool(value, "effectiveNow") ? (bool?)Bool(value, "effectiveNow") : null),
+                // WO-SPN-CAPTURE-04: relay the worker's pending-rebuild verdict
+                // verbatim. Absent on older workers and screenshots -> null,
+                // never inferred from config or display inventory.
+                pendingEngineRebuild = screenshot ? (bool?)null :
+                    (IsBool(value, "pendingEngineRebuild") ? (bool?)Bool(value, "pendingEngineRebuild") : null),
                 selected = screenshot ? (JsonElement?)null :
                     (Field(value, "selected").ValueKind == JsonValueKind.Object
                         ? (JsonElement?)Field(value, "selected") : null),

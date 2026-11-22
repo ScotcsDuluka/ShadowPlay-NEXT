@@ -19,6 +19,8 @@ internal sealed class OscAdapterLifecycle : IDisposable
     private readonly Dx9TestTarget[] _dx9TestTargets;
     private readonly bool _dx9HostContractReady;
     private string _lastError = "";
+    private string _lastSkippedGameId = "";
+    private string _lastSkippedReason = "";
 
     internal OscAdapterLifecycle(
         string buildRoot,
@@ -68,8 +70,17 @@ internal sealed class OscAdapterLifecycle : IDisposable
             var requestedApi = SelectRenderApi(match.RenderApis);
             if (requestedApi is null)
             {
+                // Preserve the existing log prefix for legacy monitoring, but
+                // report the exact catalog and independent identity blocker.
+                var reason = DescribeRendererBlock(match.RenderApis);
+                var trusted = IsIdentityEligible(match.MatchMethod, _allowUnverifiedIdentity);
+                _lastSkippedGameId = match.GameId;
+                _lastSkippedReason = reason + (trusted ? "" : ";unverified-game-identity");
                 _log("[osc-adapter] skipped " + match.GameId +
-                    ": unsupported/ambiguous catalog renderer; no attach.");
+                    ": unsupported/ambiguous catalog renderer; no attach. reason=" +
+                    reason + " catalogApis=" +
+                    (match.RenderApis is { Count: > 0 } ? string.Join(",", match.RenderApis) : "(none)") +
+                    " identity=" + (trusted ? "eligible" : "sha256-required"));
                 return;
             }
             var isDx9 = requestedApi == "d3d9";
@@ -94,6 +105,8 @@ internal sealed class OscAdapterLifecycle : IDisposable
             // unknown/unmatched identities; release default remains SHA-256.
             if (!IsIdentityEligible(match.MatchMethod, _allowUnverifiedIdentity))
             {
+                _lastSkippedGameId = match.GameId;
+                _lastSkippedReason = "unverified-game-identity";
                 _log("[osc-adapter] skipped " + match.GameId +
                     ": verified game SHA-256 identity required for this route.");
                 return;
@@ -165,6 +178,8 @@ internal sealed class OscAdapterLifecycle : IDisposable
                 _active[match.ProcessId] = new ActiveAdapter(
                     match.ProcessId, match.GameId, match.DisplayName, process);
                 _lastError = "";
+                _lastSkippedGameId = "";
+                _lastSkippedReason = "";
                 _log("[osc-adapter] started PID " + process.Id + " for " +
                     match.DisplayName + " (game PID " + match.ProcessId +
                     ", route=" + requestedApi + ", runtime evidence pending)");
@@ -228,6 +243,11 @@ internal sealed class OscAdapterLifecycle : IDisposable
             : renderApis is { Count: 1 } &&
               string.Equals(renderApis[0], "d3d9", StringComparison.OrdinalIgnoreCase)
                 ? "d3d9" : null;
+
+    internal static string DescribeRendererBlock(IReadOnlyList<string> renderApis) =>
+        renderApis is not { Count: > 0 } ? "catalog-renderer-unconfirmed" :
+        renderApis.Count > 1 ? "catalog-multiple-renderers" :
+        SelectRenderApi(renderApis) is null ? "catalog-unsupported-renderer" : "none";
 
     // Preserve existing DX11-only helper for legacy regression/contracts.
     internal static bool SupportsCurrentAdapter(IReadOnlyList<string> renderApis) =>
@@ -377,6 +397,8 @@ internal sealed class OscAdapterLifecycle : IDisposable
                 executableExists = !string.IsNullOrWhiteSpace(_executablePath) && File.Exists(_executablePath),
                 activeInstances = running,
                 activeCount = running.Length,
+                lastSkippedGameId = _lastSkippedGameId,
+                lastSkippedReason = _lastSkippedReason,
                 lastError = _lastError
             };
         }

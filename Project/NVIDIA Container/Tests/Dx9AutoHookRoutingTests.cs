@@ -103,6 +103,30 @@ try
     Check("Without override DX9 SHA gate remains enabled",
         JsonSerializer.SerializeToElement(strict.GetStatus())
             .GetProperty("dx9RequiresVerifiedIdentity").GetBoolean());
+    Check("CS2 catalog multiple APIs diagnosed without guessing live renderer",
+        OscAdapterLifecycle.DescribeRendererBlock(new[] { "d3d11", "vulkan" }) == "catalog-multiple-renderers");
+    Check("Genshin unconfirmed catalog renderer diagnosed",
+        OscAdapterLifecycle.DescribeRendererBlock(Array.Empty<string>()) == "catalog-renderer-unconfirmed");
+    Check("Unsupported-only renderer distinguished from missing metadata",
+        OscAdapterLifecycle.DescribeRendererBlock(new[] { "vulkan" }) == "catalog-unsupported-renderer");
+    Check("Single supported D3D11 is not a renderer block",
+        OscAdapterLifecycle.DescribeRendererBlock(new[] { "d3d11" }) == "none");
+    strict.StartForGame(validIdentity with {
+        GameId = "hoyoverse.genshin-impact", RenderApis = Array.Empty<string>(), MatchMethod = "executableName"
+    });
+    var unknownRenderer=JsonSerializer.SerializeToElement(strict.GetStatus());
+    Check("Unconfirmed renderer reported via read-only status",
+        unknownRenderer.GetProperty("lastSkippedGameId").GetString() == "hoyoverse.genshin-impact" &&
+        unknownRenderer.GetProperty("lastSkippedReason").GetString() ==
+            "catalog-renderer-unconfirmed;unverified-game-identity");
+    strict.StartForGame(validIdentity with {
+        GameId = "valve.counter-strike-2", RenderApis = new[] { "d3d11", "vulkan" }, MatchMethod = "executableName"
+    });
+    var ambiguousRenderer=JsonSerializer.SerializeToElement(strict.GetStatus());
+    Check("Ambiguous catalog reported without attaching any process",
+        ambiguousRenderer.GetProperty("lastSkippedGameId").GetString() == "valve.counter-strike-2" &&
+        ambiguousRenderer.GetProperty("lastSkippedReason").GetString() ==
+            "catalog-multiple-renderers;unverified-game-identity");
     Check("DX9Ex cannot claim runtime verification",
         !snapshot.GetProperty("dx9ExVerified").GetBoolean());
     Check("DX9 now accepts name-only matching when explicit development override is true",
