@@ -16,11 +16,11 @@
     <OutputPath>..\..\..\build\NVIDIA ShadowPlay\NVIDIA Graphics\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
-    <ApplicationIcon>NVIDIA ShadowPlay.ico</ApplicationIcon>
+    <ApplicationIcon>NV.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="NVIDIA ShadowPlay.ico" />
+    <Content Include="NV.ico" />
   </ItemGroup>
 
   <ItemGroup>
