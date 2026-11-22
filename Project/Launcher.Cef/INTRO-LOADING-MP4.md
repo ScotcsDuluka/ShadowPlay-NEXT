@@ -25,7 +25,7 @@ node --check "$base\ui\intro.js"
 node "$base\tests\intro-video.test.cjs"
 node "$base\tests\quick-ui.test.cjs"
 node "$base\tests\command-center-ui.test.cjs"
-node "$base\tests\languageCoverage.test.cjs"
+node "$base\tests\language-coverage.test.cjs"
 $env:CEF_ROOT='C:\My Project\cef-sdk\cef73'
 & "$base\deploy-launcher.ps1" -NoBuild
 ```

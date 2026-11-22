@@ -34,7 +34,7 @@ const cases=[
  path.join(base,'tests','quick-ui.test.cjs'),
  path.join(base,'tests','appearance-profile.test.cjs'),
  path.join(base,'tests','command-center-ui.test.cjs'),
- path.join(base,'tests','languageCoverage.test.cjs')
+ path.join(base,'tests','language-coverage.test.cjs')
 ];
 const tests=child.spawnSync(process.execPath,['--test',...cases],{encoding:'utf8'});
 if(tests.status!==0)throw Error('Launcher regression failed '+tests.stdout.slice(-3200));
