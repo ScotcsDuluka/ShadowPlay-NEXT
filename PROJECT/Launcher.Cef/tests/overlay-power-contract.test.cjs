@@ -15,8 +15,12 @@ const { execFileSync } = require('node:child_process');
 const repoRoot = path.resolve(__dirname, '..', '..', '..'); // Production/
 const uiDir = path.resolve(__dirname, '..', 'ui');
 const srcDir = path.resolve(__dirname, '..', 'src');
-const stagedDir = path.join(repoRoot, 'build', 'NVIDIA ShadowPlay',
-  'NVIDIA Launcher', 'Cef', 'Resources', 'launcher');
+// CBT1's actual development staging tree. Layout-Preview is design-only
+// and must never be counted as an executable/staged runtime payload.
+const stageRoot = path.join(repoRoot, 'Build', 'Build-DEV',
+  'ShadowPlay NEXT [CBT1]');
+const stagedDir = path.join(stageRoot, 'NVIDIA Launcher', 'Cef',
+  'Resources', 'launcher');
 
 const appJs = fs.readFileSync(path.join(uiDir, 'app.js'), 'utf8');
 const quickJs = fs.readFileSync(path.join(uiDir, 'quick-ui.js'), 'utf8');
@@ -127,7 +131,7 @@ test('power toggle error path resets the user hold and re-pulls state', () => {
 });
 
 test('first-run offline parity: staged Launcher payload is complete and matches src UI', () => {
-  const dll = path.join(repoRoot, 'build', 'NVIDIA ShadowPlay', 'NVIDIA Launcher', 'Cef', 'Launcher.dll');
+  const dll = path.join(stageRoot, 'NVIDIA Launcher', 'Cef', 'Launcher.dll');
   assert.ok(fs.existsSync(dll), 'staged Launcher.dll exists for first run');
   for (const f of ['index.html', 'app.js', 'quick-ui.js', 'i18n.js']) {
     const staged = path.join(stagedDir, f);

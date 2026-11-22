@@ -290,3 +290,30 @@ test('static timing contract: UI OPEN window (35s) exceeds the native worst-case
   const uiWindow = Number((code.match(/\? (\d+) : 8000/) || [])[1]);
   assert.equal(uiWindow, 35000);
 });
+
+test('native CEF OPEN rejects a stale OSC host when the API backend is down', () => {
+  // Static source gate: no real service startup or POST. The post-start
+  // guard must inspect BOTH :59011 and :59013 and return false before
+  // /show, even when :59013 happens to remain alive.
+  const supervisor = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'launcher_supervisor.cpp'), 'utf8');
+  const start = supervisor.indexOf('bool LauncherSupervisor::SendOpenOverlay()');
+  const end = supervisor.indexOf('void LauncherSupervisor::InstallerExit()', start);
+  assert.ok(start >= 0 && end > start, 'native OPEN method found');
+  const openBody = supervisor.slice(start, end);
+  const chain = openBody.indexOf('StartEngineOverlayChain();');
+  const afterChain = openBody.slice(chain + 'StartEngineOverlayChain();'.length);
+  const backendRecheck = afterChain.indexOf('launcherutil::IsTcpPortOpen(59011)');
+  const presenterRecheck = afterChain.indexOf('launcherutil::WaitForTcpPort(59013, 500)');
+  const show = afterChain.indexOf('launcherutil::HttpPostLocal(59013, L"/show")');
+  assert.ok(chain >= 0 && backendRecheck >= 0 && presenterRecheck >= 0,
+    'post-start backend + presenter rechecks must exist');
+  assert.ok(show > backendRecheck && show > presenterRecheck,
+    'no /show before both rechecks');
+  assert.match(afterChain,
+    /if \(!launcherutil::IsTcpPortOpen\(59011\) \|\|\s*!launcherutil::WaitForTcpPort\(59013, 500\)\)\s*\{[\s\S]*?return false;\s*\}/,
+    'either unavailable port fails closed, not success');
+  assert.match(afterChain,
+    /!launcherutil::ReadConfigBool\(L"Overlay", L"UseOverlayEnabled", false\)/,
+    'power OFF still wins after readiness waits');
+});
