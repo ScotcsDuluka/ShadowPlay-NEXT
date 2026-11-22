@@ -10,6 +10,8 @@
 
 ข้อมูลความคืบหน้า Defragment ด้านล่างเป็น snapshot ที่ตรวจ source วันที่ 5 พฤศจิกายน 2569; ตัวเลขผลทดสอบเป็นหลักฐานของงาน/Revision ที่ระบุ ไม่ใช่สถานะ runtime ล่าสุดโดยอัตโนมัติ
 
+**ตรวจขอบเขตจาก Source: 22-23 พฤศจิกายน 2569 (2026-11-22), `Stable` — การจัดระเบียบครั้งใหญ่ (ปิดยุค OBT3).** NVIDIA Capture ทั้งโมดูลและ FFmpeg ถูกย้ายไป `Close Project/` (โซนโมดูลที่จะทำใหม่ทั้งระบบ — gitignored, ของเก่า recover ได้จาก git history ที่พาธเดิม); ยุค OBT3 ปิดใน commit `f7ca1f547a`; NVIDIA App overlay port ถูกยกเลิกแล้ว — osc UI เก่ากลับมาใช้งานตามเดิม (archive ที่ `NodeAPI/osc-legacy/`) และ osc/ ใช้ระบบ generated profile pages (`Module/Core/build-profiles.cjs` เจนจาก `index.legacy.html` — ห้ามแก้ index.html มือ); Launcher เดินเครื่อง CBT1 native lane + hardening/P6 suite แล้ว; Container/Gateway/Ansel policy/Tester M-9 อัปเดตผ่าน commit แยกธีม. **งานค้างที่ต้องรู้:** `build-dev.ps1` ยัง stage FFmpeg จาก `Project\FFmpeg` เดิม (จะแก้พร้อม Capture rebuild), `ShadowPlay NEXT.sln` ยังอ้างโปรเจกต์ Capture ที่ปิดแล้ว 11 จุด, GPU event ยังไม่อยู่ใน NodeAPI event whitelist
+
 ## เริ่มตรงนี้ — จัดงานให้ดูแลทีละส่วน
 
 **ตรวจขอบเขตจาก Source: 5 พฤศจิกายน 2569 (2026-11-05), `Stable`.** งานที่ 1 แยก NodeAPI ContainerEvents handler แล้วและผ่านชุดตรวจเฉพาะส่วน 37/37 รายการตาม Node test runner; งานที่ 2 แยก simulation dispatch ของ ContainerTestApi ไปยัง [ContainerSimulatedDispatch.cs](NVIDIA%20Container/Components/Diagnostics/ContainerSimulatedDispatch.cs) แล้วและผ่าน route parity 84/84, control request security 13/13 และ hotkey contract 59/59 ตาม dotnet test runner (ตรวจ 2026-11-07); งานที่ 3 ยังรอตรวจงาน Launcher ที่แก้ร่วมกัน; งานที่ 4 เริ่มชิ้นแรก (4a: shared storage + appdata flags) ผ่าน source/build แล้ว (ตรวจ 2026-11-07) — 4b query dispatch กับงานที่ 5 ยังเป็นข้อเสนอ ยังไม่ได้ deploy หรือตรวจ installed runtime จากการ refactor ครั้งนี้
@@ -27,7 +29,7 @@
 
 นี่เป็น **กลุ่มสำหรับแบ่งงาน** ไม่ใช่ข้อเสนอให้รวมแต่ละกลุ่มเป็นโปรเซสหรือ project เดียว เส้นแบ่งของแต่ละ component ยังต้องชัด แม้อยู่ในกลุ่มเดียวกัน
 
-`Server/` เดิมเป็นระบบบัญชี/Portal อีกขอบเขตหนึ่ง — **แยกออกเป็น repo ของตัวเองแล้ว (2026-11-07, commit 4f06563770)** อยู่ที่ `../../Production - Private/ShadowPlay-NEXT-Server/` (มี `.gitignore` กัน `.server-secret` แล้ว); งานบัญชีและเว็บแยกจากงาน desktop runtime ส่วน `FFmpeg/` เป็น dependency/tooling ที่ต้องระบุผู้ใช้และเวอร์ชัน; เมื่อเลือก standalone FFmpeg recorder ตัว engine นั้นเป็นเจ้าของ pipeline ของตัวเอง
+`Server/` เดิมเป็นระบบบัญชี/Portal อีกขอบเขตหนึ่ง — **แยกออกเป็น repo ของตัวเองแล้ว (2026-11-07, commit 4f06563770)** อยู่ที่ `../../Production - Private/ShadowPlay-NEXT-Server/` (มี `.gitignore` กัน `.server-secret` แล้ว); งานบัญชีและเว็บแยกจากงาน desktop runtime ส่วน `FFmpeg/` เป็น dependency/tooling ที่ต้องระบุผู้ใช้และเวอร์ชัน (ย้ายไป `Close Project/FFmpeg/` แล้ว 2026-11-22); เมื่อเลือก standalone FFmpeg recorder ตัว engine นั้นเป็นเจ้าของ pipeline ของตัวเอง
 
 ## โมดูลหลัก
 
@@ -43,11 +45,11 @@
 | `NVIDIA Adapter/OSC Adapter/Duluka Hook/` | Native Hook ฝั่งเกม, D3D renderers และสัญญา frame transport/ABI |
 | `NVIDIA Adapter/Ansel Adapter/` | ชั้น **{Adapter} Ansel** — จุดรวมสัญญาเชื่อมต่อ Hook, ReShade Engine, Named Pipe, NodeAPI และ OSC; ดู `README.md` |
 | `NVIDIA Adapter/Ansel Adapter/ReShade Ansel/` | **{Engine}: ReShade Ansel** — D3D11 ReShade runtime, INI presets, shader session, named-pipe server; source/binaries built from this nested engine. Adapter entry point and contract: `NVIDIA Adapter/Ansel Adapter/README.md`. |
-| `NVIDIA Capture/` | Source ของระบบ Capture และ engine ต่าง ๆ |
+| `Close Project/NVIDIA Capture/` | **ย้ายออกแล้ว (2026-11-22)** — จะทำระบบ Capture ใหม่ทั้งระบบ; ของเก่าอยู่ใน archive + git history ที่พาธเดิม `NVIDIA Capture/`; lane ของ Capture ปิดจนกว่าระบบใหม่จะมา |
 | `NVIDIA Container/` | Controller/runtime service และ game/runtime integration |
 | `NVIDIA Graphics/` | GPU inventory, game profiles และ GPU telemetry/management |
 | `NVIDIA Config/` | Config files ที่เป็น input ของ runtime |
-| `FFmpeg/` | FFmpeg binaries/utilities ที่ใช้กับงาน media/capture |
+| `Close Project/FFmpeg/` | **ย้ายออกแล้ว (2026-11-22)** ตาม Capture — binaries local-only (gitignored); staging path ใน build-dev.ps1 รอแก้พร้อม Capture rebuild |
 
 ## เส้นทางเชื่อมที่ต้องรักษา
 
@@ -95,7 +97,7 @@ flowchart LR
 
 - `Project/build.bat` เป็น entry point ที่เรียก `Scripts/build-dev.ps1`.
 - `Scripts/build-dev.ps1` คือรายการ Build ของโมดูลที่ใช้งานและขั้นตอน Stage runtime.
-- ณ การตรวจ 2026-11-05 ตัวเลือก `-Module` ของ script นี้มี `All` และ `Capture`; การแยก build ตามทุกกลุ่มงานด้านบนยังเป็นงานที่ต้องออกแบบ ไม่ใช่ความสามารถที่มีครบแล้ว Script นี้มีขั้นตอน staging จึงต้องอ่านผลข้างเคียงและระบุ output ก่อนใช้เป็นการตรวจงาน
+- ณ การตรวจ 2026-11-22: script เดินโหมด **CBT1** เป็นหลัก — default destination `Build\Build-DEV\ShadowPlay NEXT [CBT1]` (แตะได้เฉพาะด้วย `-AllowCBT1Stage`), การ stage ไป Production ต้อง `-AllowProductionStage`, config อยู่ `Build\Config-Build\Build-DEV\`; การแยก build ตามทุกกลุ่มงานยังเป็นงานที่ต้องออกแบบ Script นี้มีขั้นตอน staging จึงต้องอ่านผลข้างเคียงและระบุ output ก่อนใช้เป็นการตรวจงาน; **known gap:** ยัง stage FFmpeg จาก `Project\FFmpeg` เดิม (ย้ายไป Close Project แล้ว) — แก้พร้อม Capture rebuild
 - Source/Intermediate ของ native OSC ปกติอยู่ใน `Overlay On-Screen Control/NVIDIA OSC/bin/` และ `obj/`.
 - Test build แยกของ OSC อยู่ใน `Overlay On-Screen Control/NVIDIA OSC/build_test/NVIDIA OSC_Test/`.
 - Runtime ที่ Stage แล้วอยู่ใต้ `Build/NVIDIA ShadowPlay/`; อย่าสับสนกับ Source ใน `Project/`.
