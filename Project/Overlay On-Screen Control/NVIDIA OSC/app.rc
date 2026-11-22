@@ -1,20 +1,37 @@
 // NVIDIA OSC - icon + version info
 1 ICON "NVIDIA ShadowPlay.ico"
 
+// The CBT1 opt-in MSBuild target generates this version header before RC.
+// Legacy OSC builds retain the existing fixed 3.28.0.412 resource metadata.
+#ifdef SHADOWPLAY_CBT1
+#include "cbt1_version.h"
+#define OSC_RC_FILEVERSION OSC_FILEVERSION
+#define OSC_RC_FILEVERSION_STR OSC_FILEVERSION_STR
+#define OSC_RC_COMPANY "Duluka Studio"
+#define OSC_RC_PRODUCT "ShadowPlay NEXT"
+#define OSC_RC_COPYRIGHT "Copyright (C) 2026 Duluka Studio"
+#else
+#define OSC_RC_FILEVERSION 3,28,0,412
+#define OSC_RC_FILEVERSION_STR "3.28.0.412"
+#define OSC_RC_COMPANY "NVIDIA Corporation"
+#define OSC_RC_PRODUCT "NVIDIA ShadowPlay"
+#define OSC_RC_COPYRIGHT "(c) NVIDIA Corporation. All rights reserved."
+#endif
+
 1 VERSIONINFO
- FILEVERSION 3,28,0,412
- PRODUCTVERSION 3,28,0,412
+ FILEVERSION OSC_RC_FILEVERSION
+ PRODUCTVERSION OSC_RC_FILEVERSION
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName",     "NVIDIA Corporation"
+      VALUE "CompanyName",     OSC_RC_COMPANY
       VALUE "FileDescription", "NVIDIA On-Screen Control Services"
-      VALUE "FileVersion",     "3.28.0.412"
+      VALUE "FileVersion",     OSC_RC_FILEVERSION_STR
       VALUE "OriginalFilename", "NVIDIA OSC.exe"
-      VALUE "ProductName",     "NVIDIA ShadowPlay"
-      VALUE "LegalCopyright",  "(c) NVIDIA Corporation. All rights reserved."
+      VALUE "ProductName",     OSC_RC_PRODUCT
+      VALUE "LegalCopyright",  OSC_RC_COPYRIGHT
     END
   END
   BLOCK "VarFileInfo"

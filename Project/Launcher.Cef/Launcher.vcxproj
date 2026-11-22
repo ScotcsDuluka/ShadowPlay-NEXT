@@ -46,6 +46,9 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup>
     <CefSdk Condition="'$(CefSdk)'==''">$(CEF_ROOT)\</CefSdk>
+    <!-- CBT1 links the already-built CEF wrapper from the SDK sibling folder.
+         No 122MB library copy is required. Legacy builds keep their inputs. -->
+    <Cbt1CefWrapperLib Condition="'$(ShadowPlayBuildProfile)' == 'CBT1' And '$(Cbt1CefWrapperLib)' == ''">$(CEF_ROOT)\..\cef73-wrapper-build\libcef_dll_wrapper\Release\libcef_dll_wrapper.lib</Cbt1CefWrapperLib>
     <OutDir>$(ProjectDir)bin\$(Platform)\$(Configuration)\</OutDir>
     <IntDir>$(ProjectDir)obj\$(Platform)\$(Configuration)\$(ProjectName)\</IntDir>
     <TargetName>Launcher</TargetName>
@@ -73,8 +76,15 @@
     </ClCompile>
     <Link>
       <AdditionalLibraryDirectories>"$(ProjectDir)..\Overlay On-Screen Control\NVIDIA OSC\obj\wrapper73";"$(CefSdk)Release";%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>libcef_dll_wrapper73.lib;libcef.lib;comctl32.lib;rpcrt4.lib;shlwapi.lib;ws2_32.lib;user32.lib;gdi32.lib;dwmapi.lib;ole32.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies Condition="'$(ShadowPlayBuildProfile)' != 'CBT1'">libcef_dll_wrapper73.lib;libcef.lib;comctl32.lib;rpcrt4.lib;shlwapi.lib;ws2_32.lib;user32.lib;gdi32.lib;dwmapi.lib;ole32.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'">&quot;$(Cbt1CefWrapperLib)&quot;;libcef.lib;comctl32.lib;rpcrt4.lib;shlwapi.lib;ws2_32.lib;user32.lib;gdi32.lib;dwmapi.lib;ole32.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'">
+    <ResourceCompile>
+      <PreprocessorDefinitions>SHADOWPLAY_CBT1=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\launcher_main.cpp" />
@@ -106,5 +116,8 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <!-- BL-1 C++ lane: vcxproj does not auto-import Directory.Build.* —
        explicit import gives the native hosts the same version contract. -->
-  <Import Project="$(MSBuildProjectDirectory)\..\..\Build\Build-Config\bl1-cpp.targets" Condition="Exists('$(MSBuildProjectDirectory)\..\..\Build\Build-Config\bl1-cpp.targets')" />
+  <Import Project="$(MSBuildProjectDirectory)\..\..\Build\Build-Config\bl1-cpp.targets"
+          Condition="'$(ShadowPlayBuildProfile)' != 'CBT1' And Exists('$(MSBuildProjectDirectory)\..\..\Build\Build-Config\bl1-cpp.targets')" />
+  <Import Project="$(MSBuildProjectDirectory)\..\..\Build\Config-Build\Build-DEV\cbt1-cpp.targets"
+          Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'" />
 </Project>

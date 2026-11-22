@@ -75,6 +75,12 @@
       <EnableDpiAwareness>false</EnableDpiAwareness>
     </Manifest>
   </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'">
+    <ResourceCompile>
+      <PreprocessorDefinitions>SHADOWPLAY_CBT1=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\bootstrap.cpp" />
   </ItemGroup>
@@ -84,5 +90,8 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <!-- BL-1 C++ lane: vcxproj does not auto-import Directory.Build.* —
        explicit import gives the native hosts the same version contract. -->
-  <Import Project="$(MSBuildProjectDirectory)\..\..\Build\Build-Config\bl1-cpp.targets" Condition="Exists('$(MSBuildProjectDirectory)\..\..\Build\Build-Config\bl1-cpp.targets')" />
+  <Import Project="$(MSBuildProjectDirectory)\..\..\Build\Build-Config\bl1-cpp.targets"
+          Condition="'$(ShadowPlayBuildProfile)' != 'CBT1' And Exists('$(MSBuildProjectDirectory)\..\..\Build\Build-Config\bl1-cpp.targets')" />
+  <Import Project="$(MSBuildProjectDirectory)\..\..\Build\Config-Build\Build-DEV\cbt1-cpp.targets"
+          Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'" />
 </Project>

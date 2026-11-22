@@ -22,6 +22,11 @@
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'">
+    <Bl1CppVersionPrefix>OSC</Bl1CppVersionPrefix>
+    <!-- Link directly against the previously built CEF wrapper, no copy. -->
+    <Cbt1CefWrapperLib Condition="'$(Cbt1CefWrapperLib)' == ''">$(CEF_ROOT)\..\cef73-wrapper-build\libcef_dll_wrapper\Release\libcef_dll_wrapper.lib</Cbt1CefWrapperLib>
+  </PropertyGroup>
   <PropertyGroup>
     <OutDir>$(ProjectDir)bin\$(Platform)\$(Configuration)\</OutDir>
     <IntDir>$(ProjectDir)obj\$(Platform)\$(Configuration)\</IntDir>
@@ -38,9 +43,16 @@
     </ClCompile>
     <Link>
       <AdditionalLibraryDirectories>$(CEF_ROOT)\Release;$(CEF_ROOT)\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>$(ProjectDir)obj\wrapper73\libcef_dll_wrapper73.lib;libcef.lib;ws2_32.lib;user32.lib;gdi32.lib;dwmapi.lib;shlwapi.lib;d3d11.lib;dxgi.lib;dcomp.lib;d3dcompiler.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies Condition="'$(ShadowPlayBuildProfile)' != 'CBT1'">$(ProjectDir)obj\wrapper73\libcef_dll_wrapper73.lib;libcef.lib;ws2_32.lib;user32.lib;gdi32.lib;dwmapi.lib;shlwapi.lib;d3d11.lib;dxgi.lib;dcomp.lib;d3dcompiler.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'">&quot;$(Cbt1CefWrapperLib)&quot;;libcef.lib;ws2_32.lib;user32.lib;gdi32.lib;dwmapi.lib;shlwapi.lib;d3d11.lib;dxgi.lib;dcomp.lib;d3dcompiler.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <SubSystem>Windows</SubSystem>
     </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'">
+    <ResourceCompile>
+      <PreprocessorDefinitions>SHADOWPLAY_CBT1=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\osc_main.cpp" />
@@ -60,4 +72,6 @@
     <ResourceCompile Include="app.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Import Project="$(MSBuildProjectDirectory)\..\..\..\Build\Config-Build\Build-DEV\cbt1-cpp.targets"
+          Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'" />
 </Project>
