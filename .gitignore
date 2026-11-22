@@ -183,3 +183,8 @@ Project/Overlay OSC/NVIDIA ShadowPlay API/node.exe.genuine-bak
 /PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/www/
 
 _untracked-safety-2026-11-22/
+
+# NvNode runtime state (secrets/config are written by the running API; never Git)
+Project/NVIDIA Config/nvnode/nvnode-init-duluka.json
+Project/NVIDIA Config/nvnode/NVIDIA Corporation/NvNode/piplConfig.json
+Project/Overlay On-Screen Control/NVIDIA NodeAPI/crimson-surface.log.jsonl
