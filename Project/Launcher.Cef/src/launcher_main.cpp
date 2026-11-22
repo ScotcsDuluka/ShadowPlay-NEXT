@@ -118,6 +118,12 @@ int NvLauncherCefMain(void) {
       ParseUnsigned(cl->GetSwitchValue("self-exit-ms").ToString(), 0);
   params->width = ParseInt(cl->GetSwitchValue("width").ToString(), 1152);
   params->height = ParseInt(cl->GetSwitchValue("height").ToString(), 648);
+  // --nv-gpu-accel parity switch: value "false" forces --disable-gpu in
+  // LauncherApp::OnBeforeCommandLineProcessing; the bare flag (or absence)
+  // keeps the on default. This switch existed in LauncherLaunchParams but
+  // was never parsed here — GPU trouble left no supported off path.
+  params->gpu_accel = !cl->HasSwitch("nv-gpu-accel") ||
+                      cl->GetSwitchValue("nv-gpu-accel").ToString() != "false";
 
   // ── single-instance guard (browser process) ──────────────────────────
   // Subprocess relaunches exit earlier inside CefExecuteProcess. Keep the
@@ -206,6 +212,22 @@ int NvLauncherCefMain(void) {
           launcher_dir, L"Data\\launcher-cef-user-data")));
   launcherutil::LogLine("CEF runtime dir " +
                         launcherutil::WidePathUtf8(cef_runtime_dir));
+  // Payload pre-flight: without icudtl.dat or a locale pak CefInitialize
+  // fails (or renders nothing) and the previous failure mode was a silent
+  // exit 3. Name the exact missing files, then fail fast with the same
+  // exit category so deploy gaps are diagnosable from the log alone.
+  std::string missing_required, missing_paks;
+  if (!launcherutil::CefRuntimePayloadCheck(cef_runtime_dir, &missing_required,
+                                            &missing_paks)) {
+    launcherutil::LogLine("CEF runtime payload incomplete (missing: " +
+                          missing_required + ")");
+    LauncherSupervisor::Get()->Stop();
+    return 3;
+  }
+  if (!missing_paks.empty()) {
+    launcherutil::LogLine("CEF runtime paks missing (degraded resources): " +
+                          missing_paks);
+  }
   CefString(&settings.log_file).FromString(
       launcherutil::WideToUtf8(launcherutil::JoinPath(
           root, L"Logs\\launcher-cef-debug.log")));

@@ -27,6 +27,16 @@ std::wstring JoinPath(const std::wstring& a, const std::wstring& b);
 std::string WidePathUtf8(const std::wstring& p);
 bool FileExists(const std::wstring& path);
 void EnsureParentDir(const std::wstring& path);
+// Pre-flight for the shared CEF runtime payload staged beside NVIDIA
+// OSC.exe (resources_dir_path / locales_dir_path of both CEF hosts).
+// Appends comma-separated relative paths that are absent to
+// |missing_required| (icudtl.dat, locales\en-US.pak — without them
+// CefInitialize fails or renders nothing) and |missing_optional|
+// (resource paks — degraded UI resources only). Returns true only when
+// every required file exists. Null list pointers are allowed.
+bool CefRuntimePayloadCheck(const std::wstring& runtime_dir,
+                            std::string* missing_required,
+                            std::string* missing_optional);
 
 // ── logging ─────────────────────────────────────────────────────────────
 // Appends one timestamped line to <root>\Logs\launcher-cef.log.

@@ -1,6 +1,7 @@
 // launcher_app.cpp - see launcher_app.h.
 #include "launcher_app.h"
 
+#include "include/cef_app.h"
 #include "include/cef_browser.h"
 #include "include/cef_command_line.h"
 #include "include/cef_frame.h"
@@ -39,7 +40,14 @@ void LauncherApp::OnContextInitialized() {
       GetModuleHandleW(NULL), params->show_window, params->width,
       params->height, L"NVIDIA ShadowPlay");
   if (!hwnd) {
-    launcherutil::LogLine("CreateLauncherWindow failed");
+    // Parenting the browser to a NULL HWND used to leave an invisible,
+    // unmanaged browser and a message loop that ran forever (no window,
+    // no exit). Fail fast instead: log the true cause and let the
+    // freshly-posted quit end the loop started by CefInitialize.
+    launcherutil::LogLine(
+        "CreateLauncherWindow failed - skipping CreateBrowser, quitting");
+    CefQuitMessageLoop();
+    return;
   }
   launcherwin::SetCloseRequestCallback([]() {
     if (LauncherClient::active_client_) {

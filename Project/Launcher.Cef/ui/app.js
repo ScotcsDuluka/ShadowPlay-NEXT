@@ -329,7 +329,14 @@
   }
 
   // ── Host push (launcher_script.h augmentation) ──────────────────────
-  window.__onLauncherState(function (s) { render(s); });
+  // NULL-SAFE: renderer-side augmentation can fail to inject (older host,
+  // script error). A bare call throws and detaches EVERY handler below —
+  // degrade to the pull fallback instead (lose one feature, not the page).
+  if (typeof window.__onLauncherState === 'function') {
+    window.__onLauncherState(function (s) { render(s); });
+  } else if (window.console && console.warn) {
+    console.warn('[launcher] augmentation missing; falling back to pull-only state sync');
+  }
 
   // Pull fallback: never let the page sit on stale state.
   function pull() {
@@ -425,15 +432,9 @@
   on($('btnGotoCapture'), 'click', function () { showView('Capture'); });
   on($('btnGotoGraphics'), 'click', function () { showView('Graphics'); });
   on($('btnGotoSettings'), 'click', function () { showView('Settings'); });
-  on($('btnCaptureOverlay'), 'click', function () {
-    // Exactly the same CEF RPC path as the Overview OPEN OVERLAY button.
-    if (el.btnOpenOverlay && typeof el.btnOpenOverlay.click === 'function')
-      el.btnOpenOverlay.click();
-  });
-  on($('btnModuleOverlay'), 'click', function () {
-    if (el.btnOpenOverlay && typeof el.btnOpenOverlay.click === 'function')
-      el.btnOpenOverlay.click();
-  });
+  // All views share one command and busy guard; no hidden-button click proxy.
+  on($('btnCaptureOverlay'), 'click', onOpenOverlayClick);
+  on($('btnModuleOverlay'), 'click', onOpenOverlayClick);
 
   // ── Buttons ─────────────────────────────────────────────────────────
   // OPEN OVERLAY feedback: never read back the mutated label (a fast
@@ -441,25 +442,39 @@
   // stuck there) — restore the fixed label, and ignore clicks while the
   // feedback cycle is running.
   var overlayBusy = false;
-  on(el.btnOpenOverlay, 'click', function () {
-    var b = this;
-    if (overlayBusy) return;
+  var overlayRequest = null;
+  function openOverlay() {
+    var b = el.btnOpenOverlay;
+    if (overlayBusy) return overlayRequest;
     overlayBusy = true;
     setText(b, 'sending');
-    rpc('LAUNCHER_OPEN_OVERLAY').then(function (r) {
+    overlayRequest = rpc('LAUNCHER_OPEN_OVERLAY').then(function (r) {
       setText(b, (r && r.ok) ? 'sent' : 'hubOffline');
       announce((r && r.ok) ? 'overlayRequestSent' : 'overlayServiceOffline',
         !(r && r.ok));
       setTimeout(function () {
         setText(b, 'openOverlay');
         overlayBusy = false;
+        overlayRequest = null;
       }, 1200);
-    }).catch(function (error) {
+      return r;
+    }, function (error) {
       setText(b, 'openOverlay');
       overlayBusy = false;
+      overlayRequest = null;
       reportFailure('overlayRequestFailed', error);
+      throw error;
     });
-  });
+    return overlayRequest;
+  }
+  function onOpenOverlayClick() {
+    var request = openOverlay();
+    // Feedback is already shown by openOverlay; consume rejected event promises.
+    if (request && typeof request.catch === 'function')
+      request.catch(function () {});
+  }
+  window.LauncherCommands.openOverlay = openOverlay;
+  on(el.btnOpenOverlay, 'click', onOpenOverlayClick);
 
   on(el.btnObt3, 'click', function () {
     rpc('LAUNCHER_OPEN_OBT3').then(function (result) {

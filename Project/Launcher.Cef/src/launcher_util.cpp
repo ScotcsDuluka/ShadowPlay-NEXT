@@ -134,6 +134,36 @@ bool FileExists(const std::wstring& path) {
          !(attr & FILE_ATTRIBUTE_DIRECTORY);
 }
 
+bool CefRuntimePayloadCheck(const std::wstring& runtime_dir,
+                            std::string* missing_required,
+                            std::string* missing_optional) {
+  static const wchar_t* const kRequired[] = {
+      L"icudtl.dat", L"locales\\en-US.pak",
+  };
+  static const wchar_t* const kOptionalPaks[] = {
+      L"cef.pak", L"cef_100_percent.pak", L"cef_200_percent.pak",
+  };
+  if (missing_required) missing_required->clear();
+  if (missing_optional) missing_optional->clear();
+  bool ok = true;
+  for (const wchar_t* rel : kRequired) {
+    if (!FileExists(JoinPath(runtime_dir, rel))) {
+      ok = false;
+      if (missing_required) {
+        if (!missing_required->empty()) *missing_required += ", ";
+        *missing_required += WideToUtf8(rel);
+      }
+    }
+  }
+  for (const wchar_t* rel : kOptionalPaks) {
+    if (!FileExists(JoinPath(runtime_dir, rel)) && missing_optional) {
+      if (!missing_optional->empty()) *missing_optional += ", ";
+      *missing_optional += WideToUtf8(rel);
+    }
+  }
+  return ok;
+}
+
 void EnsureParentDir(const std::wstring& path) {
   size_t slash = path.find_last_of(L'\\');
   if (slash == std::wstring::npos || slash == 0) return;

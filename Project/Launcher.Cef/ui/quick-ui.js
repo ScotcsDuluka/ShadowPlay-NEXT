@@ -131,8 +131,12 @@
   });
   var openOverlay = $('quickOpenOverlay');
   if (openOverlay) openOverlay.addEventListener('click', function () {
-    var oldButton = $('btnOpenOverlay');
-    if (oldButton && typeof oldButton.click === 'function') oldButton.click();
+    var commands = window.LauncherCommands;
+    if (!commands || typeof commands.openOverlay !== 'function') return;
+    var request = commands.openOverlay();
+    // The shared command already reports errors; avoid unhandled UI rejections.
+    if (request && typeof request.catch === 'function')
+      request.catch(function () {});
   });
   var oldLanguageHook = window.onLauncherLanguageChanged;
   window.onLauncherLanguageChanged = function () {
