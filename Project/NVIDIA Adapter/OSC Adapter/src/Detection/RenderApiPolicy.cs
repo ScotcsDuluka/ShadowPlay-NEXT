@@ -49,4 +49,18 @@ internal static class RenderApiPolicy
             ? "d3d11-module-present"
             : "early-attach-explicit-hint; no-renderer-module-yet");
     }
+
+    // Ansel is D3D11-only. The generic OSC Host still supports the legacy
+    // no-hint CLI for older integrations; Ansel must NOT blindly inherit that
+    // generic allow-path when a D3D11 renderer has not been established.
+    internal static RenderApiDecision RequireAnselD3D11(
+        RenderApiDecision routing, IReadOnlySet<string>? loadedModules)
+    {
+        if (!routing.Allowed) return routing;
+        if (routing.Family == "d3d11") return routing; // Explicit verified/early D3D11 hint.
+        if (routing.Family == "legacy" && loadedModules is not null &&
+            loadedModules.Contains("d3d11.dll") && !loadedModules.Contains("d3d9.dll"))
+            return new(true, "d3d11", "legacy-ansel-only; observed-d3d11-runtime-module");
+        return new(false, "none", "ansel-only-requires-d3d11-route-or-observed-d3d11-module");
+    }
 }

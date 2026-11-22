@@ -492,6 +492,21 @@ async function scenario(existing, coldStart) {
     'disconnected preset modified persistent selection');
   assert(photoToasts.some(toast=>toast.message==='Game Filter not connected'),
     'no visible disconnected-runtime notification reached the UI');
+  // /State uses `code` whereas generic error envelopes use `codeText`.
+  // Exercise the code branch independently of the HTTP 503 shortcut.
+  camera.__dulukaNativePresets=true;
+  camera.__anselConnected=true;
+  services.$http.post=()=>Promise.reject({status:409,
+    data:{code:'BRIDGE_DISABLED',message:'Bridge is disabled'}});
+  camera.applySlot(camera.modsSlots[0]);
+  assert.strictEqual(await camera.__dulukaPresetQueue,false,
+    'code-only bridge error incorrectly accepted a preset');
+  assert.strictEqual(camera.__anselConnected,false,
+    'code-only bridge error did not clear stale connected state');
+  assert.strictEqual(camera.modsActiveSlot,undefined,
+    'code-only bridge error left an optimistic selection active');
+  assert.strictEqual(photoToasts[photoToasts.length-1].message,'Game Filter not connected',
+    'code-only disconnected error was handled as a generic preset error');
   camera.__dulukaNativePresets=false;
   services.$http.post=nativeHttpPost;
   state.connected=false;checkGame();

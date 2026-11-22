@@ -39,6 +39,8 @@ internal static class Program
                 // must remain the final entry for the probe test tag.
                 if (options.ProbeOnly) return 0;
                 var route = RenderApiPolicy.Resolve(options.RenderApi, evidence.Modules);
+                if (options.AnselOnly)
+                    route = RenderApiPolicy.RequireAnselD3D11(route, evidence.Modules);
                 Log("API_ROUTE game=" + options.GameName + " pid=" + options.GamePid +
                     " requested=" + (options.RenderApi ?? "legacy") +
                     " family=" + route.Family + " allowed=" + route.Allowed +

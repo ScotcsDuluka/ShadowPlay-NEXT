@@ -936,7 +936,9 @@
         }).catch(function (error) {
           console.error('[game-filter] ReShade preset transition failed', error);
           var disconnected = error && (error.status === 503 ||
-            error.data && ['ANSEL_UNAVAILABLE','BRIDGE_DISABLED'].indexOf(error.data.codeText) >= 0);
+            // /State replies use "code"; older error envelopes use "codeText".
+            // Accept both without weakening the disconnected-state guard.
+            error.data && ['ANSEL_UNAVAILABLE','BRIDGE_DISABLED'].indexOf(error.data.codeText || error.data.code) >= 0);
           if (disconnected) {
             rememberRuntime($delegate, null);
             $delegate.modsActiveSlot = undefined;

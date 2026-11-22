@@ -19,14 +19,132 @@ From the repository root, run `Scripts/build-ansel.ps1`. It builds the native
 adapter, OSC hook, attachment host and native tests, then runs native and Node
 HTTP/pipe integration tests. No CEF rebuild is needed.
 
-`Scripts/build-ansel.ps1 -Stage` backs up and stages the adapter DLLs and Node/UI
-files. Close games first: loaded native DLLs cannot be replaced. The script
-resolves the active adapter directory from the runtime's `nvcontainer.json`,
-including a configured `CrossIntegrity` directory. It preserves that directory's
-existing host executable. Restart the product's Web Helper to load the new
-backend. Running OSC hosts hot-load the allowed `ansel-game-filter.js` mod; fresh
-pages also load it from their HTML entry. A Desktop host restart is unnecessary.
-The script does not restart Desktop OSC itself.
+Before an authorized release, `Scripts/build-ansel.ps1 -PlanStage` builds/tests
+and lists proposed files and SHA-256 changes without writing Production Runtime.
+`Scripts/build-ansel.ps1 -VerifyE2E` additionally runs a genuine vendor ReShade
+D3D11 + Ansel + Named Pipe + NodeAPI/OSC fixture (no game injection, capture, or
+recording). It tests filter selection, uniform readback/range enforcement,
+effects toggling, preset INI selection, disconnect/HTTP 503, and Runtime hashes.
+The direct command is `Scripts/tests/verify-ansel-d3d11-e2e.ps1 -TestPreset`.
+The separately opted-in `-VerifyHostAttach` gate performs a passive
+`--probe-only`, verifies wrong-PID-image and wrong-renderer refusal, then
+attaches Ansel through the actual Host into a **test-owned** D3D11 fixture.
+`-VerifyContainerRoute` tests the **actual D3D11 Container Host arguments**
+(no `--ansel-only` and no explicit `--render-api`): the Host loads the
+full OSC Hook DLL, which registers the sibling Ansel Adapter with genuine
+ReShade; it then verifies Native Pipe / NodeAPI / OSC, shaders, preset and
+clean detach. This is still a test-owned process, not a real game or proof of
+anti-cheat compatibility.
+`-VerifyGameWatcher` goes one step further: the real Container GameWatcher
+reads a single-entry **synthetic sandbox catalog** with a pinned SHA-256 for
+our own D3D11 Fixture, identifies the live process, starts the OSC Host itself,
+verifies Hook/Ansel/HTTP/OSC and cleans up after it exits. It also launches a
+second test-owned binary with the exact same EXE basename but a changed SHA;
+GameWatcher must reject the mismatch and must not attach any Host. No installed
+game catalog is modified. Direct command:
+`Scripts/tests/verify-container-gamewatcher-e2e.ps1 -SkipBuild`.
+It checks the native pipe, catalog, uniforms, stale-generation guard, presets,
+OSC notifications, Host exit, and Production Runtime hashes. `-VerifyReconnect`
+keeps one NodeAPI route open while two real test-owned ReShade processes run
+in sequence. It asserts disconnect, fresh session identity, OSC reconnect,
+and stale-editor rejection before explicitly opening a new editing session.
+Run all optional gates with `Scripts/build-ansel.ps1 -PlanStage -VerifyE2E
+-VerifyHostAttach -VerifyContainerRoute -VerifyGameWatcher -VerifyReconnect -IncludeHost`.
+No `-Stage` means no Runtime writes.
+Because the Host's Ansel-only renderer security policy now differs from the
+active managed Host, `-Stage` refuses an incomplete release without
+`-IncludeHost`. That opt-in builds and includes the complete x64/x86 Host
+packages (EXE, managed DLL, deps.json, runtimeconfig.json) and the x86 Hook;
+its source is checked by the Native ABI Gate. **Only run -Stage with explicit
+release authorization and a maintenance window.**
+Its fixtures and vendor DLL copies live in isolated `build_test/` directories.
+The read-only `Scripts/tests/inspect-ansel-active-runtime.ps1` checks the
+configured active Host folder (not just the top-level Adapter directory),
+including x64/x86 EXE/DLL/Hooks, plus NodeAPI critical shims. It exits 2 when
+active binaries are stale; a hash match alone does not certify live-game behavior.
+
+`-PlanStage` also runs `Scripts/tests/inspect-osc-catalog-gates.ps1` to audit
+**catalog metadata only**, without looking at, hashing, or injecting a real game
+process. On the local November 22, 2026 catalog (v1.2.9), zero of 23 game
+entries contained a pinned SHA-256 digest: with the strict identity gate enabled
+no game is eligible for automatic Host attachment. CS2 also has multiple
+potential renderers and Genshin's renderer is unconfirmed. A Release package
+cannot fix those metadata/identity issues by replacing native binaries alone.
+Do not disable verification or bypass anti-cheat/game security controls; game
+compatibility approval and a verified executable identity are separate gates.
+
+Only with explicit deployment authorization, `Scripts/build-ansel.ps1 -Stage`
+backs up and stages adapter DLLs plus Node/UI files. The staging helper checks
+source hashes, required dependencies, running Runtime processes, and DLL locks
+before copying; ordinary mid-copy errors roll back modified files. This is
+**not power-loss/crash atomic** and must not be run while Production Runtime is
+active. The active adapter directory is resolved from `nvcontainer.json`,
+including `CrossIntegrity`. With `-IncludeHost`, the Host EXE/DLL pairs are
+part of the same backed-up manifest; without it, `-Stage` fails closed when
+there is Host source/Runtime drift. Stage does not restart the Container,
+Web Helper, or Desktop OSC. Reloading the backend and completing live-game
+acceptance are separate release steps.
+
+Before any authorized Stage, run `Scripts/build-ansel.ps1 -PlanStage -IncludeHost
+-RehearseStage`. That validates the complete Release manifest (23 entries
+at the latest audit) in two isolated `build_test/AnselStageRehearsal/` runtimes:
+checksum-verified install,
+complete backup, induced failure after all changed artifacts, rollback, and a
+simulated mid-write interruption repaired from a recovery journal. The JSON
+result and `manifest-attestation.json` are retained in the rehearsal directory;
+the temporary binary copies are cleaned up.
+
+**Staging now requires `-IncludeHost -AttestationPath <full manifest-attestation.json>`.**
+Attestation schema v2 is valid for up to 12 hours. It must match the current Git
+HEAD, all Source/Runtime SHA-256 hashes, the exact manifest, successful
+rollback/recovery results, **and the SHA-256 of five release/restore scripts**.
+Dirty-worktree edits to staging logic therefore invalidate the prior proof. Check it *without deployment* using `-PlanStage -IncludeHost
+-VerifyAttestation -AttestationPath <full manifest-attestation.json>`.
+Before Stage, the transaction independently rechecks the attested Source and
+Runtime preimages; concurrent Source changes fail closed before a backup is
+created. This is a snapshot validation, **not a cryptographic signature or an
+approval to deploy**; any actual `-Stage` still requires an explicit release
+maintenance window. The installer skips files already matching Source hashes,
+so only changed entries are rewritten (9 of 23 at the latest November 22 checkpoint).
+
+Every real Stage now writes `transaction.json` inside its unique backup folder
+**after backups and before any Runtime copy**. Successful transactions also
+write `stage-committed.marker`. If the staging process unexpectedly exits,
+`Scripts/restore-ansel-stage.ps1 -JournalPath <full transaction.json path>
+-RuntimeRoot <exact root>` provides a **read-only recovery preview** by default.
+`-Apply` is a separate explicit operator action; a committed transaction
+requires `-AllowCommitted`, while an unknown/partial copied hash requires
+`-AcceptPartial` after inspection. Recovery refuses active Runtime processes.
+Before a new Stage, the transaction also checks sibling `ansel-*` backup
+journals: an unfinished or unreadable journal blocks a fresh release until an
+operator inspects and explicitly recovers it. This guard never performs an
+automatic restore and ignores completed or verified-manually-restored journals.
+Never run this recovery command with `-Apply` without separate approval and a
+maintenance window. A journal is a best-effort recoverability aid, **not a
+power-loss-atomic transaction**, and cannot guarantee survival of disk failure.
+
+### Other production-stage entrypoints
+
+The main Native Stage gate does not protect **independently invoked** scripts.
+The source scripts now fail closed as follows:
+
+- `Scripts/build-dev.ps1`: default (including `-Module Capture`) refuses a
+  Production destination unless explicitly given `-AllowProductionStage`;
+  active Production processes also block staging. Use a new external `-Dest`
+  for test builds.
+- `Scripts/Install-NvContainerBuild.ps1`: direct install or `-StageOnly`
+  into Production requires `-AllowProductionStage` after authorization.
+- `Scripts/Deploy-NvContainerControlledDx9.ps1`: direct execution only
+  permits `-DryRun` unless the operator explicitly opts in to
+  `-AllowProductionDeploy`. That path can stop/restart owned processes.
+- `Scripts/Build-CaptureUnified.ps1`: deliberately creates **undeployed**
+  Capture staging artifacts, so `-Dest` may not be inside Production at all.
+
+These guards are regression-tested in `Scripts/tests/build-dev-stage-guard.test.ps1`,
+`nvcontainer-stage-guard.test.ps1`, and
+`capture-unified-stage-guard.test.ps1`, which are also invoked by
+`Scripts/build-ansel.ps1`. They never run an authorized Production Stage
+as part of the regression suite.
 
 The normal `Scripts/build-dev.ps1` also builds and stages Ansel Adapter. When the
 OSC hook successfully registers with ReShade it loads the sibling Ansel DLL.

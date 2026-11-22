@@ -36,7 +36,7 @@ function Build-Isolated([string]$Project, [string]$Tag, [string]$Arch) {
     $binaryRoot = Join-Path $outputRoot "bin\$Arch\$Tag"
     $objectRoot = Join-Path $outputRoot "obj\$Arch\$Tag"
     $log = Join-Path $outputRoot "build-$Tag-$Arch.log"
-    & $msbuild $Project /t:Build /p:Configuration=Release "/p:Platform=$Arch" "/p:OutDir=$binaryRoot\" "/p:IntDir=$objectRoot\" /m:1 /nr:false /v:minimal /nologo *> $log
+    & $msbuild $Project /t:Build /p:Configuration=Release "/p:Platform=$Arch" "/p:OutDir=$binaryRoot/" "/p:IntDir=$objectRoot/" /m:1 /nr:false /v:minimal /nologo *> $log
     $code = $LASTEXITCODE
     $results.Add([pscustomobject]@{ kind='build'; name=$Tag; arch=$Arch; exitCode=$code; log=$log })
     if ($code -ne 0) { throw "$Tag $Arch build failed ($code); see $log" }
