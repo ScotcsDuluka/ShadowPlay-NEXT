@@ -152,24 +152,24 @@ loading CEF runtime binaries/resources from the OSC runtime slot:
 ```
 <NVIDIA ShadowPlay>\                     (product root)
 ├── Launcher.exe                         ← thin bootstrap (root slot)
-├── NvLauncher\Cef\
+├── NVIDIA Launcher\Cef\
 │   ├── Launcher.dll                     ← host body (THIS lane's build)
 │   ├── Resources\launcher\              ← the launcher web UI bundle
 │   └── Data\                            ← Launcher-only browser profile
-└── Overlay OSC\NVIDIA OSC\
+└── Overlay On-Screen Control\NVIDIA OSC\
     ├── NVIDIA OSC.exe                   ← OSC host
     ├── libcef.dll + cef.pak + locales\  ← single shared CEF 73 runtime
     └── swiftshader\                     ← shared CEF software-rendering assets
 ```
 
-The bootstrap resolves `NvLauncher\Cef\Launcher.dll` by ABSOLUTE path (CWD
+The bootstrap resolves `NVIDIA Launcher\Cef\Launcher.dll` by ABSOLUTE path (CWD
 independent), sets the DLL search directory to
-`Overlay OSC\NVIDIA OSC` so the body's `libcef.dll` import resolves from the
+`Overlay On-Screen Control\NVIDIA OSC` so the body's `libcef.dll` import resolves from the
 same runtime as OSC, and calls the `NvLauncherCefMain` export — which
 implements the whole CEF process split (subprocess relaunches of the root
 Launcher.exe re-enter the same export). CEF resources and locales also load
 from that shared OSC runtime directory; the Launcher cache and user data
-remain under `NvLauncher\Cef\Data`.
+remain under `NVIDIA Launcher\Cef\Data`.
 
 ## Build + stage
 
@@ -185,10 +185,10 @@ existing Project outputs and `-Dest <path>` selects an alternate output root.
 Set `CEF_ROOT` to the CEF 73 SDK directory. MSBuild is discovered through
 Visual Studio Build Tools or the `MSBUILD_EXE` environment variable.
 The OSC lane's CEF 73 wrapper library must be built at
-`Project\Overlay OSC\NVIDIA OSC\obj\wrapper73\libcef_dll_wrapper73.lib`;
+`Project\Overlay On-Screen Control\NVIDIA OSC\obj\wrapper73\libcef_dll_wrapper73.lib`;
 the launcher links that same wrapper instead of rebuilding a second copy.
 The build stages CEF DLLs/resources/locales once into
-`Overlay OSC\NVIDIA OSC`; Launcher does not keep a duplicate CEF runtime.
+`Overlay On-Screen Control\NVIDIA OSC`; Launcher does not keep a duplicate CEF runtime.
 
 ## UI ↔ host contract
 
@@ -202,9 +202,9 @@ executable prefixes (`Nv*`, `NVIDIA*`) as labels:
 
 | UI label | Product executable / role |
 |---|---|
-| CONTROLLER | `NvContainer\NvContainer.exe` — supervises product services |
-| PRESENTER | `Overlay OSC\NVIDIA OSC\NVIDIA OSC.exe` — renders the CEF overlay |
-| API SERVICE | Active local API lane; CEF uses `Overlay OSC\NVIDIA NodeAPI\NVIDIA Web Helper.exe` on :59011, while the WinForm hub is a separate executable |
+| CONTROLLER | `NVIDIA Container\NvContainer.exe` — supervises product services |
+| PRESENTER | `Overlay On-Screen Control\NVIDIA OSC\NVIDIA OSC.exe` — renders the CEF overlay |
+| API SERVICE | Active local API lane; CEF uses `Overlay On-Screen Control\NVIDIA NodeAPI\NVIDIA Web Helper.exe` on :59011, while the WinForm hub is a separate executable |
 
 These image names are retained where configuration and process ownership
 depend on them. In particular, the bundled managed Web Helper and the
@@ -237,7 +237,7 @@ pulls `LAUNCHER_GET_STATE` every 2s as a fallback.
 
 ## Supervision contract (port of Main.vb)
 
-- Base chain ALWAYS: `NvContainer\NvContainer.exe`. The WinForm TCP hub is
+- Base chain ALWAYS: `NVIDIA Container\NvContainer.exe`. The WinForm TCP hub is
   supervised only when the WinForm engine is selected; CEF mode uses the
   managed Web Helper API instead and does not require `NvBackend.exe`.
 - CEF overlay service family is active only when both
@@ -246,15 +246,15 @@ pulls `LAUNCHER_GET_STATE` every 2s as a fallback.
   hotkey helper as those settings change; the controller itself remains up.
 - With the CEF engine selected and overlay power ON:
   NvContainer owns the managed
-  `Overlay OSC\NVIDIA NodeAPI\NVIDIA Web Helper.exe` API on
-  :59011 and `Overlay OSC\NVIDIA OSC\NVIDIA OSC.exe` presenter on :59013.
+  `Overlay On-Screen Control\NVIDIA NodeAPI\NVIDIA Web Helper.exe` API on
+  :59011 and `Overlay On-Screen Control\NVIDIA OSC\NVIDIA OSC.exe` presenter on :59013.
   Launcher waits for services when power is enabled and sends `/show` or
   `/hide` only for explicit show/hide actions; it never starts the genuine
   `NVIDIA Share.exe`.
 - The genuine NVIDIA helper in `NvNode\` is left intact; it hardcodes the
   installed NVIDIA backend path and cannot host this product's portable API.
   The Project NodeAPI and its managed Web Helper are staged together under
-  `Overlay OSC\NVIDIA NodeAPI`, independently from the WinForm TCP hub.
+  `Overlay On-Screen Control\NVIDIA NodeAPI`, independently from the WinForm TCP hub.
 - 1s status: API availability / active-engine overlay (+`Flags\Ready` →
   OVERLAY API "LOADING") / NVIDIA Notifier; stale `Flags\Ready` removed
   when the WinForm notifier lane is down (the flag is not consulted in CEF
@@ -262,9 +262,9 @@ pulls `LAUNCHER_GET_STATE` every 2s as a fallback.
 - Config writes are read-modify-write on the CURRENT file
   (`launcher_json.h` order-preserving serializer; atomic tmp + `.bak`
   swap) — the AppConfigShared.vb contract.
-- `NvLauncher\Cef\` holds the root Launcher's host DLL, UI bundle, and user
+- `NVIDIA Launcher\Cef\` holds the root Launcher's host DLL, UI bundle, and user
   data. Both Launcher and OSC load the CEF runtime from
-  `Overlay OSC\NVIDIA OSC\`.
+  `Overlay On-Screen Control\NVIDIA OSC\`.
 - The shared overlay config is `<root>\NvConfig\config.json`, alongside the
   controller and OSC service configuration.
 - Status dots and lane chips reflect process/config state; switches are
