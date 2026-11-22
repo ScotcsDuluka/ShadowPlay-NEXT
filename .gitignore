@@ -160,30 +160,6 @@ Project/Overlay OSC/NVIDIA ShadowPlay API/node.exe.genuine-bak
 # salvage ชั่วคราวจากการล้างขยะ build 2026-11-22 (ลบได้เมื่อยืนยันไม่ต้องใช้)
 /_salvage-build-media-2026-11-22/
 
-# NVIDIA App overlay bundle (port 2026-11-22) — licensed NVIDIA payload = LOCAL ONLY
-# ต่อยอดกฎ OWNER 2026-10-03/2026-11-07 ด้านบน — ห้าม push/commit ขึ้น remote ดู osc-NOTICE.md
-/PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/osc/*.js
-/PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/osc/*.css
-/PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/osc/*.woff2
-/PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/osc/*.woff
-/PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/osc/*.ttf
-/PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/osc/*.eot
-/PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/osc/*.svg
-/PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/osc/*.webp
-/PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/osc/*.png
-/PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/osc/*.ico
-/PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/osc/*.txt
-/PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/osc/*.html
-/PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/osc/assets/
-!/PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/osc/cefquery-shim.js
-!/PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/osc/compat-polyfills.js
-/PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/osc-legacy/
-
-# NVIDIA App www config (port 2026-11-22) — licensed payload LOCAL ONLY (ดู osc-NOTICE.md)
-/PROJECT/Overlay On-Screen Control/NVIDIA NodeAPI/www/
-
-_untracked-safety-2026-11-22/
-
 # NvNode runtime state (secrets/config are written by the running API; never Git)
 Project/NVIDIA Config/nvnode/nvnode-init-duluka.json
 Project/NVIDIA Config/nvnode/NVIDIA Corporation/NvNode/piplConfig.json

@@ -135,33 +135,6 @@ foreach ($required in @($contractFile, $stampFile, $versionFile)) {
 }
 $cbt1Contract = Get-Content -LiteralPath $contractFile -Raw | ConvertFrom-Json
 $cbt1VersionInput = Get-Content -LiteralPath $versionFile -Raw | ConvertFrom-Json
-# Resolve the already-installed local CEF 73 SDK from this machine's CBT1
-# contract when CEF_ROOT is unset. Never persist an environment variable.
-if ($env:COMPUTERNAME -ne [string]$cbt1Contract.toolchain.machine) {
-    throw 'CBT1 toolchain is restricted to the configured AORUS-DESKTOP.'
-}
-if ([string]::IsNullOrWhiteSpace($CefSdk)) {
-    $CefSdk = [string]$cbt1Contract.toolchain.cefSdkRoot
-}
-if ([string]::IsNullOrWhiteSpace($CefSdk)) {
-    throw 'CEF_ROOT and CBT1 toolchain.cefSdkRoot are both missing.'
-}
-$CefSdk = [IO.Path]::GetFullPath($CefSdk)
-$cefContractRoot = [IO.Path]::GetFullPath(([string]$cbt1Contract.toolchain.cefSdkRoot).Replace('/', '\'))
-if (-not $CefSdk.Equals($cefContractRoot,[StringComparison]::OrdinalIgnoreCase)) {
-    throw 'CEF_ROOT conflicts with the approved CBT1 SDK path.'
-}
-$cefWrapper = [IO.Path]::GetFullPath(([string]$cbt1Contract.toolchain.cefWrapperLib).Replace('/', '\'))
-$cefWrapperExpected = [IO.Path]::GetFullPath((Join-Path $CefSdk '..\cef73-wrapper-build\libcef_dll_wrapper\Release\libcef_dll_wrapper.lib'))
-if (-not $cefWrapper.Equals($cefWrapperExpected,[StringComparison]::OrdinalIgnoreCase) -or
-    -not (Test-Path -LiteralPath $cefWrapper -PathType Leaf)) {
-    throw 'Approved CBT1 CEF wrapper link input is missing or inconsistent.'
-}
-$cefVersionHeader = Join-Path $CefSdk 'include\cef_version.h'
-if (-not (Test-Path -LiteralPath $cefVersionHeader -PathType Leaf) -or
-    -not ([regex]::IsMatch([IO.File]::ReadAllText($cefVersionHeader),'(?m)^#define CEF_VERSION_MAJOR 73\s*$'))) {
-    throw 'CEF 73 SDK header version check failed.'
-}
 if ($cbt1Contract.profile -cne 'CBT1' -or $cbt1Contract.schemaVersion -ne 1) {
     throw 'Invalid CBT1 build-path contract.'
 }
@@ -310,13 +283,6 @@ $activeProjects = @(
     @{ Path = 'Launcher.Cef\Launcher.vcxproj'; Platform = 'x64' },
     @{ Path = 'Launcher.Cef\Launcher Bootstrap.vcxproj'; Platform = 'x64' }
 )
-# NVIDIA Capture (+FFmpeg) ถูกย้ายออกจาก active tree 2026-11-22 (Close Project) —
-# ข้ามโปรเจคที่ไฟล์ไม่อยู่แล้วด้วย warning แทนการทำ build ทั้งรอบพัง
-$activeProjects = @($activeProjects | Where-Object {
-    $projectFile = Join-Path $ProjectRoot $_.Path
-    if (Test-Path -LiteralPath $projectFile) { $true }
-    else { Write-Host ("[build-dev] skip retired project (missing): " + $_.Path) -ForegroundColor Yellow; $false }
-})
 Write-Host '=== ACTIVE PROJECT BUILD ===' -ForegroundColor Cyan
 Write-Host "Output  : $BuildRoot"
 Write-Host "CEF SDK : $CefSdk"
@@ -355,15 +321,9 @@ Get-ChildItem -LiteralPath $nodeApiSource -File -Force |
     ForEach-Object {
         Copy-FileSafe $_.FullName (Join-Path $nodeApiOutput $_.Name)
     }
-    foreach ($directory in @('node_modules', 'osc', 'shims', 'www')) {
-        $nodeApiDirectorySource = Join-Path $nodeApiSource $directory
-        if (-not (Test-Path -LiteralPath $nodeApiDirectorySource)) {
-            # www/ เป็น NVIDIA payload local-only (gitignore) — เครื่องที่ไม่ port UI ใหม่จะไม่มี
-            Write-Host ("[build-dev] skip missing NodeAPI directory: " + $directory) -ForegroundColor Yellow
-            continue
-        }
-        Copy-Tree $nodeApiDirectorySource (Join-Path $nodeApiOutput $directory)
-    }
+foreach ($directory in @('node_modules', 'osc', 'shims')) {
+    Copy-Tree (Join-Path $nodeApiSource $directory) (Join-Path $nodeApiOutput $directory)
+}
 
 # Service configuration is rooted beside NvContainer; mutable user settings
 # are preserved when already present.
@@ -422,13 +382,7 @@ $nativeCoreFiles = @('NvContainer.exe','NvContainer.dll','NvContainer.deps.json'
 # overwrites. When the running supervisor owns these files, stage automatically
 # and report a pending activation; no game or OSC process is force-stopped.
 Copy-RuntimeFiles $containerSource $containerOutput $nativeCoreFiles
-# ส่ง switch ข้าม process แบบชัดเจน — powershell.exe -File รับ "-Switch:$false" ไม่ได้ (เป็น string)
-$nvContainerInstallArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-    (Join-Path $PSScriptRoot 'Install-NvContainerBuild.ps1'),
-    '-SourceDirectory', $containerSource,
-    '-BuildDirectory', $containerOutput)
-if ($AllowProductionStage) { $nvContainerInstallArgs += '-AllowProductionStage' }
-& powershell.exe @nvContainerInstallArgs
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Install-NvContainerBuild.ps1') -SourceDirectory $containerSource -BuildDirectory $containerOutput -AllowProductionStage:$AllowProductionStage
 if ($LASTEXITCODE -eq 2) {
     $pending.Add('NvContainer native update staged; install after its normal shutdown.')
 } elseif ($LASTEXITCODE -ne 0) {
@@ -437,38 +391,30 @@ if ($LASTEXITCODE -eq 2) {
 Copy-RuntimeFiles (Join-Path $ProjectRoot ("NVIDIA Container\NVIDIA ShadowPlay Helper\bin\Release\{0}" -f $TargetFramework)) $containerOutput
 $captureOutput = Join-Path $BuildRoot 'NVIDIA Capture'
 $captureSource = Join-Path $ProjectRoot ("NVIDIA Capture\bin\Release\{0}" -f $TargetFramework)
-if (Test-Path -LiteralPath $captureSource) {
-    Copy-RuntimeFiles $captureSource $captureOutput
-    # The generic runtime copier intentionally excludes text files. Intel's MIT
-    # dispatcher license is nevertheless mandatory whenever its DLL is staged.
-    if (Test-Path -LiteralPath (Join-Path $captureSource 'DulukaQsvNative.dll')) {
-        Copy-FileSafe (Join-Path $captureSource 'libvpl-LICENSE.txt') (Join-Path $captureOutput 'libvpl-LICENSE.txt')
-        & (Join-Path $ProjectRoot 'NVIDIA Capture\EngineCapture\Duluka Capture\Encoding\Intel\Native\Test-NativeQsvPackage.ps1') -PackageDirectory $captureOutput -Required true -ProbeAbi
-    } elseif ((Test-Path -LiteralPath (Join-Path $captureOutput 'DulukaQsvNative.dll')) -or
-              (Test-Path -LiteralPath (Join-Path $captureOutput 'libvpl.dll')) -or
-              (Test-Path -LiteralPath (Join-Path $captureOutput 'qsv-native-package.json'))) {
-        throw 'Stale native QSV content in destination; choose a new -Dest and rebuild the Capture module.'
-    }
-    $ffmpegSource = Join-Path $ProjectRoot 'FFmpeg'
-    $ffmpegOutput = Join-Path $captureOutput 'FFmpeg'
-    Ensure-Dir $ffmpegOutput
-    foreach ($ffmpegName in @('ffmpeg.exe', 'ffprobe.exe')) {
-        Copy-FileSafe (Join-Path $ffmpegSource $ffmpegName) (Join-Path $ffmpegOutput $ffmpegName)
-    }
-    Get-ChildItem -LiteralPath $ffmpegSource -File -Filter '*.dll' | ForEach-Object {
-        Copy-FileSafe $_.FullName (Join-Path $ffmpegOutput $_.Name)
-    }
-} else {
-    Write-Host '[build-dev] NVIDIA Capture retired from active tree — skip capture/FFmpeg staging' -ForegroundColor Yellow
+Copy-RuntimeFiles $captureSource $captureOutput
+# The generic runtime copier intentionally excludes text files. Intel's MIT
+# dispatcher license is nevertheless mandatory whenever its DLL is staged.
+if (Test-Path -LiteralPath (Join-Path $captureSource 'DulukaQsvNative.dll')) {
+    Copy-FileSafe (Join-Path $captureSource 'libvpl-LICENSE.txt') (Join-Path $captureOutput 'libvpl-LICENSE.txt')
+    & (Join-Path $ProjectRoot 'NVIDIA Capture\EngineCapture\Duluka Capture\Encoding\Intel\Native\Test-NativeQsvPackage.ps1') -PackageDirectory $captureOutput -Required true -ProbeAbi
+} elseif ((Test-Path -LiteralPath (Join-Path $captureOutput 'DulukaQsvNative.dll')) -or
+          (Test-Path -LiteralPath (Join-Path $captureOutput 'libvpl.dll')) -or
+          (Test-Path -LiteralPath (Join-Path $captureOutput 'qsv-native-package.json'))) {
+    throw 'Stale native QSV content in destination; choose a new -Dest and rebuild the Capture module.'
+}
+$ffmpegSource = Join-Path $ProjectRoot 'FFmpeg'
+$ffmpegOutput = Join-Path $captureOutput 'FFmpeg'
+Ensure-Dir $ffmpegOutput
+foreach ($ffmpegName in @('ffmpeg.exe', 'ffprobe.exe')) {
+    Copy-FileSafe (Join-Path $ffmpegSource $ffmpegName) (Join-Path $ffmpegOutput $ffmpegName)
+}
+Get-ChildItem -LiteralPath $ffmpegSource -File -Filter '*.dll' | ForEach-Object {
+    Copy-FileSafe $_.FullName (Join-Path $ffmpegOutput $_.Name)
 }
 $graphicsBuildOutput = Join-Path $Repo 'Build\NVIDIA ShadowPlay\NVIDIA Graphics'
 $graphicsOutput = Join-Path $BuildRoot 'NVIDIA Graphics'
 if ([IO.Path]::GetFullPath($graphicsBuildOutput) -ne [IO.Path]::GetFullPath($graphicsOutput)) {
-    if (Test-Path -LiteralPath $graphicsBuildOutput) {
-        Copy-RuntimeFiles $graphicsBuildOutput $graphicsOutput
-    } else {
-        Write-Host '[build-dev] installed NVIDIA Graphics runtime missing — skip graphics staging' -ForegroundColor Yellow
-    }
+    Copy-RuntimeFiles $graphicsBuildOutput $graphicsOutput
 }
 $containerGraphicsExe = Join-Path $containerOutput 'NvGraphics.exe'
 if (Test-Path -LiteralPath $containerGraphicsExe) {

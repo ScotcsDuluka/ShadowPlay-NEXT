@@ -3253,14 +3253,6 @@ static void QueueOscPageAction(bool open) {
     Log(std::string("[toggle] page action dispatched: ") + method);
 }
 
-// ================= cefQuery lane =================
-// Port NVIDIA App overlay ตัวใหม่ (2026-11-22): UI ใหม่ยิง CrimsonNative หลายสิบคำสั่งผ่าน
-// window.cefQuery — สมองแปลงคำสั่งอยู่ที่ NodeAPI (shims/crimson-bridge.js) เข้าถึง/วนแก้ง่ายกว่า C++
-// จึงสลับเป็น HTTP lane: หน้าใช้ cefquery-shim.js → POST :59011/cefquery (NodeAPI crimson-bridge)
-// แล้ว bridge ส่งต่อคำสั่งหน้าต่าง native กลับมาที่ POST :59013/cefquery → HandleOscQuery (logic เดิมครบ)
-// ข้อควรระวัง: ห้ามเปิดสอง lane พร้อมกัน — bridge แท้ของ router ถูก shim override ทับ (ดู OnLoadEnd 3457)
-static std::atomic<bool> g_enable_cef_query_router{ false };
-
 class OscQueryHandler : public CefMessageRouterBrowserSide::Handler {
 public:
     bool OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
@@ -3462,9 +3454,9 @@ public:
             const int pendingAction = g_pending_page_action.exchange(-1);
             if (pendingAction >= 0)
                 QueueOscPageAction(pendingAction != 0);
-            // ★ cefQuery lane (port UI ใหม่ 2026-11-22): หน้าโหลดจาก node :59011 และใช้
-            //   HTTP lane — cefquery-shim.js ถูกโหลดจาก index.html → POST :59011/cefquery
-            //   (router เปิดย้อนได้ด้วย g_enable_cef_query_router)
+            // ★ same-origin แบบแท้ (10:5x): โหลดหน้าจาก node :59011 + ใช้ cefQuery
+            //   แท้ผ่าน CEF message router (RouterEnabled=true) — ไม่ฉีด HTTP shim แล้ว
+            //   (shim เก่า override window.cefQuery ทับ bridge แท้ = ต้องง้อ HTTP)
         }
     }
     void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, int) override {
@@ -3725,7 +3717,6 @@ public:
 
     bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
         CefProcessId source_process, CefRefPtr<CefProcessMessage> message) override {
-        if (!g_enable_cef_query_router.load(std::memory_order_acquire)) return false;
         return router_->OnProcessMessageReceived(browser, source_process, message);
     }
 
@@ -5036,9 +5027,8 @@ public:
     CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override { return this; }
 
     // ---- render side ของ message router ----
-    // Port UI ใหม่ (2026-11-22): ปิด injection window.cefQuery ฝั่ง renderer — หน้าใช้
-    // cefquery-shim.js (HTTP lane) แทน; ควบคุมร่วมกับ g_enable_cef_query_router
-    static bool RouterEnabled() { static bool v = false; return v; }
+    // ⚠ ชั่วคราว: ปิด (bisect — รอบที่ paint วิ่งยังไม่มี router ฝั่งนี้) เปิดคืนเมื่อรู้สาเหตุ
+    static bool RouterEnabled() { static bool v = true; return v; }  // ★ เปิดแล้ว (10:5x — สาเหตุ crash รู้แล้ว = v8 snapshot)
     static CefRefPtr<CefMessageRouterRendererSide>& Router() {
         static CefRefPtr<CefMessageRouterRendererSide> r;
         if (!r) {
@@ -5170,7 +5160,7 @@ public:
     }
     void OnContextInitialized() override {
         CEF_REQUIRE_UI_THREAD();
-        if (g_enable_cef_query_router.load(std::memory_order_acquire)) OscClient::CreateRouter();
+        OscClient::CreateRouter();
         OscLoadDesktopMonitor();
 
         const RECT renderScreen=OscRenderScreenRect();
@@ -5299,13 +5289,6 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         return 1;
     }
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        // Duplicate host exit used to be completely silent (config/log were
-        // not initialized yet), so "double-click and nothing happens" had no
-        // diagnostic at all. Initialize config+log locally in this branch
-        // only, leave one line, then exit 0 — boot ordering is unchanged.
-        LoadConfig();
-        LogInit();
-        Log("[instance] second NVIDIA OSC host detected - exiting (mutex Local\\NVIDIA.ShadowPlay.OSC already held)");
         CloseHandle(instance_mutex);
         return 0;
     }

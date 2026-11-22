@@ -295,9 +295,6 @@ app.get('/mods/list', function (req, res) {
 // OUR LANE: serve osc page ของเราก่อน route อื่น (same origin = หมดปัญหา CORS/port)
 // ★ 2026-10-08 OWNER: osc ย้ายมาอยู่ใต้ backend (แบบแท้ — node เป็นเจ้าของหน้า)
 app.use(require('express').static(require('path').join(__dirname, 'osc')));
-// UI ใหม่ (NVIDIA App overlay port) อ่าน config จาก ../www/assets/config/config.json
-// → เสิร์ฟโฟลเดอร์ www (NVIDIA payload, local-only ตาม osc-NOTICE.md)
-app.use('/www', require('express').static(require('path').join(__dirname, 'www')));
 logger.info('ExpressJS ready');
 
 
@@ -312,12 +309,6 @@ var httpServer = http.createServer(app);
         hotkeyRuntimeState: require('./shims/osc-runtime-state.js'),
         gpuRuntimeValidation: gpuRuntimeValidation,
         gameWatcherValidation: gameWatcherValidation,
-        // UI ใหม่ (NVIDIA App port) เปิดเมนูจาก persistent WindowStateChange —
-        // ยิงคู่กับ native toggle ทุกครั้งที่ Alt+Z มาจาก NvContainer
-        crimsonWindowStateToggle: function () {
-            crimsonBridge.pushEvent('overlayToggle', { windowMsg: 'overlayToggle' },
-                'RegisterWindowStateChangeNotifications');
-        },
         // Socket.IO is initialized later; resolve the shared instance on delivery.
         emit: function (name, data) { io.emit(name, data); }
     });
@@ -562,65 +553,28 @@ var httpServer = http.createServer(app);
     };
     app.get('/', hkHandler);
     app.post('/', hkHandler);
-    // OUR LANE: cefQuery — หน้าส่งคำสั่งมาทาง POST /cefquery (cefquery-shim.js)
-    // UI ใหม่ (NVIDIA App overlay port) ส่ง CrimsonNative {command,module,method,payload}
-    // → crimson-bridge แปลงไปยัง shim/route เดิม; คำตอบ envelope {reference_uniqueid,method,payload}
+    // OUR LANE: cefQuery — หน้าส่ง {command} มาทาง POST /cefquery (cefquery-shim.js)
     // QUERY_WIN_NODE_INFO = หน้าต้องใช้ก่อนวาดเมนู (route resolve localNodeInfo)
-    var crimsonBridge = require('./shims/crimson-bridge.js')({
-        logger: logger,
-        getBackendPort: function () {
-            var addr = httpServer.address();
-            return addr && addr.port ? addr.port : 59011;
-        },
-        getSecurityCookie: function () { return securityCookie; },
-        // late-bound: captureStateSync ถูก mount ทีหลังบล็อกนี้ตอน boot
-        getCaptureStateSync: function () { return typeof captureStateSync !== 'undefined' ? captureStateSync : null; }
-    });
     app.post('/cefquery', function (req, res) {
         var body = '';
         req.on('data', function (c) { body += c; });
         req.on('end', function () {
-            crimsonBridge.handle(body).then(function (reply) {
-                res.header('Content-Type', 'application/json');
-                // Local same-origin OSC bridge: never opt into wildcard CORS.
-                res.end(reply);
-            });
+            var reply = '{}';
+            try {
+                var q = JSON.parse(body || '{}');
+                if (q.command === 'QUERY_WIN_NODE_INFO') {
+                    reply = JSON.stringify({
+                        port: 59011, disableSecurity: true, securityCookie: '',
+                        gfwsl: { server: 'https://gfwsl.geforce.com/' }
+                    });
+                } else {
+                    reply = 'ECHO body=' + body.slice(0, 100);
+                }
+            } catch (e) { reply = 'PARSE ERR ' + e.message + ' body=' + body.slice(0, 60); }
+            res.header('Content-Type', 'application/json');
+            // Local same-origin OSC bridge: never opt into wildcard CORS.
+            res.end(reply);
         });
-    });
-    // persistent cefQuery events — cefquery-shim.js long-poll ที่ endpoint นี้ (200+body = มี event)
-    app.get('/close-event', function (req, res) {
-        var ev = crimsonBridge.popEvent();
-        if (!ev) { res.status(204).end(); return; }
-        res.setHeader('Cache-Control', 'no-store');
-        res.json(ev);
-    });
-    // cefquery-shim.js โพสต์ request ดิบมาด้วย → pop เฉพาะ event ที่ target ตรงกับ
-    // persistent query ตัวนั้น (กัน event ไปตกกับ listener ผิดตัวเมื่อมีหลาย poller)
-    app.post('/close-event', function (req, res) {
-        var body = '';
-        req.on('data', function (c) { body += c; });
-        req.on('end', function () {
-            var ev = crimsonBridge.popEvent(body);
-            if (!ev) { res.status(204).end(); return; }
-            res.setHeader('Cache-Control', 'no-store');
-            res.json(ev);
-        });
-    });
-    // debug: ยิง overlayToggle ให้ UI ใหม่โดยตรง (เทียบเท่า Alt+Z ฝั่ง UI) — loopback only
-    app.get('/Duluka/v.1.0/crimson-toggle', function (req, res) {
-        var remote = req.socket && req.socket.remoteAddress;
-        if (remote !== '127.0.0.1' && remote !== '::1' && remote !== '::ffff:127.0.0.1') {
-            res.writeHead(403, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: 'loopback only' }));
-            return;
-        }
-        crimsonBridge.pushEvent('overlayToggle', { windowMsg: 'overlayToggle' },
-            'RegisterWindowStateChangeNotifications');
-        res.json({ pushed: 'overlayToggle' });
-    });
-    // แผนที่คำสั่งที่ UI ใหม่เรียกจริง (ดู crimson-surface.log.jsonl) — ใช้ตอน implement วนซ้ำ
-    app.get('/Duluka/v.1.0/crimson-surface', function (req, res) {
-        res.json(crimsonBridge.surfaceSummary());
     });
 logger.info('HTTP ready');
 
