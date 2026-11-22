@@ -8,7 +8,7 @@ Actual independent rendered layers from **NVIDIA OSC.exe** via CEF GPU OSR surfa
 | [bg.png](bg.png) | 1920×1080 | NVIDIA Classic background, 50% opacity at export time |
 | [main-menu.png](main-menu.png) | 1920×1080 | NVIDIA Main Menu icons, text, status & focus border |
 | [layer-manifest.json](layer-manifest.json) | — | Layer dimensions, offsets and hashes |
-| [OSC-Layers-16x9.zip](OSC-Layers-16x9.zip) | — | All three RGBA PNGs + manifest |
+| `OSC-Layers-16x9.zip` | — | Intended bundle of all three RGBA PNGs + manifest; archive is not included in this repository snapshot. |
 
 **Pixel format:** lossless PNG RGBA (8 bits per channel, 32-bit), straight/unassociated alpha.
 

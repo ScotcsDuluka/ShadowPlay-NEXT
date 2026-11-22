@@ -1,5 +1,11 @@
 {
-  "SessionId": "d17eb687142245be88bbea386ce6d72d",
+  "SourceAccepted": 0,
+  "SourceRejected": 0,
+  "SourceQueueDrops": 0,
+  "SourceSequenceGaps": 0,
+  "SourceDuplicateFrames": 0,
+  "SourceRecoveries": 0,
+  "SessionId": "9de147f77be9474690c31771fc971b7e",
   "FramesSubmitted": 60,
   "EncoderPacketCount": 60,
   "MuxedPacketCount": 60,
@@ -10,6 +16,8 @@
   "FinalizationState": "Saved",
   "MediaVerificationRequired": true,
   "FullDecodeVerified": true,
+  "MediaVerificationPending": false,
+  "MediaVerificationReason": "",
   "DecodedFrameCount": 60,
   "VideoIdentity": {
     "CaptureLuidLow": 48992,

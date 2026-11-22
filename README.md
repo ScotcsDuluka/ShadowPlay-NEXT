@@ -24,6 +24,15 @@ An independent Windows overlay and game-capture platform in the middle of a full
 
 </div>
 
+## Documentation hub
+
+For a consolidated map of the full application and repo, start here:
+
+- [docs/APP-STRUCTURE.md](docs/APP-STRUCTURE.md) — app structure, ownership boundaries, and end-to-end flow
+- [docs/README.md](docs/README.md) — documentation index and subsystem links
+- [Project/PROJECT-MAP.md](Project/PROJECT-MAP.md) — source ownership map for the repo tree
+- [docs/architecture/SESSION-CENTRIC-RECORDING-CONTRACT.md](docs/architecture/SESSION-CENTRIC-RECORDING-CONTRACT.md) — canonical capture/session architecture
+
 > **Capture architecture (ACCEPTED):** [Session-Centric Recording Contract](docs/architecture/SESSION-CENTRIC-RECORDING-CONTRACT.md) — one Duluka recording session, independently configurable Desktop / Fullscreen Exclusive capture APIs and Encoder, shared audio timeline and verified MP4. Some selectable providers are future work; see the contract for current status.
 
 > [!IMPORTANT]
@@ -61,9 +70,7 @@ The recognizable NVIDIA-style interface is still part of the experience. Behind 
 
 <br>
 
-![NVIDIA ShadowPlay legacy overlay screenshot](Web%20Github/Assets/overlay.png)
-
-The old UI is part of the project's history. The live NEXT interface and integration tests are changing independently; this image must not be used as proof that a new NEXT build has shipped.
+The legacy overlay is part of the project's history. The screenshot asset is not present in this repository snapshot; no legacy image is used here as proof that a new NEXT build has shipped.
 
 </details>
 
@@ -72,15 +79,15 @@ The old UI is part of the project's history. The live NEXT interface and integra
 | Milestone | Who gets access? | What it means | Status |
 |---|---|---|---|
 | **NVIDIA ShadowPlay OBT3** | Public | Existing legacy flagship release | **Available** |
-| **ShadowPlay NEXT CBT1** | Existing Duluka Account users with a private invitation | Invitation-only application and manual operator approval; not a public beta download | **Invite-only workflow implemented; general applications closed** |
+| **ShadowPlay NEXT CBT1** | Determined by the separate Account/Tester Server | Server-owned workflow; not a public beta download | **Current application gates are not verified in this repository** |
 | **ShadowPlay NEXT OBT1** | Intended public testing | The first open test of the NEXT generation | **Target: 2027-01-01** |
 | **ShadowPlay NEXT 1.0** | Public when ready | Release after compatibility, safety and reliability gates | **No date promised** |
 
 **The point of CBT1 is evidence, not hype.** We want repeatable results for overlay lifecycle, input routing, capture integrity, GPU/adapter compatibility, and game-specific behavior **before** expanding access.
 
-**CBT1 invitation and general registration are different states.** An invite-only workflow is documented for **existing Duluka Account users** via [the CBT1 website](https://nv-cbt.pages.dev/), with single-use expiring codes issued privately from the local operator dashboard and manual approval. **General CBT1 applications remain disabled** (`Cbt1:Enabled=false`); the invite path is separately gated. This does not mean a public CBT1 installer is released. See [Server invite rollout](Server/README.md).
+**CBT1 invitation and general registration are different states.** The account / tester Server was moved to a separate repository; this desktop repository does not contain its current rollout configuration. Historical invitation and registration notes must be checked against the Server owner before being treated as current. This does not mean a public CBT1 installer is released.
 
-**Account login is separate from CBT1 recruitment.** The Launcher source now includes an **Account** button that opens the Duluka Account Portal in an external browser, not inside the CEF Launcher. The current shared-account Portal uses existing accounts; **new public account registration and general CBT1 applications remain disabled**, while the separately gated **invite-only CBT1 application** flow exists for existing account holders. Portal availability or a successful HTTP response is not proof that external sign-in or tester recruitment is fully accepted. See [Server implementation and deployment boundaries](Server/README.md) and [Launcher source status](Project/Launcher.Cef/README.md).
+**Account login is separate from CBT1 recruitment.** The Launcher source includes an **Account** button that opens the Duluka Account Portal in an external browser, not inside the CEF Launcher. Portal availability, registration policy, and end-to-end sign-in are owned by the separate Server repository and cannot be certified from this desktop checkout. See [Launcher source status](Project/Launcher.Cef/README.md).
 
 ---
 
@@ -175,7 +182,7 @@ See [MateBook capture module](Project/NVIDIA%20Capture/README.md) and [two-workt
 
 ---
 
-**Browse the first-party documentation:** [documentation index](docs/README.md) · [README coverage inventory](docs/README-COVERAGE-20261024.md).
+**Browse the first-party documentation:** [documentation index](docs/README.md) · [dated README coverage inventory (25 Oct 2026)](docs/README-COVERAGE-20261024.md).
 
 ## Engineering update — 25 October 2026
 
@@ -188,7 +195,7 @@ The following **newer evidence supersedes older general-status statements** in t
 | **Capture UI v77** | Native OSC-style Video Capture / Advanced Capture layout adjustments and source/build asset verification; **32/32 targeted UI checks** recorded. Advanced CEF geometry was checked with no overlap in one viewport. | Video Capture page visual/geometry still needs acceptance. The Pipeline Design tab is **UI-only**; no new live encoder/API selection or recording implementation. |
 | **OSC / Backend topology** | Read-only audit identifies the CEF-native lane, NodeAPI, Container, Capture, Graphics, Gallery, Adapter/Hook and their independent status/evidence planes. | Route inventory is source-scoped: not all paths are live or authenticated, and a returned HTTP 200 does not certify game pixels or a final media file. |
 
-**Read current evidence:** [Duluka Hook map and handoff](Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/README.md) · [DX9 live/stutter gates](Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/docs/DX9-PERFORMANCE-VALIDATION-2026-10-25.md) · [CEF pixel measurement](Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/docs/CEF-FRAME-DELIVERY-2026-10-25-v1.md) · [CEF build blocker](Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/docs/CEF73-BUILD-PREPARATION-2026-10-25-v1.md) · [Capture UI v77](Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/osc/mods/CAPTURE-UI-REDESIGN-20261025.md) · [OSC / Backend audit](docs/osc/OSC-BACKEND-FULL-ARCHITECTURE-AUDIT-20261025.md).
+**Read dated evidence:** [Duluka Hook map and handoff](Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/README.md) · [DX9 live/stutter gates](Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/docs/DX9-PERFORMANCE-VALIDATION-2026-10-25.md) · [CEF pixel measurement](Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/docs/CEF-FRAME-DELIVERY-2026-10-25-v1.md) · [CEF build blocker](Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/docs/CEF73-BUILD-PREPARATION-2026-10-25-v1.md) · [Capture UI v77](Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/osc/Module/docs/CAPTURE-UI-REDESIGN-20261025.md) · [OSC / Backend audit](docs/osc/OSC-BACKEND-FULL-ARCHITECTURE-AUDIT-20261025.md).
 
 ---
 

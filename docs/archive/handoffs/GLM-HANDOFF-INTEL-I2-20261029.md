@@ -5,7 +5,7 @@
 
 **ผู้ส่ง:** GLM (ZCode) session เครื่อง NVIDIA (AORUS-class: GTX 1080 Ti ×2, branch `Stable`)
 **ผู้รับ:** GLM Agents บนเครื่อง Intel (HUAWEI-MateBook, worktree `intel/duluka-capture`, base HEAD `015f0548f82b5c1ed4d9c352fe095cc55e9a5453`)
-**สถานะปลายทางที่คาดหวัง:** I1 เสร็จแล้ว (uncommitted) · I2 ยังไม่เริ่ม — ตาม [INTEL-DULUKA-CAPTURE-I2-HANDOFF](docs/INTEL-DULUKA-CAPTURE-I2-HANDOFF.md)
+**สถานะปลายทางที่คาดหวัง:** I1 เสร็จแล้ว (uncommitted) · I2 ยังไม่เริ่ม — ตาม [INTEL-DULUKA-CAPTURE-I2-HANDOFF](../../INTEL-DULUKA-CAPTURE-I2-HANDOFF.md)
 
 > อ่านก่อนแตะโค้ด: Contract หลัก `docs/architecture/SESSION-CENTRIC-RECORDING-CONTRACT.md` + ฉบับไทย + `docs/INTEL-DULUKA-CAPTURE-ARCHITECTURE.md` + I2-HANDOFF ด้านบน ทุกข้อในเอกสารชุดนี้เป็นงานเสริม ไม่ลบสัญญาเดิม
 

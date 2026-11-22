@@ -14,7 +14,7 @@
 ## Evidence on this AORUS worktree
 
 - [Hook ownership and dated evidence](../Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/README.md), [D3D9 performance verification plan](../Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/docs/DX9-PERFORMANCE-VALIDATION-2026-10-25.md), [CEF 73 frame pixel measurements](../Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/docs/CEF-FRAME-DELIVERY-2026-10-25-v1.md).
-- [OSC/Backend architecture audit](osc/OSC-BACKEND-FULL-ARCHITECTURE-AUDIT-20261025.md) and [Capture UI v77 source/build/partial-CEF receipt](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/osc/mods/CAPTURE-UI-REDESIGN-20261025.md).
+- [OSC/Backend architecture audit](osc/OSC-BACKEND-FULL-ARCHITECTURE-AUDIT-20261025.md) and [Capture UI v77 source/build/partial-CEF receipt](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/osc/Module/docs/CAPTURE-UI-REDESIGN-20261025.md).
 - [NVIDIA Capture Control/Media plane](../Project/NVIDIA%20Capture/README.md), [first-party AORUS README inventory](README-COVERAGE-20261024.md).
 
 The Intel I1–I3-C proof artifacts are owned by **the other computer**; this local AORUS checkout does not contain their in-progress branches and must not invent local links to MateBook files or assert they are deployed here.

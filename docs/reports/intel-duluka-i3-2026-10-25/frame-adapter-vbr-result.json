@@ -5,7 +5,7 @@
   "SourceSequenceGaps": 0,
   "SourceDuplicateFrames": 0,
   "SourceRecoveries": 0,
-  "SessionId": "dc527ca19cee41a5b312247688df166b",
+  "SessionId": "6519f41dfca544798d847959cc56cde8",
   "FramesSubmitted": 60,
   "EncoderPacketCount": 60,
   "MuxedPacketCount": 60,
@@ -16,6 +16,8 @@
   "FinalizationState": "Saved",
   "MediaVerificationRequired": true,
   "FullDecodeVerified": true,
+  "MediaVerificationPending": false,
+  "MediaVerificationReason": "",
   "DecodedFrameCount": 60,
   "VideoIdentity": {
     "CaptureLuidLow": 48992,

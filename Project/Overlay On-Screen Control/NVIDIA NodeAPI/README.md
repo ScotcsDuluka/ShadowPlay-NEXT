@@ -27,7 +27,7 @@ Verified on Node 24.22.0: **37/37 runner cases passed**, including 18 new handle
 
 The read-only [OSC / Backend architecture audit](../../../docs/osc/OSC-BACKEND-FULL-ARCHITECTURE-AUDIT-20261025.md) separates **CEF native query/frame publishing**, **NodeAPI HTTP/Socket.IO**, **NvContainer policy/supervisor**, **NvCapture media**, **Graphics**, **Gallery**, and **OSC Adapter/Hook**. Its [route inventory](../../../docs/osc/OSC-BACKEND-ROUTE-INVENTORY-20261025.md) counts 336 explicitly declared Express route literals in the inspected JS set: this is a **source inventory, not 336 live and authenticated operations**. Confirm installed Build, worker truth, origin authorization and CEF/game pixels separately.
 
-For Video/Advanced Capture styling and active UI evidence, see [Capture UI v77](osc/mods/CAPTURE-UI-REDESIGN-20261025.md); the six Pipeline Design fields are a **non-persisted preview**, not actual recording backend activation.
+For Video/Advanced Capture styling and dated UI evidence, see [Capture UI v77](osc/Module/docs/CAPTURE-UI-REDESIGN-20261025.md); the six Pipeline Design fields are a **non-persisted preview**, not actual recording backend activation.
 
 ## Integration and verification
 
@@ -39,4 +39,4 @@ The typical control path is `NVIDIA Capture ↔ NVIDIA Container ↔ NVIDIA Node
 - **ReShade Manager (guided):** OSC Settings can open an evidence-based inspection screen. Installer/Info must confirm `schemaVersion=1`, `mode=guided`, `nativeInstall=false`, `nativeUninstall=false` and the official Setup URL before the site action is enabled; stale responses are rejected. This is **read-only game-folder inspection plus a handoff to official Setup**, not native DLL installation. Source/Build guards and focused tests were recorded, but a live CEF click-through remains unverified. See [ReShade Manager acceptance report](NODEAPI-RESHADE-MANAGER-20261024.md).
 - **Ansel/ReShade effects:** a menu can render while its native named pipe/effect runtime is absent. Report actual connection state, not menu capability.
 
-[Web Helper host](NVIDIA%20Web%20Helper/README.md) · [Notifier map](osc/mods/notifier/README.md) · [Gallery verification](NODEAPI-GALLERY-PLAYER-SEEK-20261024.md) · [Local API security](NODEAPI-LOCAL-API-SECURITY-20261024.md).
+[Web Helper host](NVIDIA%20Web%20Helper/README.md) · [Notifier map](osc/Module/docs/notifier-README.md) · [Gallery verification](NODEAPI-GALLERY-PLAYER-SEEK-20261024.md) · [Local API security](NODEAPI-LOCAL-API-SECURITY-20261024.md).

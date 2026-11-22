@@ -57,7 +57,7 @@
 | [Project/Overlay On-Screen Control/NVIDIA NodeAPI/NVIDIA Web Helper/Backend/data/README.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/NVIDIA%20Web%20Helper/Backend/data/README.md) | Active/module guide | Backend/data — runtime state (generated, do not hand-edit) |
 | [Project/Overlay On-Screen Control/NVIDIA NodeAPI/NVIDIA Web Helper/Backend/README.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/NVIDIA%20Web%20Helper/Backend/README.md) | Active/module guide | Backend — NVIDIA ShadowPlay Portable (clean-room Web Helper replacement) |
 | [Project/Overlay On-Screen Control/NVIDIA NodeAPI/NVIDIA Web Helper/README.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/NVIDIA%20Web%20Helper/README.md) | Active/module guide | Project NodeAPI — NVIDIA Web Helper host |
-| [Project/Overlay On-Screen Control/NVIDIA NodeAPI/osc/mods/notifier/README.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/osc/mods/notifier/README.md) | Active/module guide | OSC notifier map |
+| [Project/Overlay On-Screen Control/NVIDIA NodeAPI/osc/Module/docs/notifier-README.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/osc/Module/docs/notifier-README.md) | Active/module guide | OSC notifier map |
 | [Project/Overlay On-Screen Control/NVIDIA NodeAPI/tools/README-NEXT-LAYOUT-V5.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/tools/README-NEXT-LAYOUT-V5.md) | Historical or developer note | ShadowPlay NEXT — Layout V5 implementation contract |
 | [Project/Overlay On-Screen Control/NVIDIA NodeAPI/tools/README-NEXT-V5-NATIVE.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/tools/README-NEXT-V5-NATIVE.md) | Historical or developer note | ShadowPlay NEXT Layout V5 — Native Adapter Phase 2 |
 | [Project/Overlay On-Screen Control/NVIDIA NodeAPI/tools/README-OSC-LIVE-PREVIEW.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/tools/README-OSC-LIVE-PREVIEW.md) | Active/module guide | OSC Live Preview: Project Stable to Build Runtime |
@@ -67,7 +67,7 @@
 | [Project/Overlay On-Screen Control/NVIDIA OSC/src/OscFramePublisher/OscD3D11FramePublisher/README.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20OSC/src/OscFramePublisher/OscD3D11FramePublisher/README.md) | Component/API note | D3D11 Frame Publisher |
 | [README.md](../README.md) | Active/module guide | SHADOWPLAY NEXT |
 | [README.th.md](../README.th.md) | Active/module guide | SHADOWPLAY NEXT |
-| [Server/README.md](../Server/README.md) | Active/module guide | Duluka Account — v0 auth/security slice |
+| Duluka Account Server (separate repository; not present in this checkout) | External owner guide | Account and tester Portal runtime |
 | [Tester/Spikes/D3D11_NVENC_Spike/README.md](../Tester/Spikes/D3D11_NVENC_Spike/README.md) | Historical or developer note | CaptureEngine.Video.Spike.D3D11 — D3D11/NVENC Interop Spike |
 | [Tester/Spikes/V3_WGC_Runtime_Timestamp_Spike/README.md](../Tester/Spikes/V3_WGC_Runtime_Timestamp_Spike/README.md) | Historical or developer note | V3 WGC Runtime Timestamp Capture Spike |
 | [Tester/Spikes/V4_WGC_Timestamp_EdgeCase_Spike/README.md](../Tester/Spikes/V4_WGC_Timestamp_EdgeCase_Spike/README.md) | Historical or developer note | V4 WGC Timestamp Edge-Case Spike |

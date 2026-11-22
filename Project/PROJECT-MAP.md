@@ -2,6 +2,14 @@
 
 คู่มือแผนที่ Source code ใต้ `Project/` เพื่อแยกให้ชัดว่าใครเป็นเจ้าของ UI, Hook, backend, capture และ runtime build
 
+## ทางเข้าหลักของเอกสาร
+
+- [แผนผังโครงสร้างแอป](../docs/APP-STRUCTURE.md) — ภาพรวมขอบเขตเจ้าของระบบและเส้นทางหลัก
+- [ดัชนีเอกสาร](../docs/README.md) — ลำดับอ่าน คู่มือเจ้าของระบบ และวิธีตีความเอกสารตามวันที่
+- [README ภาษาอังกฤษ](../README.md) · [README ภาษาไทย](../README.th.md) — ภาพรวมผลิตภัณฑ์
+
+ข้อมูลความคืบหน้า Defragment ด้านล่างเป็น snapshot ที่ตรวจ source วันที่ 5 พฤศจิกายน 2569; ตัวเลขผลทดสอบเป็นหลักฐานของงาน/Revision ที่ระบุ ไม่ใช่สถานะ runtime ล่าสุดโดยอัตโนมัติ
+
 ## เริ่มตรงนี้ — จัดงานให้ดูแลทีละส่วน
 
 **ตรวจขอบเขตจาก Source: 5 พฤศจิกายน 2569 (2026-11-05), `Stable`.** งานที่ 1 แยก NodeAPI ContainerEvents handler แล้วและผ่านชุดตรวจเฉพาะส่วน 37/37 รายการตาม Node test runner; งานที่ 2 แยก simulation dispatch ของ ContainerTestApi ไปยัง [ContainerSimulatedDispatch.cs](NVIDIA%20Container/Components/Diagnostics/ContainerSimulatedDispatch.cs) แล้วและผ่าน route parity 84/84, control request security 13/13 และ hotkey contract 59/59 ตาม dotnet test runner (ตรวจ 2026-11-07); งานที่ 3 ยังรอตรวจงาน Launcher ที่แก้ร่วมกัน; งานที่ 4 เริ่มชิ้นแรก (4a: shared storage + appdata flags) ผ่าน source/build แล้ว (ตรวจ 2026-11-07) — 4b query dispatch กับงานที่ 5 ยังเป็นข้อเสนอ ยังไม่ได้ deploy หรือตรวจ installed runtime จากการ refactor ครั้งนี้
@@ -65,13 +73,13 @@ flowchart LR
 
 | ลำดับ | งานหนึ่งชิ้น | เกณฑ์จบ |
 |---|---|---|
-| 1 — Source/tests ผ่าน | แยก handler `/Backend/v.1.0/ContainerEvents` จาก [NodeAPI index.js](Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/index.js) ไปยัง [container-events-route.js](Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/shims/container-events-route.js) ที่รับ dependency ชัดเจนแล้ว | ส่วนนี้ใน `index.js` เหลือการประกอบ/ลงทะเบียน; handler tests ใหม่ 18/18 และรวม regression เฉพาะส่วน 37/37 ผ่าน; ยังไม่ deploy |
+| 1 — Source/tests ผ่าน | แยก handler `/Backend/v.1.0/ContainerEvents` จาก [NodeAPI index.js](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/index.js) ไปยัง [container-events-route.js](../PROJECT/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/shims/container-events-route.js) ที่รับ dependency ชัดเจนแล้ว | ส่วนนี้ใน `index.js` เหลือการประกอบ/ลงทะเบียน; handler tests ใหม่ 18/18 และรวม regression เฉพาะส่วน 37/37 ผ่าน; ยังไม่ deploy |
 | 2 — Source/tests ผ่าน | แยก simulation/test dispatch ออกจาก production routes ใน [ContainerTestApi.cs](NVIDIA%20Container/Components/Diagnostics/ContainerTestApi.cs) ไปยัง [ContainerSimulatedDispatch.cs](NVIDIA%20Container/Components/Diagnostics/ContainerSimulatedDispatch.cs) แล้ว | host เหลือ transport, security validation, OBS runtime routes และการส่งต่อ gateway/capture/GPU; state machine จำลอง ShadowPlay/NvCamera/Duluka ย้ายพร้อม gate/เครื่องหมายเดิม (menu-support ยังตอบแม้ test mode ปิด); route parity ใหม่ 84/84, security 13/13, hotkey 59/59 ผ่าน และ `NvContainer.csproj` build 0 warning; ยังไม่ deploy |
 | 3 | แยกคำสั่งเปิด/ปิด Launcher ที่ [quick-ui.js](Launcher.Cef/ui/quick-ui.js) เรียกผ่านปุ่ม DOM ของ [app.js](Launcher.Cef/ui/app.js) | ทั้งสองหน้าตาเรียก command เดียวกันโดยตรงและส่งหนึ่งคำสั่งต่อการกด; ทำหลังตรวจงาน Launcher ที่กำลังแก้ร่วมกัน |
 | 4 — 4a Source/build ผ่าน | แยก shared storage + appdata flags จาก [osc_main.cpp](Overlay%20On-Screen%20Control/NVIDIA%20OSC/src/osc_main.cpp) ไปยัง [osc_shared_storage.cpp](Overlay%20On-Screen%20Control/NVIDIA%20OSC/src/osc_shared_storage.cpp) แล้ว (query dispatch คงอยู่ใน osc_main เป็นงาน 4b) | baseline และ post-extraction native build ผ่าน Release\|x64 ด้วย CEF_ROOT ภายนอก (0 error); ย้าย verbatim 108 บรรทัด, internals เป็น static ใน TU ใหม่, callers ใช้ชื่อเดิมผ่าน header; ยังไม่ deploy และยังไม่ตรวจ live window/CEF จริง |
 | 5 | แยก Capture hosting ออกจาก `UI_Engine` ตาม seam ของ `RecordingEngineHost` และ REST API | พฤติกรรม lifecycle/timeout/state เดิมผ่าน fake/offline tests; Session/encoder/audio/mux ownership และ compatibility เดิมคงอยู่ |
 
-**หลักฐานงานแรก:** โค้ดที่เปลี่ยนมี NodeAPI `index.js`, shim ใหม่หนึ่งไฟล์ และ [containerEventsRoute.test.js](Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/tests/containerEventsRoute.test.js). เปรียบเทียบ handler กับโค้ดก่อนแยกแล้วตรงกัน ยกเว้นการส่ง event ผ่าน dependency ที่รับเข้ามา; รักษา shared hotkey state, dispatcher queue และลำดับ middleware เดิม ตรวจ non-loopback, body/event limits, JSON/events ผิดรูปแบบ, validation, native toggle ล้มเหลว/ค้าง และผลสำเร็จบางส่วนด้วยข้อมูลจำลอง ใช้ [containerHotkeyEvent.test.js](Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/tests/containerHotkeyEvent.test.js) ตรวจ helper รวมถึง timeout/no-retry กับปลายทางที่ชุดทดสอบสร้างเอง ดูคำสั่งตรวจซ้ำใน [NodeAPI README](Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/README.md)
+**หลักฐานงานแรก:** โค้ดที่เปลี่ยนมี NodeAPI `index.js`, shim ใหม่หนึ่งไฟล์ และ [containerEventsRoute.test.js](../PROJECT/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/tests/containerEventsRoute.test.js). เปรียบเทียบ handler กับโค้ดก่อนแยกแล้วตรงกัน ยกเว้นการส่ง event ผ่าน dependency ที่รับเข้ามา; รักษา shared hotkey state, dispatcher queue และลำดับ middleware เดิม ตรวจ non-loopback, body/event limits, JSON/events ผิดรูปแบบ, validation, native toggle ล้มเหลว/ค้าง และผลสำเร็จบางส่วนด้วยข้อมูลจำลอง ใช้ [containerHotkeyEvent.test.js](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/tests/containerHotkeyEvent.test.js) ตรวจ helper รวมถึง timeout/no-retry กับปลายทางที่ชุดทดสอบสร้างเอง ดูคำสั่งตรวจซ้ำใน [NodeAPI README](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/README.md)
 
 งานตรวจผ่านระดับ source/tests ต้องรายงานแยกจาก build, deployment และ live verification เสมอ สำหรับ Capture การตรวจเฟรมจริง/MP4 ยังต้องใช้ฉากที่เคลียร์ความเป็นส่วนตัวและขอบเขตทดสอบที่ผู้ใช้อนุญาต
 

@@ -2,6 +2,13 @@
 
 **Inventory originally generated 24 October and rechecked 25 October 2026** from tracked and untracked first-party README-like Markdown paths under this repository. Scope excludes generated builds, vendored dependencies and archives. Being listed means the README was inspected for navigation/coverage; **not** that every historical statement is current or all tests were rerun.
 
+## Repository-wide documentation scan — 13 November 2026
+
+- The Git tree contains **328 tracked Markdown files**; with the new untracked application map, **329 Markdown files** were scanned.
+- **81 first-party README-like files** are indexed in the catalog below, including subsystem guides, test notes, web asset notes, and dated report indexes. Generated/vendor content is excluded.
+- The scan found **0 unresolved local Markdown link targets** and **0 unmatched triple-backtick fences** across the 329 files. This checks navigation and formatting, **not** whether every report's technical claims are current.
+- Seventeen README-like files absent from the older inventory have been added to the catalog. Historical test counts below remain tied to their original audit dates.
+
 ## Re-audit — 25 October 2026
 
 - **65 first-party README-like Markdown files** inventoried (including the new [Duluka Hook guide](../Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/README.md)); archive/vendor/generated Build paths excluded.
@@ -9,7 +16,7 @@
 - **0 unmatched triple-backtick fences**, **65/65 indexed README entries**.
 - Focused source-only regression on **4 test files: 50/50 PASS** (Launcher Quick UI, Capture Pipeline Design, Video Capture Settings, Hook Transport Settings). This is not a native CEF visual test, in-game Hook FPS measurement or completed recording.
 - The 25 October project update records real D3D9 Windowed GPU visual proof, but game frame pacing and safe unload remain unverified. The source-only D3D9 fast-skip candidate and bounded CEF 73 patch are **not deployed**; the latter lacks a compatible build toolchain.
-- [Capture UI v77 report](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/osc/mods/CAPTURE-UI-REDESIGN-20261025.md) documents partial live Advanced CEF geometry and source/build alignment, **not** an encoder or full Video Capture CEF acceptance.
+- [Capture UI v77 report](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/osc/Module/docs/CAPTURE-UI-REDESIGN-20261025.md) documents partial live Advanced CEF geometry and source/build alignment, **not** an encoder or full Video Capture CEF acceptance.
 - **No code, runtime or media writes** were performed by this documentation sync. No commit/push or running-service restart.
 
 ## Latest full-inventory verification (24 October 2026)
@@ -76,7 +83,7 @@
 | [Project/Overlay On-Screen Control/NVIDIA NodeAPI/NVIDIA Web Helper/Backend/data/README.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/NVIDIA%20Web%20Helper/Backend/data/README.md) | Current/module guide | Backend/data — runtime state (generated, do not hand-edit) |
 | [Project/Overlay On-Screen Control/NVIDIA NodeAPI/NVIDIA Web Helper/Backend/README.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/NVIDIA%20Web%20Helper/Backend/README.md) | Current/module guide | Backend — NVIDIA ShadowPlay Portable (clean-room Web Helper replacement) |
 | [Project/Overlay On-Screen Control/NVIDIA NodeAPI/NVIDIA Web Helper/README.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/NVIDIA%20Web%20Helper/README.md) | Current/module guide | Project NodeAPI — NVIDIA Web Helper host |
-| [Project/Overlay On-Screen Control/NVIDIA NodeAPI/osc/mods/notifier/README.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/osc/mods/notifier/README.md) | Current/module guide | OSC notifier map |
+| [Project/Overlay On-Screen Control/NVIDIA NodeAPI/osc/Module/docs/notifier-README.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/osc/Module/docs/notifier-README.md) | Current/module guide | OSC notifier map |
 | [Project/Overlay On-Screen Control/NVIDIA NodeAPI/README.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/README.md) | Current/module guide | NVIDIA NodeAPI — local service and OSC web assets |
 | [Project/Overlay On-Screen Control/NVIDIA NodeAPI/tools/README-NEXT-LAYOUT-V5.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/tools/README-NEXT-LAYOUT-V5.md) | Historical/spike | ShadowPlay NEXT — Layout V5 implementation contract |
 | [Project/Overlay On-Screen Control/NVIDIA NodeAPI/tools/README-NEXT-V5-NATIVE.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/tools/README-NEXT-V5-NATIVE.md) | Historical/spike | ShadowPlay NEXT Layout V5 — Native Adapter Phase 2 |
@@ -88,13 +95,30 @@
 | [Project/Overlay On-Screen Control/README.md](../Project/Overlay%20On-Screen%20Control/README.md) | Current/module guide | Overlay On-Screen Control — OSC subsystem |
 | [README.md](../README.md) | Current/module guide | SHADOWPLAY NEXT |
 | [README.th.md](../README.th.md) | Current/module guide | SHADOWPLAY NEXT |
-| [Server/README.md](../Server/README.md) | Current/module guide | Duluka Account — v0 auth/security slice |
+| Duluka Account Server (separate repository; not present in this checkout) | External owner guide | Account and tester Portal runtime |
 | [Tester/Spikes/D3D11_NVENC_Spike/README.md](../Tester/Spikes/D3D11_NVENC_Spike/README.md) | Historical/spike | CaptureEngine.Video.Spike.D3D11 — D3D11/NVENC Interop Spike |
 | [Tester/Spikes/V3_WGC_Runtime_Timestamp_Spike/README.md](../Tester/Spikes/V3_WGC_Runtime_Timestamp_Spike/README.md) | Historical/spike | V3 WGC Runtime Timestamp Capture Spike |
 | [Tester/Spikes/V4_WGC_Timestamp_EdgeCase_Spike/README.md](../Tester/Spikes/V4_WGC_Timestamp_EdgeCase_Spike/README.md) | Historical/spike | V4 WGC Timestamp Edge-Case Spike |
 | [Tester/Spikes/V5_WASAPI_Position_Spike/README.md](../Tester/Spikes/V5_WASAPI_Position_Spike/README.md) | Historical/spike | V5 WASAPI Position Spike (PHASE 13.1) |
 | [Tester/test/scripts/apphost_test/README.md](../Tester/test/scripts/apphost_test/README.md) | Historical/spike | apphost_test — PROOF of the Application\ -> ..\Services\ host mechanism |
 | [tools/duluka-account/README.md](../tools/duluka-account/README.md) | Current/module guide | Duluka Account — mod tools (in-place, reversible) |
+| [Project/NVIDIA Capture/EngineCapture/Duluka Capture/Encoding/Intel/README.md](../Project/NVIDIA%20Capture/EngineCapture/Duluka%20Capture/Encoding/Intel/README.md) | Revision-specific guide | Intel native QSV — I2 scope |
+| [Project/NVIDIA Capture/EngineCapture/Duluka Capture/Video/Transport/DulukaEngine.Video.Transport.D3D11/README.md](../Project/NVIDIA%20Capture/EngineCapture/Duluka%20Capture/Video/Transport/DulukaEngine.Video.Transport.D3D11/README.md) | Revision-specific guide | D3D11 BGRA staging transport — I3 synthetic scope |
+| [Project/NVIDIA Capture/EngineCapture/README.md](../Project/NVIDIA%20Capture/EngineCapture/README.md) | Dated engine map | EngineCapture — Duluka Capture Engine (แผนที่ระบบฉบับเดียว) |
+| [Project/Overlay On-Screen Control/NVIDIA NodeAPI/osc/Module/Core/README.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/osc/Module/Core/README.md) | Component guide | Module Core |
+| [Project/Overlay On-Screen Control/NVIDIA NodeAPI/osc/Module/README.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/osc/Module/README.md) | Architecture / historical | ShadowPlay NEXT — Shadow Module Architecture v1 |
+| [Project/Overlay On-Screen Control/NVIDIA OSC/build_test/README.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20OSC/build_test/README.md) | Developer/testing note | NVIDIA OSC Test Build |
+| [Project/Overlay On-Screen Control/NVIDIA OSC/tools/argb-layer-export/README.md](../Project/Overlay%20On-Screen%20Control/NVIDIA%20OSC/tools/argb-layer-export/README.md) | Developer/testing note | OSC ARGB Layer Export — Test-only CEF Tool |
+| [Web Github/NVIDIA ShadowPlay/Assets/OSC-Layers/16x9/README.md](../Web%20Github/NVIDIA%20ShadowPlay/Assets/OSC-Layers/16x9/README.md) | Asset documentation | NVIDIA ShadowPlay NEXT — OSC 16:9 ARGB Layers |
+| [Web Github/ShadowPlay NEXT/Assets/OSC-Layers/16x9/README.md](../Web%20Github/ShadowPlay%20NEXT/Assets/OSC-Layers/16x9/README.md) | Asset documentation | NVIDIA ShadowPlay NEXT — OSC 16:9 ARGB Layers |
+| [docs/README-COVERAGE-MATEBOOK-20261025.md](../docs/README-COVERAGE-MATEBOOK-20261025.md) | Historical inventory | HUAWEI-MateBook first-party README coverage — 25 October 2026 |
+| [docs/reports/intel-duluka-2026-10-24/README.md](../docs/reports/intel-duluka-2026-10-24/README.md) | Revision evidence | Intel analysis evidence — 2026-10-24 |
+| [docs/reports/intel-duluka-i1-2026-10-24/README.md](../docs/reports/intel-duluka-i1-2026-10-24/README.md) | Revision evidence | Intel Duluka Capture I1 — implementation and validation report |
+| [docs/reports/intel-duluka-i2-2026-10-24/README.md](../docs/reports/intel-duluka-i2-2026-10-24/README.md) | Revision evidence | Intel Duluka Capture — Phase I2 evidence |
+| [docs/reports/intel-duluka-i3-2026-10-25/README.md](../docs/reports/intel-duluka-i3-2026-10-25/README.md) | Revision evidence | Duluka Capture — I3 synthetic transport evidence |
+| [docs/reports/intel-duluka-i3-composition-2026-10-25/README.md](../docs/reports/intel-duluka-i3-composition-2026-10-25/README.md) | Revision evidence | Intel I3 source/frame composition slice — 2026-10-25 |
+| [docs/reports/intel-duluka-i3b-2026-10-25/README.md](../docs/reports/intel-duluka-i3b-2026-10-25/README.md) | Revision evidence | Intel Duluka Capture — I3-B implementation and evidence |
+| [docs/reports/intel-duluka-i3e-2026-10-26/README.md](../docs/reports/intel-duluka-i3e-2026-10-26/README.md) | Revision evidence | ShadowPlay NEXT — I3-E Main-Only Receiver Fault Hardening |
 
 ## Follow-up source review (later 24 October 2026)
 

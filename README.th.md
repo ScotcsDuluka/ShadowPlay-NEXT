@@ -24,6 +24,15 @@
 
 </div>
 
+## ศูนย์รวมเอกสารและแผนผังแอป
+
+เริ่มจากจุดเหล่านี้เพื่อดูภาพรวมและหาเอกสารของแต่ละระบบ:
+
+- [แผนผังโครงสร้างแอป](docs/APP-STRUCTURE.md) — ขอบเขตเจ้าของระบบและเส้นทางการทำงานหลัก
+- [ดัชนีเอกสาร](docs/README.md) — ทางเข้าคู่มือ สัญญาสถาปัตยกรรม และเอกสารอ้างอิง
+- [Project Map](Project/PROJECT-MAP.md) — จุดเริ่มดู source ภายใต้ `Project/`
+- [Session-Centric Recording Contract](docs/architecture/SESSION-CENTRIC-RECORDING-TH.md) — สัญญาหลักของ Duluka Capture
+
 > **Architecture หลัก (อนุมัติแล้ว):** [อธิบายฉบับภาษาไทย](docs/architecture/SESSION-CENTRIC-RECORDING-TH.md) · [Canonical Contract ภาษาอังกฤษ](docs/architecture/SESSION-CENTRIC-RECORDING-CONTRACT.md) — Duluka ใช้ Recording Session เดียว เลือก Desktop Capture API, Fullscreen Exclusive Capture API และ Encoder แยกกันได้ โดยมี Audio Timeline และ MP4 Mux เดียว ฟีเจอร์ที่ยังไม่พัฒนาจะระบุสถานะตามจริง
 
 > [!IMPORTANT]
@@ -63,9 +72,7 @@
 
 <br>
 
-![หน้าตา NVIDIA ShadowPlay รุ่นเดิม](Web%20Github/Assets/overlay.png)
-
-ภาพนี้เป็นส่วนหนึ่งของประวัติโปรเจกต์ ไม่ควรนำไปอ้างว่าเป็นหลักฐานว่ารุ่น NEXT ถูกเผยแพร่แล้ว
+หน้าตา Legacy เป็นส่วนหนึ่งของประวัติโปรเจกต์ แต่ไฟล์ภาพ Screenshot ไม่อยู่ใน Snapshot ของ Repository นี้ จึงไม่ใช้ภาพ Legacy เป็นหลักฐานว่ารุ่น NEXT ถูกเผยแพร่แล้ว
 
 </details>
 
@@ -74,15 +81,15 @@
 | ระยะ | ผู้เข้าถึง | จุดประสงค์ | สถานะ |
 |---|---|---|---|
 | **NVIDIA ShadowPlay OBT3** | ผู้ใช้ทั่วไป | Flagship รุ่นเดิม | **เปิดให้ใช้งานแล้ว** |
-| **ShadowPlay NEXT CBT1** | ผู้ใช้ Duluka Account เดิมที่ได้รับรหัสเชิญเป็นการส่วนตัว | ส่งใบสมัครผ่านระบบ Invite-only และรอผู้ดูแลอนุมัติ | **มีขั้นตอนเชิญเฉพาะรายแล้ว ยังไม่เปิดรับสมัครทั่วไป** |
+| **ShadowPlay NEXT CBT1** | ตามนโยบายของ Account/Tester Server | ระบบอยู่อีก Repository และต้องตรวจสถานะจากเจ้าของ Server | **Repository นี้ยืนยันสถานะการเปิดรับปัจจุบันไม่ได้** |
 | **ShadowPlay NEXT OBT1** | ตั้งใจเปิดให้ผู้ใช้ทั่วไปทดสอบ | Open Beta รุ่นแรกของ NEXT | **เป้าหมาย: 1 ม.ค. 2570** |
 | **ShadowPlay NEXT 1.0** | ผู้ใช้ทั่วไปเมื่อระบบพร้อม | รุ่นที่ผ่านเกณฑ์เสถียรภาพและความเข้ากันได้ | **ยังไม่กำหนดวัน** |
 
 **CBT1 ต้องเน้นหลักฐานการทำงานจริง ไม่ใช่แค่ความตื่นเต้นจาก Trailer** โดยเฉพาะวงจรเปิด/ปิด Overlay, การส่ง Input, ความสมบูรณ์ของไฟล์วิดีโอ, ความเข้ากันได้ของ GPU/Adapter และพฤติกรรมที่แตกต่างกันตามเกม
 
-**ระบบ CBT1 แยก Invite-only ออกจากการสมัครทั่วไป:** มีขั้นตอนรับรหัสเชิญส่วนตัวสำหรับผู้ที่มี **Duluka Account เดิม** ผ่าน [เว็บไซต์ CBT1](https://nv-cbt.pages.dev/) โดยรหัสใช้ครั้งเดียว มีวันหมดอายุ และต้องให้ผู้ดูแลอนุมัติใบสมัคร **ยังปิดรับสมัคร CBT1 ทั่วไป** (`Cbt1:Enabled=false`) ส่วน Invite-only ใช้ Gate แยก ไม่ได้หมายความว่ามีตัวติดตั้ง CBT1 เปิดให้ดาวน์โหลดแล้ว อ่าน [เอกสาร Server](Server/README.md)
+**CBT1 Invite-only และการสมัครทั่วไปเป็นคนละสถานะ:** ระบบ Account/Tester Server ย้ายไปอยู่ Repository แยกแล้ว; Repository Desktop นี้ไม่มีการตั้งค่า Rollout ปัจจุบันของ Server ข้อมูล Invite/Registration ในรายงานเก่าต้องตรวจยืนยันกับผู้ดูแล Server ก่อนใช้อ้างเป็นสถานะปัจจุบัน และไม่ได้หมายความว่ามีตัวติดตั้ง CBT1 เปิดให้ดาวน์โหลดแล้ว
 
-**บัญชีผู้ใช้ไม่ใช่การสมัคร CBT1:** Source ของ Launcher มีปุ่ม **Account** เพื่อเปิด Duluka Account Portal ในเบราว์เซอร์ภายนอก (ไม่ใช่ฟอร์ม Login ภายใน CEF Launcher) ส่วน Portal ที่ใช้ฐานข้อมูลบัญชีหลักยัง **ปิดสมัครบัญชีใหม่จากภายนอกและปิดรับ CBT1 ทั่วไป** แต่มี **ขั้นตอนสมัคร CBT1 ด้วยรหัสเชิญ** สำหรับบัญชีเดิมภายใต้ Gate แยก การเปิดหน้าเว็บ/ได้ HTTP 200 ยังไม่ยืนยันว่า Login ภายนอกครบวงจรผ่านแล้ว ดู [Server](Server/README.md) และ [Launcher](Project/Launcher.Cef/README.md)
+**บัญชีผู้ใช้ไม่ใช่การสมัคร CBT1:** Source ของ Launcher มีปุ่ม **Account** เพื่อเปิด Duluka Account Portal ในเบราว์เซอร์ภายนอก (ไม่ใช่ฟอร์ม Login ภายใน CEF Launcher) นโยบายสมัครบัญชี การรับสมัคร CBT1 และการตรวจ Login ครบวงจรเป็นความรับผิดชอบของ Server Repository แยก จึงยืนยันจาก Source Desktop นี้ไม่ได้ ดู [Launcher](Project/Launcher.Cef/README.md)
 
 ---
 
@@ -152,7 +159,7 @@
 
 ---
 
-**เอกสารทุกโมดูล:** [ดัชนีเอกสาร](docs/README.md) · [รายการ README ที่ตรวจทั้งหมด](docs/README-COVERAGE-20261024.md)
+**เอกสารทุกโมดูล:** [แผนผังแอป](docs/APP-STRUCTURE.md) · [ดัชนีเอกสาร](docs/README.md) · [บัญชี README และผลตรวจลิงก์ (13 พ.ย. 2569)](docs/README-COVERAGE-20261024.md)
 
 ## สถานะ Intel Capture บน HUAWEI-MateBook — 25 ตุลาคม 2569
 
@@ -190,7 +197,7 @@
 | **Capture UI v77** | ปรับ Video Capture และ Advanced Capture ให้ใช้ NVIDIA Material components เดิม และแยก Preview/Live Controls; รายงานทดสอบ UI **32/32** พร้อมตรวจ Asset Source/Build ตรงกัน และตรวจ Geometry หน้า Advanced บน CEF บาง Viewport | หน้า Video Capture ยังไม่ผ่านภาพ/ตำแหน่งใน CEF ครบ; Pipeline Design ยังเป็น **UI Preview ไม่ได้บันทึกค่าหรือเปิด Encoder จริง** |
 | **OSC / Backend** | Audit แบบอ่านอย่างเดียวแยก Native CEF Host, NodeAPI, Container, Capture, Graphics, Gallery, Adapter และ Hook ตามเจ้าของจริง | การมี Route หรือ HTTP 200 ไม่ยืนยันผล GPU/Game Hook, การบันทึก MP4 หรือการผ่านสิทธิ์ของคำสั่งเขียน |
 
-**รายงานอ้างอิง:** [ผัง Hook และงาน Codex](Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/README.md) · [แผนวัด DX9 กระตุก](Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/docs/DX9-PERFORMANCE-VALIDATION-2026-10-25.md) · [ผลตรวจพิกเซล CEF](Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/docs/CEF-FRAME-DELIVERY-2026-10-25-v1.md) · [CEF 73 Build Gate](Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/docs/CEF73-BUILD-PREPARATION-2026-10-25-v1.md) · [Capture UI v77](Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/osc/mods/CAPTURE-UI-REDESIGN-20261025.md) · [OSC / Backend Audit](docs/osc/OSC-BACKEND-FULL-ARCHITECTURE-AUDIT-20261025.md)
+**รายงานอ้างอิงตามวันที่:** [ผัง Hook และงาน Codex](Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/README.md) · [แผนวัด DX9 กระตุก](Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/docs/DX9-PERFORMANCE-VALIDATION-2026-10-25.md) · [ผลตรวจพิกเซล CEF](Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/docs/CEF-FRAME-DELIVERY-2026-10-25-v1.md) · [CEF 73 Build Gate](Project/NVIDIA%20Adapter/OSC%20Adapter/Duluka%20Hook/docs/CEF73-BUILD-PREPARATION-2026-10-25-v1.md) · [Capture UI v77](Project/Overlay%20On-Screen%20Control/NVIDIA%20NodeAPI/osc/Module/docs/CAPTURE-UI-REDESIGN-20261025.md) · [OSC / Backend Audit](docs/osc/OSC-BACKEND-FULL-ARCHITECTURE-AUDIT-20261025.md)
 
 ---
 
