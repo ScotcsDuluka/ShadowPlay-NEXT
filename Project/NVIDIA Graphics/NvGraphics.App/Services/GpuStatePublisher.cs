@@ -11,7 +11,8 @@ public sealed class GpuStatePublishResult
     public bool Success { get; init; }
     public string Message { get; init; } = "";
     /// <summary>True when NvContainer accepted the payload. Acceptance does NOT mean
-    /// OSC delivery — the NodeAPI whitelist does not include the GPU event yet.</summary>
+    /// OSC delivery — NodeAPI validates each GPU lane against the mirrored schema
+    /// (gpuRuntimeValidation.js) before forwarding it to the OSC event bus.</summary>
     public bool AcceptedByContainer { get; init; }
 }
 
