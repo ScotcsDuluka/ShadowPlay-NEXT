@@ -9,7 +9,8 @@ const root = path.join(__dirname, '..', 'ui');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const code = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 
-function harness() {
+function harness(opts) {
+  opts = opts || {};
   const elements = Object.create(null);
   for (const hit of html.matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g)) {
     const markup = hit[0], id = hit[1];
@@ -34,6 +35,7 @@ function harness() {
     elements[id] = element;
   }
   const calls = [];
+  const warnings = [];
   let push = null;
   const state = {
     overlayApi: { running: true, ready: true },
@@ -41,6 +43,9 @@ function harness() {
     lanes: { container: true, cefOverlay: true },
     overlayEnabled: true, engineOverlay: true
   };
+  const consoleLike = opts.noAugmentation
+    ? { warn(...a) { warnings.push(a.map(String).join(' ')); }, log() {}, error() {} }
+    : console;
   const document = { getElementById: id => elements[id] || null };
   const win = {
     LauncherI18n: {
@@ -54,12 +59,12 @@ function harness() {
       onSuccess(JSON.stringify(cmd.command === 'LAUNCHER_GET_STATE' ? state : { ok: true }));
       return 1;
     },
-    __onLauncherState(fn) { push = fn; fn(state); },
-    console
+    console: consoleLike
   };
-  vm.runInNewContext(code, { window: win, document, console,
+  if (!opts.noAugmentation) win.__onLauncherState = fn => { push = fn; fn(state); };
+  vm.runInNewContext(code, { window: win, document, console: consoleLike,
     Date, Promise, JSON, setTimeout() { return 1; }, clearTimeout() {} }, { filename: 'app.js' });
-  return { elements, calls, push, state };
+  return { elements, calls, push, state, win, warnings };
 }
 
 test('every product module and system page navigates without a native service command', () => {
@@ -140,6 +145,36 @@ test('dashboard shortcut buttons navigate; capture Open Overlay reuses original 
   await Promise.resolve();
 });
 
+test('shared Open Overlay returns the same promise and one RPC while busy', async () => {
+  const h = harness();
+  assert.equal(typeof h.win.LauncherCommands.openOverlay, 'function');
+  const before = h.calls.filter(x => x.command === 'LAUNCHER_OPEN_OVERLAY').length;
+  const first = h.win.LauncherCommands.openOverlay();
+  assert.ok(first && typeof first.then === 'function');
+  assert.equal(h.win.LauncherCommands.openOverlay(), first);
+  h.elements.btnOpenOverlay.click();
+  h.elements.btnCaptureOverlay.click();
+  h.elements.btnModuleOverlay.click();
+  const after = h.calls.filter(x => x.command === 'LAUNCHER_OPEN_OVERLAY').length;
+  assert.equal(after - before, 1);
+  const response = await first;
+  assert.equal(response.ok, true);
+});
+
+test('shared Open Overlay propagates native failures without duplicate RPC', async () => {
+  const h = harness();
+  const requests = [];
+  h.win.cefQuery = function (query) {
+    requests.push(JSON.parse(query.request));
+    query.onFailure(503, 'offline');
+    return 1;
+  };
+  const first = h.win.LauncherCommands.openOverlay();
+  assert.equal(h.win.LauncherCommands.openOverlay(), first);
+  await assert.rejects(first, /503: offline/);
+  assert.equal(requests.filter(x => x.command === 'LAUNCHER_OPEN_OVERLAY').length, 1);
+});
+
 test('status is descriptive, and Settings power and engine still use original commands', async () => {
   const h = harness();
   assert.equal(h.elements.systemHealth.textContent, 'systemOnline');
@@ -170,4 +205,21 @@ test('all ID attributes unique: one bridge and one instance per native control',
   for (const id of ['btnOpenOverlay','tglOverlay','tglEngine','btnExit','bridgeState','launcherLanguage']) {
     assert.equal(ids.filter(x => x === id).length, 1);
   }
+});
+
+test('missing renderer augmentation degrades to pull-only state instead of detaching every button', () => {
+  // launcher_script.h augmentation failed to inject: __onLauncherState is
+  // undefined. The page must keep working (pull fallback + handlers) —
+  // one throw at load used to detach EVERY button (NULL-SAFE contract).
+  const h = harness({ noAugmentation: true });
+  assert.ok(h.calls.some(x => x.command === 'LAUNCHER_GET_STATE'),
+    'pull fallback still runs without augmentation');
+  assert.ok(h.warnings.some(w => w.includes('augmentation missing')),
+    'degraded mode is warned, not thrown');
+  h.elements.navCapture.click();
+  assert.equal(h.elements.viewCapture.classList.contains('active'), true,
+    'handlers registered after the push site stay attached');
+  h.elements.btnCaptureOverlay.click();
+  assert.ok(h.calls.some(x => x.command === 'LAUNCHER_OPEN_OVERLAY'),
+    'privileged actions remain wired');
 });

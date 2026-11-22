@@ -13,6 +13,7 @@ function createHarness(state) {
   const ids = Array.from(html.matchAll(/\bid="([^"]+)"/g), match => match[1]);
   let oldPowerClicks = 0, oldOverlayClicks = 0;
   const powerCommands = [];
+  let overlayCommands = 0;
   function node(id) {
     const selected = new Set();
     const handlers = Object.create(null);
@@ -45,12 +46,15 @@ function createHarness(state) {
   const win = {
     __quickState: state || null,
     cefQuery() {},
-    LauncherCommands: { setOverlayEnabled(value) { powerCommands.push(value); } },
+    LauncherCommands: {
+      setOverlayEnabled(value) { powerCommands.push(value); },
+      openOverlay() { overlayCommands++; }
+    },
     LauncherI18n: { t(key) { return key; } }
   };
   vm.runInNewContext(script,{document, window:win, setTimeout(){return 1;}, clearTimeout(){}},{filename:'quick-ui.js'});
   return {nodes,powerCard,win,powerCommands,get oldPowerClicks(){return oldPowerClicks;},
-    get oldOverlayClicks(){return oldOverlayClicks;}};
+    get oldOverlayClicks(){return oldOverlayClicks;},get overlayCommands(){return overlayCommands;}};
 }
 test('three primary tabs; no editable Core Module page',()=>{
   for (const tab of ['Power','Core','Addons']) {
@@ -100,7 +104,8 @@ test('power status uses real config flag and calls the shared power command',()=
   assert.equal(h.nodes.quickPowerState.textContent,'quickIsOn');
   assert.equal(h.nodes.quickEngineStatus.textContent,'quickServiceReady');
   h.nodes.quickOpenOverlay.click();
-  assert.equal(h.oldOverlayClicks,1);
+  assert.equal(h.overlayCommands,1);
+  assert.equal(h.oldOverlayClicks,0);
 });
 test('native module inventory differentiates installed/running/missing/unknown',()=>{
   const h=createHarness({overlayEnabled:true,overlayApi:{running:true},modules:{
