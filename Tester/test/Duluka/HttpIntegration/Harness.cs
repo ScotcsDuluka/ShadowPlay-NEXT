@@ -58,21 +58,21 @@ internal sealed class ServerApp : IDisposable
     }
 
     /// <summary>Directory that holds Duluka.Server.csproj, discovered from the
-    /// test binary upward. 2026-11-22: the server lives in its own repo, so the
-    /// current layout is a sibling tree
-    /// (…/Production - Private/ShadowPlay-NEXT-Server/Duluka.Server/); the
+    /// test binary upward. 2026-11-23: the server repo moved to C:\My Project\ShadowPlay-NEXT-Server;
+    /// the walk-up checks below stay accepted as legacy fallbacks.
+    /// retired layout (…/Production - Private/ShadowPlay-NEXT-Server/Duluka.Server/); the
     /// retired in-tree layout (…/Server/Duluka.Server/) stays accepted.</summary>
     public static string ServerProjectDir()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         for (var i = 0; i < 10 && dir is not null; i++)
         {
-            var current = Path.Combine(dir.FullName, "Production - Private", "ShadowPlay-NEXT-Server", "Duluka.Server", "Duluka.Server.csproj");
+            var current = Path.Combine(@"C:\My Project\ShadowPlay-NEXT-Server", "Duluka.Server", "Duluka.Server.csproj");
             if (File.Exists(current))
-                return Path.Combine(dir.FullName, "Production - Private", "ShadowPlay-NEXT-Server", "Duluka.Server");
-            var legacy = Path.Combine(dir.FullName, "Server", "Duluka.Server", "Duluka.Server.csproj");
+                return Path.Combine(@"C:\My Project\ShadowPlay-NEXT-Server", "Duluka.Server");
+            var legacy = Path.Combine(@"C:\My Project\ShadowPlay-NEXT-Server", "Duluka.Server", "Duluka.Server.csproj");
             if (File.Exists(legacy))
-                return Path.Combine(dir.FullName, "Server", "Duluka.Server");
+                return Path.Combine(@"C:\My Project\ShadowPlay-NEXT-Server", "Duluka.Server");
             dir = dir.Parent;
         }
         throw new InvalidOperationException("Duluka.Server.csproj not found above " + AppContext.BaseDirectory);
