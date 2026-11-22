@@ -1,0 +1,31 @@
+P4 malformed displayRects fail-closed clears — task 000017 (MATEBOOK-GLM2, 2026-11-22)
+UNAPPLIED by design: MateBook has no VS C++/CEF73 toolchain; Main approval plus AORUS
+compile acceptance required before landing. Textual applicability is proven by
+tests/osc-malformed-rects-p4-fixture.test.cjs (static fixture = not runtime proof).
+Composable with P3 (tests/p3-stale-rects-clear-on-open.patch) — independent regions.
+--- a/src/osc_main.cpp
++++ b/src/osc_main.cpp
+@@ -1856,8 +1856,21 @@
+ static void ParseDisplayRects(const std::string& req) {
+     // ดึง array หลัง "displayRects": [ {...}, ... ]
+     size_t p = req.find("\"displayRects\"");
+-    if (p == std::string::npos) return;
++    if (p == std::string::npos) {
++        // P4 (task 000017): a SET_DISPLAY_RECTS request whose payload carries
++        // no parseable list communicates no usable region - fail closed to the
++        // documented empty policy instead of retaining stale hit targets.
++        std::lock_guard<std::mutex> lock(g_ui_rects_mutex);
++        g_ui_rects.clear();
++        Log("[ui] displayRects payload malformed (no key) -> cleared to policy");
++        return;
++    }
+     size_t ab = req.find('[', p);
+-    if (ab == std::string::npos) return;
++    if (ab == std::string::npos) {
++        std::lock_guard<std::mutex> lock(g_ui_rects_mutex);
++        g_ui_rects.clear();
++        Log("[ui] displayRects payload malformed (no array) -> cleared to policy");
++        return;
++    }
+     size_t ae = req.find(']', ab);
+     if (ae == std::string::npos) ae = req.size();
