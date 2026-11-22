@@ -5,15 +5,31 @@
 #include <windows.h>
 
 #ifdef LAUNCHER_TARGET_EXE
-IDI_ICON1 ICON "..\\Assets\\NVIDIA ShadowPlay.ico"
+IDI_ICON1 ICON "..\\Assets\\NV.ico"
 #endif
 
 #define LAUNCHER_FILEVERSION 3,41,3792,61
 #define LAUNCHER_FILEVERSION_STR "3.41.3792.61\0"
 
+// Only the CBT1 resource compiler gets SHADOWPLAY_CBT1 from vcxproj.
+// Leave historical Launcher resource identity untouched in other profiles.
+#ifdef SHADOWPLAY_CBT1
+#define LAUNCHER_RC_COMPANY "Duluka Studio"
+#define LAUNCHER_RC_PRODUCT "ShadowPlay NEXT"
+#define LAUNCHER_RC_COPYRIGHT "Copyright (C) 2026 Duluka Studio"
+#else
+#define LAUNCHER_RC_COMPANY "ShadowPlay rebuild"
+#define LAUNCHER_RC_PRODUCT "NVIDIA ShadowPlay"
+#define LAUNCHER_RC_COPYRIGHT "ShadowPlay rebuild project (reference: NVIDIA GFE 3.28 owner layout)"
+#endif
+
 // BL-1: generated bl1_version.h overrides the defaults above on every build
 // (Build\Build-Config\bl1-cpp.targets - hardcore / per-project aware).
+#ifdef SHADOWPLAY_CBT1
+#include "cbt1_version.h"
+#else
 #include "bl1_version.h"
+#endif
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION LAUNCHER_FILEVERSION
@@ -36,17 +52,17 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "ShadowPlay rebuild"
+            VALUE "CompanyName", LAUNCHER_RC_COMPANY
             VALUE "FileDescription", "NVIDIA ShadowPlay Launcher (CEF host)"
             VALUE "FileVersion", LAUNCHER_FILEVERSION_STR
             VALUE "InternalName", "Launcher"
-            VALUE "LegalCopyright", "ShadowPlay rebuild project (reference: NVIDIA GFE 3.28 owner layout)"
+            VALUE "LegalCopyright", LAUNCHER_RC_COPYRIGHT
 #ifdef LAUNCHER_TARGET_EXE
             VALUE "OriginalFilename", "Launcher.exe"
 #else
             VALUE "OriginalFilename", "Launcher.dll"
 #endif
-            VALUE "ProductName", "NVIDIA ShadowPlay"
+            VALUE "ProductName", LAUNCHER_RC_PRODUCT
         END
     END
     BLOCK "VarFileInfo"
