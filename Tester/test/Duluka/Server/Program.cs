@@ -2034,10 +2034,21 @@ internal static class Program
 
     private static void DeleteDatabaseFiles(string dbPath)
     {
+        // The server's Database class uses Pooling=true: Dispose returns the
+        // connection to THIS process's pool and the file handle stays open,
+        // so an immediate File.Delete fails forever in-process. Clear the
+        // pools to release every handle, then delete (a just-stopped server
+        // process can also hold the file briefly on Windows — retry briefly).
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         foreach (var suffix in new[] { "", "-wal", "-shm" })
         {
             var p = dbPath + suffix;
-            if (File.Exists(p)) File.Delete(p);
+            if (!File.Exists(p)) continue;
+            for (var attempt = 0; ; attempt++)
+            {
+                try { File.Delete(p); break; }
+                catch (IOException) when (attempt < 9) { Thread.Sleep(300); }
+            }
         }
     }
 
@@ -2058,8 +2069,18 @@ internal static class Program
         // The DEFAULT Database:Path ("AppData/DulukaAccount.db"), resolved the
         // CWD-independent way: under the deployed application root.
         var stableDb = Path.Combine(serverBinDir, "AppData", "DulukaAccount.db");
-        var envDb = Path.Combine(serverBinDir, "AppData", "CwdEnvRel.db");
+        // SAFETY (2026-11-28): since the cutover, a database already sitting at
+        // the default location means this is a LIVE layout (the production DB
+        // root). Seeding test accounts into it pollutes production — refuse
+        // and tell the runner to use an isolated build instead.
         var stableDbPreExisted = File.Exists(stableDb);
+        if (stableDbPreExisted)
+            throw new InvalidOperationException(
+                "CWD group refuses to seed: a database already exists at " + stableDb +
+                " — that looks like a live layout. Run against an isolated build " +
+                "(set DULUKA_UNIT_TEST_SERVER_DLL, see verify-full-regression.ps1) " +
+                "or delete the leftover test database first.");
+        var envDb = Path.Combine(serverBinDir, "AppData", "CwdEnvRel.db");
         var envDbPreExisted = File.Exists(envDb);
         var unrelatedA = Path.Combine(Path.GetTempPath(), $"duluka-cwd-a-{Guid.NewGuid():N}");
         var unrelatedB = Path.Combine(Path.GetTempPath(), $"duluka-cwd-b-{Guid.NewGuid():N}");
