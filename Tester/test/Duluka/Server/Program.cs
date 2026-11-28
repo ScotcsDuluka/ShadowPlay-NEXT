@@ -1914,12 +1914,17 @@ internal static class Program
 
     private static string LocateServerProject()
     {
+        // 2026-11-23: primary location since the workspace move — the server's
+        // own repo at C:\My Project\Duluka-Server\Duluka-Account.
+        var moved = Path.Combine(@"C:\My Project\Duluka-Server\Duluka-Account", "Server", "Duluka.Server.csproj");
+        if (File.Exists(moved)) return moved;
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         for (var i = 0; i < 10 && dir is not null; i++)
         {
-            // 2026-11-22: the server lives in its own repo. Accept both the
-            // current sibling-repo layout and the retired in-tree Server/ layout.
-            var candidate = Path.Combine(dir.FullName, "Production - Private", "ShadowPlay-NEXT-Server", "Duluka.Server", "Duluka.Server.csproj");
+            // Legacy walk-ups: retired layouts, kept only as fallbacks.
+            var candidate = Path.Combine(dir.FullName, "Duluka-Server", "Duluka-Account", "Server", "Duluka.Server.csproj");
+            if (File.Exists(candidate)) return candidate;
+            candidate = Path.Combine(dir.FullName, "Production - Private", "ShadowPlay-NEXT-Server", "Duluka.Server", "Duluka.Server.csproj");
             if (File.Exists(candidate)) return candidate;
             candidate = Path.Combine(dir.FullName, "Server", "Duluka.Server", "Duluka.Server.csproj");
             if (File.Exists(candidate)) return candidate;
