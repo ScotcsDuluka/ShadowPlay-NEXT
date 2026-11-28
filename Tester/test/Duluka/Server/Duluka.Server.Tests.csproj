@@ -11,8 +11,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- 2026-11-22: the server moved to its own repo under Production - Private. -->
-    <ProjectReference Include="..\..\..\..\..\..\ShadowPlay-NEXT-Server\Duluka.Server\Duluka.Server.csproj" />
+    <!-- 2026-11-28: primary location since the workspace move — the server's
+         own repo at C:\My Project\Duluka-Server\Duluka-Account. The regression
+         runner overrides OutputPath so this reference builds into the
+         isolated bin/RegressionIsolated output, never the live layout. -->
+    <ProjectReference Include="C:\My Project\Duluka-Server\Duluka-Account\Server\Duluka.Server.csproj" />
   </ItemGroup>
 
 </Project>

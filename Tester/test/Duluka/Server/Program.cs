@@ -1695,7 +1695,10 @@ internal static class Program
         // NB: Environment.ProcessPath here is the TESTS' APPhOST exe — an
         // apphost cannot `exec` another dll (it just re-runs the tests), so
         // the real dotnet host must be resolved from the loaded runtime.
-        var serverDll = Path.Combine(serverDir, "bin", cfg, "net10.0", "Duluka.Server.dll");
+        // Isolated-regression runner support: when verify-full-regression.ps1
+        // builds a private server output, the suites must exercise THAT copy —
+        // the located project's own bin may be the live production layout.
+        var serverDll = ResolveServerDll(Path.Combine(serverDir, "bin", cfg, "net10.0", "Duluka.Server.dll"));
         Assert(File.Exists(serverDll), $"server build output missing: {serverDll}");
         var psi = new System.Diagnostics.ProcessStartInfo
         {
@@ -1912,6 +1915,12 @@ internal static class Program
         return File.Exists(host) ? host : "dotnet";
     }
 
+    private static string ResolveServerDll(string fallbackDll)
+    {
+        var isolated = Environment.GetEnvironmentVariable("DULUKA_UNIT_TEST_SERVER_DLL");
+        return !string.IsNullOrWhiteSpace(isolated) && File.Exists(isolated) ? isolated : fallbackDll;
+    }
+
     private static string LocateServerProject()
     {
         // 2026-11-23: primary location since the workspace move — the server's
@@ -2029,8 +2038,8 @@ internal static class Program
 #else
             "Release";
 #endif
-        var serverBinDir = Path.Combine(
-            Path.GetDirectoryName(LocateServerProject())!, "bin", cfg, "net10.0");
+        var serverBinDir = Path.GetDirectoryName(ResolveServerDll(Path.Combine(
+            Path.GetDirectoryName(LocateServerProject())!, "bin", cfg, "net10.0", "Duluka.Server.dll")))!;
         var serverDll = Path.Combine(serverBinDir, "Duluka.Server.dll");
         Assert(File.Exists(serverDll), $"server build output missing: {serverDll}");
 
