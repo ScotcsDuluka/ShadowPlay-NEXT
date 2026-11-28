@@ -46,8 +46,8 @@ internal static class Program
         Run("REVOKE-2: device revoke kills its sessions + blocks the key", Test_DeviceRevoke);
         Run("UNLINK-1: last-provider unlink rejected", Test_UnlinkLastProvider);
         Run("UNLINK-2: unlink non-last destroys credential + via-link sessions", Test_UnlinkNonLast);
-        Run("UNLINK-3: re-login after unlink returns to the SAME account (same device key)", Test_RelinkAfterUnlink);
-        Run("UNLINK-5: returning identity + foreign device key refused, nothing persisted", Test_RelinkForeignDeviceRefused);
+        Run("UNLINK-3: re-login after unlink refuses silent re-attach (provider_unlinked)", Test_RelinkAfterUnlink);
+        Run("UNLINK-5: returning identity after unlink refused on every device key, nothing persisted", Test_RelinkForeignDeviceRefused);
         Run("SCHEMA-1: v1 database migrates to v2, rows survive, re-link works", Test_SchemaV2Migration);
         Run("NVIDIA-1: provider reserved, no flow, no hardware identity surface", Test_NvidiaReserved);
         Run("NATIVE-1: register creates account + credential + device (canonical username)", Test_NativeRegister);
@@ -577,18 +577,22 @@ internal static class Program
 
     private static void Test_RelinkAfterUnlink()
     {
-        // Contract §6.2 (REVISED after a real-world failure report):
-        // unlinking a non-last provider must leave the provider identity
-        // RE-LINKABLE — the v1 table-level UNIQUE anchored Unlinked rows too,
-        // so every later login with that identity 500'd forever; the partial
-        // unique index (Active rows only) fixed the 500. But the OLD
-        // convergence ("fresh account") was its own bug: unlink → logout →
-        // login-again is a normal user journey, and the client arrives with
-        // the SAME device key (it persists in the local store across
-        // logout). The old contract 409'd that key forever ("This device
-        // key is already bound to another account" — while the identity was
-        // linked to NOTHING) and, with a minted key, silently stranded the
-        // old account. A returning identity must re-enter ITS OWN account.
+        // Contract evolution (2026-11-28): unlink now RETIRES the identity's
+        // silent re-entry. An ordinary LoginOrLink with an Unlinked identity is
+        // refused with provider_unlinked — a stolen device key can no longer
+        // walk back into the old home; re-linking requires the owner to log in
+        // by another provider and explicitly Link GitHub again (see Program.cs
+        // "Ordinary sign-in after Unlink must NOT reattach").
+        //
+        // §6.2 history (why this test looks the way it does): the v1
+        // table-level UNIQUE anchored Unlinked rows too, so every later login
+        // with that identity 500'd forever; the partial unique index (Active
+        // rows only) fixed the 500. The intermediate contract (silent
+        // re-entry into the same account) predates the 2026-11 security
+        // model. The §6.2 properties still asserted below: the refusal is
+        // DETERMINISTIC (never a 500), the old link row stays Unlinked as
+        // audit history, nothing is persisted by the refused call, and the
+        // device binding is left untouched.
         var f = NewFixture();
         try
         {
@@ -605,36 +609,39 @@ internal static class Program
             Assert(f.Provisioning.Unlink(account.AccountId, ghLink.LinkId).Ok, "non-last unlink succeeds");
 
             // The SAME GitHub identity + the SAME device key (the real
-            // client's state after logout) log in again — must land back on
-            // the SAME account with a fresh link period, never throw.
-            var (newLink, sameAccount, existed) = f.Provisioning.LoginOrLink(id, hash, "dev");
-            Assert(existed, "returning identity re-enters the existing account");
-            Assert(sameAccount.AccountId == account.AccountId,
-                "same account — the old home is not stranded");
-            Assert(newLink.Status == LinkStatus.Active, "new link period is active");
-            Assert(newLink.LinkId != ghLink.LinkId, "LinkId is minted fresh (immutable history preserved)");
-            Assert(newLink.AccountId == account.AccountId, "new link period belongs to the same account");
+            // client's state after logout) are REFUSED — the identity was
+            // unlinked, so no silent re-attach happens.
+            string refused = "";
+            try { f.Provisioning.LoginOrLink(id, hash, "dev"); }
+            catch (InvalidOperationException ex) { refused = ex.Message; }
+            Assert(refused == "provider_unlinked",
+                $"re-login after unlink must be provider_unlinked (got: {refused})");
 
             var old = f.Db.GetLink(ghLink.LinkId)!;
             Assert(old.Status == LinkStatus.Unlinked, "old link row stays Unlinked (audit history)");
-            Assert(f.Db.ActiveLinkCount(account.AccountId) == 2,
-                "account holds github (again) + its remaining provider");
+            Assert(f.Db.ActiveLinkCount(account.AccountId) == 1,
+                "nothing was re-attached — only the remaining provider stays active");
 
-            // The device key was REUSED, not duplicated: still exactly one
-            // live device row behind that hash, bound to the same account.
+            // The refusal is deterministic (§6.2's no-500 property lives on).
+            string again = "";
+            try { f.Provisioning.LoginOrLink(id, hash, "dev"); }
+            catch (InvalidOperationException ex) { again = ex.Message; }
+            Assert(again == "provider_unlinked", "the refusal is deterministic, never a 500");
+
+            // The device key was never re-bound or mutated by the refused calls.
             var device = f.Db.FindDeviceByKeyHash(hash);
             Assert(device is not null && device.AccountId == account.AccountId,
-                "device binding survives the unlink → login round trip");
+                "device binding survives, untouched by the refused attempts");
         }
         finally { f.Dispose(); }
     }
 
     private static void Test_RelinkForeignDeviceRefused()
     {
-        // A returning (unlinked-history) identity may not be dragged onto a
-        // device key bound to a DIFFERENT account: refused BEFORE any
-        // persistence — no new link period, no account churn. Its own key
-        // still gets it home.
+        // Contract evolution (2026-11-28): a returning identity whose latest
+        // link is Unlinked is refused with provider_unlinked BEFORE any device
+        // consideration — same key, foreign key, does not matter. Nothing is
+        // persisted by a refused call, on either home.
         var f = NewFixture();
         try
         {
@@ -657,23 +664,28 @@ internal static class Program
             f.Db.AddLink(second);
             Assert(f.Provisioning.Unlink(accountB.AccountId, linkB.LinkId).Ok, "non-last unlink succeeds");
 
-            // The unlinked identity tries the FOREIGN device key → refused,
-            // and NOTHING is persisted (no fresh link period on either home).
+            // The unlinked identity tries the FOREIGN device key → refused
+            // (provider_unlinked fires before device consideration) and
+            // NOTHING is persisted on either home.
             var code = "";
             try { f.Provisioning.LoginOrLink(identityB, hashX, "dev-X"); }
             catch (InvalidOperationException ex) { code = ex.Message; }
-            Assert(code == "device_key_in_use",
-                $"returning identity + foreign key must be device_key_in_use (got: {code})");
+            Assert(code == "provider_unlinked",
+                $"returning unlinked identity must be provider_unlinked (got: {code})");
             Assert(f.Db.ActiveLinkCount(accountB.AccountId) == 1,
                 "no link period was opened by the refused login (account B)");
             Assert(f.Db.ActiveLinkCount(accountX.AccountId) == 1,
                 "no link period was opened by the refused login (account X)");
 
-            // Its OWN key still gets it home — the same account, key reused.
-            var (home, homeAccount, existed) = f.Provisioning.LoginOrLink(identityB, hashB, "dev-B");
-            Assert(existed && homeAccount.AccountId == accountB.AccountId,
-                "own key returns the identity to its own account");
-            Assert(home.Status == LinkStatus.Active, "home link period active");
+            // Its OWN key is refused the same way — unlink retired the
+            // identity's silent re-entry on every device key.
+            var own = "";
+            try { f.Provisioning.LoginOrLink(identityB, hashB, "dev-B"); }
+            catch (InvalidOperationException ex) { own = ex.Message; }
+            Assert(own == "provider_unlinked",
+                $"own key after unlink must also be provider_unlinked (got: {own})");
+            Assert(f.Db.ActiveLinkCount(accountB.AccountId) == 1,
+                "still nothing persisted by the second refused call");
         }
         finally { f.Dispose(); }
     }
