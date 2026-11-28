@@ -817,29 +817,46 @@ internal static class Groups
                 "RACE-5: no silent merge — one active link row total");
         });
 
-        r.Run("RACE-6 re-login with a PREVIOUSLY UNLINKED identity returns to the SAME account", () =>
+        r.Run("RACE-6 re-login with a PREVIOUSLY UNLINKED identity refused (provider_unlinked), nothing persisted", () =>
         {
             // v1's table-level UNIQUE(ProviderKey, ProviderUserId) made a
             // re-login with a previously unlinked identity a permanent 500.
-            // Schema v2 anchored uniqueness on ACTIVE rows only. The v2-era
-            // "fresh account" convergence was its own bug (unlink → logout
-            // → login-again is a normal journey: it 409'd the still-bound
-            // device key forever and stranded the old home) — the contract
-            // was revised: a returning identity re-enters ITS OWN account.
+            // Schema v2 anchored uniqueness on ACTIVE rows only (no more 500).
+            // Contract evolution (2026-11-28): the intermediate silent
+            // re-entry ("returning identity re-enters ITS OWN account") is
+            // retired — unlink now REVOKES the identity's silent walk-back.
+            // A stolen device key can no longer re-enter the old home; the
+            // owner must sign in by another provider and explicitly Link
+            // again (see Program.cs "Ordinary sign-in after Unlink must NOT
+            // reattach").
             using var store = new StoreRaces.Store();
             var identity = new GitHubIdentity(ProviderKeys.GitHub, "relink-identity", "re@example.test", "re");
             var (_, acc1, _) = store.Provisioning.LoginOrLink(identity, Secrets.Sha256Hex(Secrets.NewToken("devk_")), "d1");
             var link = store.Db.LinksForAccount(acc1.AccountId).Single();
             store.Db.Unlink(link.LinkId, DateTimeOffset.UtcNow); // direct store unlink (last-provider guard bypassed on purpose)
-            var (link2, acc2, existed2) = store.Provisioning.LoginOrLink(identity, Secrets.Sha256Hex(Secrets.NewToken("devk_")), "d2");
-            ServerApp.Assert(existed2 == true, "RACE-6: returning identity re-enters the existing account");
-            ServerApp.Assert(acc2.AccountId == acc1.AccountId, "RACE-6: re-login lands on the SAME account (no stranded home)");
+
+            string refused = "";
+            try
+            {
+                store.Provisioning.LoginOrLink(identity, Secrets.Sha256Hex(Secrets.NewToken("devk_")), "d2");
+            }
+            catch (InvalidOperationException ex) { refused = ex.Message; }
+            ServerApp.Assert(refused == "provider_unlinked",
+                $"RACE-6: re-login after unlink must be provider_unlinked (got: {refused})");
             ServerApp.Assert(store.Db.GetLink(link.LinkId)!.Status == "Unlinked", "RACE-6: old row stays Unlinked");
-            ServerApp.Assert(link2.LinkId != link.LinkId && link2.AccountId == acc1.AccountId,
-                "RACE-6: fresh link period minted on the same account");
-            ServerApp.Assert(store.Db.ActiveLinkCount(acc2.AccountId) == 1, "RACE-6: the account holds exactly one active link again");
-            ServerApp.Assert(store.Scalar("SELECT COUNT(*) FROM AccountProviderLink WHERE Status='Active'") == "1",
-                "RACE-6: unique anchor holds over active rows");
+            ServerApp.Assert(store.Db.ActiveLinkCount(acc1.AccountId) == 0,
+                "RACE-6: nothing was re-attached — no link period minted by the refused call");
+            ServerApp.Assert(store.Scalar("SELECT COUNT(*) FROM AccountProviderLink WHERE Status='Active'") == "0",
+                "RACE-6: no active row exists for the retired identity");
+
+            // Deterministic refusal (the original no-500 property lives on).
+            string again = "";
+            try
+            {
+                store.Provisioning.LoginOrLink(identity, Secrets.Sha256Hex(Secrets.NewToken("devk_")), "d3");
+            }
+            catch (InvalidOperationException ex) { again = ex.Message; }
+            ServerApp.Assert(again == "provider_unlinked", "RACE-6: the refusal is deterministic, never a 500");
         });
     }
 
