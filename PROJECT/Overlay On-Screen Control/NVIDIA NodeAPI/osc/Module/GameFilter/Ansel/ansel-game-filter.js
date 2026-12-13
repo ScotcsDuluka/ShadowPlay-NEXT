@@ -102,6 +102,11 @@
       camera.__dulukaNativePreset = camera.__dulukaNativePresets ? state.preset : null;
       camera.__dulukaNativeEffectsOn = camera.__dulukaNativePresets &&
         state.enabled !== false && state.effectsEnabled !== false;
+      var root = document.documentElement;
+      if (root && root.setAttribute && root.removeAttribute) {
+        if (camera.__dulukaNativePresets && !camera.__dulukaNativeEffectsOn) root.setAttribute("data-duluka-style-off", "true");
+        else root.removeAttribute("data-duluka-style-off");
+      }
     }
     function nativeFingerprint(state) {
       return JSON.stringify([state.pid, state.session, state.generation,
@@ -149,11 +154,19 @@
     // Only the currently open editor is synchronized continuously. A native
     // readback is authoritative; browser-local savedConfigs must not replay
     // stale values on the next currentFilter notification.
-    function reconcileNativeSnapshot(camera, state) {
+    function setPendingStyle(camera, token) {
+      camera.__dulukaPendingStyle = token;
+      var root = document.documentElement;
+      if (!root || !root.setAttribute || !root.removeAttribute) return;
+      if (token) root.setAttribute('data-duluka-style-pending', 'true');
+      else root.removeAttribute('data-duluka-style-pending');
+    }
+    function reconcileNativeSnapshot(camera, state, forceControllerSync) {
+      if (camera.__dulukaPendingStyle && !forceControllerSync) return;
       if (!camera.__dulukaNativePresets || !state || !Array.isArray(state.stack) ||
           !Array.isArray(state.filters)) return;
       var fingerprint = nativeFingerprint(state);
-      if (camera.__dulukaLiveFingerprint === fingerprint) return;
+      if (!forceControllerSync && camera.__dulukaLiveFingerprint === fingerprint) return;
       var active = state.preset && state.preset.activeSlot;
       var enabled = state.enabled !== false && state.effectsEnabled !== false;
       var element = document.querySelector && document.querySelector('mods-menu');
@@ -175,8 +188,11 @@
       var slot;
       if (sameStack) {
         slot = previous;
+        var filterModels = new Map((slot.filters || []).map(function (model) {
+          return [model.id, model];
+        }));
         state.filters.forEach(function (filter) {
-          var model = slot.filters && slot.filters.filter(function (f) { return f.id === filter.id; })[0];
+          var model = filterModels.get(filter.id);
           if (!model) return;
           (filter.controls || []).forEach(function (attribute) {
             if (Array.isArray(attribute.currentValue))
@@ -185,15 +201,19 @@
         });
       } else {
         slot = syncNativeSlot(camera, state, active - 1);
-        if (control && slot) {
-          control.slot = slot; control.slots = camera.modsSlots;
-          control.filters = slot.filters; control.activeFilterStack = slot.activeFilterStack;
-          control.activeFilter = slot.activeFilter; control.activeIndex = slot.activeIndex;
-          control.selectedFilter = slot.selectedFilter;
-        }
       }
-      if (slot && typeof camera.getCurrentFilterAttribute === 'function') {
-        state.stack.forEach(function (_, idx) { camera.getCurrentFilterAttribute(idx); });
+      if (control && slot && (!sameStack || forceControllerSync)) {
+        control.slot = slot; control.slots = camera.modsSlots;
+        control.filters = slot.filters; control.activeFilterStack = slot.activeFilterStack;
+        control.activeFilter = slot.activeFilter; control.activeIndex = slot.activeIndex;
+        control.selectedFilter = slot.selectedFilter;
+      }
+      // Collapsed filters request controls when opened, not on every heartbeat.
+      var visibleIndex = control && Number.isInteger(control.activeIndex)
+        ? control.activeIndex : slot && slot.activeIndex;
+      if (slot && visibleIndex >= 0 && visibleIndex < state.stack.length &&
+          typeof camera.getCurrentFilterAttribute === 'function') {
+        camera.getCurrentFilterAttribute(visibleIndex);
       }
     }
     function canReuseMods(camera) {
@@ -598,18 +618,51 @@
     if (!window.__dulukaSupportedGameGateInstalled) {
       window.__dulukaSupportedGameGateInstalled = true;
       var checkingGame = false;
+      var boundEditor = null;
+      function rebindEditor(camera, state, previous, previousExe) {
+        if (!state || state.connected !== true || !Number.isInteger(state.pid) || state.pid <= 0 ||
+            typeof state.session !== 'string' || !Number.isInteger(state.generation) || !state.executable) return;
+        var identity = JSON.stringify([state.pid, state.session, state.generation]);
+        if (!boundEditor) {
+          if (!previous || previousExe !== state.executable) return;
+          var old = JSON.parse(previous);
+          if (old[0] !== state.pid) return;
+          boundEditor = {identity:previous,pid:old[0],executable:previousExe};
+        }
+        if (boundEditor.identity === identity || boundEditor.pid !== state.pid ||
+            boundEditor.executable !== state.executable) return;
+        return $injector.get('$http').post('/NvCamera/v.1.0/Capture/Control', {capture:true,
+          expectedSession:state.session, expectedGeneration:state.generation},
+          {headers:{'x-ansel-game-pid':String(state.pid)},timeout:2500}).then(function (reply) {
+          if (reply.data && reply.data.success === true && camera.__dulukaModsRuntime === identity)
+            boundEditor = {identity:identity,pid:state.pid,executable:state.executable};
+        }, function () { /* A later heartbeat can rebind; do not replay a write. */ });
+      }
       function checkSupportedGame() {
         if (checkingGame) return;
         checkingGame = true;
         var inEditor = $injector.get('$state').current.name === 'mods';
+        var requestCamera = $injector.get('nvCameraService');
+        var readStyleRevision = requestCamera.__dulukaStyleRevision;
+        var readDuringSwitch = !!requestCamera.__dulukaPendingStyle;
+        function superseded() {
+          return readDuringSwitch || readStyleRevision !== requestCamera.__dulukaStyleRevision;
+        }
+        if (!inEditor) boundEditor = null;
         // Native-only refresh while editing. Main-menu checks continue using
         // the cheap cached state instead of rescanning all shader uniforms.
         var url = '/Duluka/v.1.0/GameFilter/State' + (inEditor ? '?refresh=1' : '');
         $injector.get('$http').get(url, {cache:false,timeout:2500}).then(function (response) {
           var camera = $injector.get('nvCameraService');
+          if (superseded()) return;
+          var previous = camera.__dulukaModsRuntime, previousExe = camera.__dulukaModsExecutable;
           rememberRuntime(camera, response.data);
-          if (inEditor) reconcileNativeSnapshot(camera, response.data);
+          if (inEditor) {
+            reconcileNativeSnapshot(camera, response.data);
+            return rebindEditor(camera, response.data, previous, previousExe);
+          }
         }, function () {
+          if (superseded()) return;
           rememberRuntime($injector.get('nvCameraService'), null);
           var state = $injector.get('$state');
           if (state.current && (state.current.name === 'mods' || state.current.name === 'nvcamera')) {
@@ -673,6 +726,21 @@
       data[state.executable] = { lastSlot: 0, modsIsEnabled: true };
       $injector.get('oscDisplayService').setLocalStorage('ModsDataStorage', JSON.stringify(data));
     }
+    function readFreshFreestyleState($http) {
+      function read() {
+        return $http.get('/Duluka/v.1.0/GameFilter/State?refresh=1', { cache: false, timeout: 2500 });
+      }
+      // ReShade can replace the runtime while the game recreates its renderer.
+      // Retry a read once; never retry mutations, enroll a game, or trust stale state.
+      return read().then(null, function (error) {
+        var code = error && error.data && error.data.code;
+        if (error && ((error.status === 503 && (code === 'ANSEL_UNAVAILABLE' || code === 'ANSEL_DISCONNECTED')) ||
+            (error.status === 504 && code === 'ANSEL_TIMEOUT') ||
+            (error.status === -1 && error.xhrStatus === 'timeout'))) return read();
+        throw error;
+      });
+    }
+
     function runWithOfflineAvailability(invoke, context, args, $injector) {
       // The legacy UI uses NVIDIA cloud allowlists to gate entry. A connected
       // local ReShade runtime is the authority for our adapter instead. Do not
@@ -680,7 +748,7 @@
       var $http = $injector.get('$http');
       // On a cold entry, prefer the current ReShade INI over a previous OSC
       // cache. Prepared fast-reopens still avoid redundant shader scans.
-      return $http.get('/Duluka/v.1.0/GameFilter/State?refresh=1', { cache: false, timeout: 2500 }).then(function (response) {
+      return readFreshFreestyleState($http).then(function (response) {
         if (!response.data || response.data.connected !== true) {
           rememberRuntime($injector.get('nvCameraService'), null);
           return supportedGameRequired();
@@ -699,7 +767,7 @@
             camera.anselInitialSlot = null;
           }
         }
-        return (response.data.enabled ? $injector.get('$q').when(true) : camera.setModsStatusToNvcamera(true)).then(function () {
+        return (response.data.enabled || camera.__dulukaNativePresets ? $injector.get('$q').when(true) : camera.setModsStatusToNvcamera(true)).then(function () {
           return camera.checkReshadeSupport();
         }).then(function () {
           return invokeWithLocalAvailability(invoke, context, args, $injector);
@@ -890,7 +958,9 @@
         if (!$delegate.__dulukaNativePresets) return applyNativePreset.apply(this, arguments);
         var click = $delegate.__dulukaPresetClick;
         $delegate.__dulukaPresetClick = null;
-        if (!slot && (!click || !click.off)) return $delegate.modsActiveSlot;
+        // Opening the menu is read-only. Require an explicit matching style action.
+        if (!click || (slot ? click.off || click.slot !== slot.id : !click.off))
+          return $delegate.modsActiveSlot;
         var previous = $delegate.modsActiveSlot;
         var action, payload;
         if (!slot) {
@@ -902,6 +972,9 @@
           $delegate.modsActiveSlot = slot;
           $delegate.lastSlot = $delegate.lastActiveSlot = slot.id - 1;
         } else return previous;
+        var pendingStyle = {};
+        $delegate.__dulukaStyleRevision = ($delegate.__dulukaStyleRevision || 0) + 1;
+        setPendingStyle($delegate, pendingStyle);
         var queue = $delegate.__dulukaPresetQueue || $injector.get('$q').when(true);
         var task = queue.catch(function () { return true; }).then(function () {
           return $injector.get('$http').post('/Duluka/v.1.0/GameFilter/Preset/' + action, payload);
@@ -926,11 +999,10 @@
             if (index >= 0) data[game].lastSlot = index;
             $injector.get('oscDisplayService').setLocalStorage('ModsDataStorage', JSON.stringify(data));
           }
-          if (slot) {
-            var synced = syncNativeSlot($delegate, state, slot.id - 1);
-            if (synced) state.stack.forEach(function (_, idx) {
-              $delegate.getCurrentFilterAttribute(idx);
-            });
+          if ($delegate.__dulukaPendingStyle === pendingStyle) {
+            // Render only the acknowledged native snapshot, never preview/local slots.
+            if (slot) reconcileNativeSnapshot($delegate, state, true);
+            else reconcileNativeSnapshot($delegate, Object.assign({}, state, {effectsEnabled:false}), true);
           }
           return true;
         }).catch(function (error) {
@@ -954,6 +1026,8 @@
                 'The game did not accept this preset. Check the game folder permissions.'),
                 group:'reshade-preset-error',icon:'\\uE940'});
           return false;
+        }).finally(function () {
+          if ($delegate.__dulukaPendingStyle === pendingStyle) setPendingStyle($delegate, null);
         });
         $delegate.__dulukaPresetQueue = task;
         return slot;

@@ -5,7 +5,7 @@ param(
     [switch]$Clean,
     [switch]$NoBuild,
     [switch]$Strict,
-    [ValidateSet('All', 'Capture')]
+    [ValidateSet('All', 'Capture', 'Shell')]
     [string]$Module = 'All',
     [string]$QsvNativePackageDirectory = '',
     [switch]$RequireNativeQsv,
@@ -14,6 +14,17 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+
+# Shell is a compile/verification lane only; it cannot stage to CBT1 or Production.
+if ($Module -eq 'Shell') {
+    if (-not $Dest) { throw '-Module Shell requires -Dest D:\ShadowPlay-NEXT\Build-Validation\<new folder>.' }
+    if ($Clean -or $NoBuild -or $AllowProductionStage -or $AllowCBT1Stage -or $QsvNativePackageDirectory -or $RequireNativeQsv) {
+        throw '-Module Shell does not allow staging, cleaning, cached outputs or QSV package flags.'
+    }
+    & (Join-Path $PSScriptRoot 'Build-CBT1Shell.ps1') -Dest $Dest
+    exit $LASTEXITCODE
+}
 
 # Both -Module All and -Module Capture can write directly to the installed
 # Runtime. No default command should mutate Production simply by being run.
@@ -91,6 +102,22 @@ while ($pathToInspect -and $pathToInspect.Length -ge $guardRepo.Length) {
     $parent = Split-Path -Parent $pathToInspect
     if (-not $parent -or $parent -eq $pathToInspect) { break }
     $pathToInspect = $parent
+}
+
+
+# Full and Capture lanes must not use archive copies or begin a partial build.
+# The Shell lane returned above and intentionally does not depend on these owners.
+$captureInputs = @(
+    'PROJECT\NVIDIA Capture\NVIDIA Capture.vbproj',
+    'PROJECT\FFmpeg\ffmpeg.exe',
+    'PROJECT\FFmpeg\ffprobe.exe'
+)
+$missingCaptureInputs = @($captureInputs | Where-Object {
+    -not (Test-Path -LiteralPath (Join-Path $guardRepo $_) -PathType Leaf)
+})
+if ($missingCaptureInputs.Count -gt 0) {
+    throw ('Active Capture build inputs missing: ' + ($missingCaptureInputs -join ', ') +
+        '. Archive copies are not staged. Use -Module Shell with a fresh D: validation folder to compile the available owners.')
 }
 
 if ($Module -eq 'Capture') {

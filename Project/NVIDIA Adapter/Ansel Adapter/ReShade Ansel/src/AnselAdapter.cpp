@@ -130,10 +130,20 @@ struct ReShadeRuntime final : Runtime {
             throw Failure(409, "PRESET_NOT_SELECTED", "Select a game-local preset before saving");
         runtime->save_current_preset();
     }
+    static bool internal_technique(api::effect_runtime *owner, api::effect_technique technique) {
+        bool forced = false;
+        if (owner->get_annotation_bool_from_technique(technique, "enabled", &forced, 1))
+            return forced;
+        int32_t forcedInteger = 0;
+        return owner->get_annotation_int_from_technique(technique, "enabled", &forcedInteger, 1)
+            && forcedInteger != 0;
+    }
     Json catalog() override {
         techniques.clear(); uniforms.clear();
         Json filters = Json::array();
         runtime->enumerate_techniques(nullptr, [&](auto *r, api::effect_technique technique) {
+            // Forced shader passes are owned by ReShade, not the editable preset.
+            if (internal_technique(r, technique)) return;
             char effect[4096]{}, name[1024]{}, label[1024]{};
             r->get_technique_effect_name(technique, effect);
             r->get_technique_name(technique, name);
@@ -293,13 +303,21 @@ struct ReShadeRuntime final : Runtime {
         return result;
     }
     void reorder(const std::vector<std::string> &ids) override {
-        std::vector<api::effect_technique> order;
-        for (const auto &id : ids) order.push_back(techniques.at(id));
-        // ReShade requires a complete permutation, including disabled techniques.
-        runtime->enumerate_techniques(nullptr, [&](auto *, api::effect_technique t) {
-            if (std::none_of(order.begin(), order.end(), [&](auto existing) { return existing.handle == t.handle; })) order.push_back(t);
+                std::vector<api::effect_technique> order, editable;
+        for (const auto &id : ids) editable.push_back(techniques.at(id));
+        runtime->enumerate_techniques(nullptr, [&](auto *r, api::effect_technique t) {
+            order.push_back(t);
+            if (!internal_technique(r, t) &&
+                std::none_of(editable.begin(), editable.end(), [&](auto existing) { return existing.handle == t.handle; }))
+                editable.push_back(t);
         });
+        // Keep the engine-owned passes at their existing positions while
+        // supplying the complete permutation required by ReShade.
+        size_t next = 0;
+        for (auto &t : order)
+            if (!internal_technique(runtime, t)) t = editable.at(next++);
         if (!order.empty()) runtime->reorder_techniques(order.size(), order.data());
+runtime->reorder_techniques(order.size(), order.data());
     }
 };
 

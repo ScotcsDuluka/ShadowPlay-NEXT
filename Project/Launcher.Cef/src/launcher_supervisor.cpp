@@ -380,7 +380,14 @@ bool LauncherSupervisor::SendOpenOverlay() {
       LogLine("OPEN OVERLAY (CEF): chain down - starting");
       StartEngineOverlayChain();
     }
-    if (!launcherutil::WaitForTcpPort(59013, 500)) return false;
+    // A stale OSC presenter can keep :59013 open after its :59011 API
+    // backend has dropped. Do not report OPEN success for a partial chain.
+    // Recheck BOTH ports after startup, before sending any /show intent.
+    if (!launcherutil::IsTcpPortOpen(59011) ||
+        !launcherutil::WaitForTcpPort(59013, 500)) {
+      LogLine("OPEN OVERLAY (CEF) rejected: API or presenter port not ready");
+      return false;
+    }
     // A concurrent power-off or mode switch may have happened during the
     // backend wait: do not let this old request reopen a closed overlay.
     if (stop_ ||
