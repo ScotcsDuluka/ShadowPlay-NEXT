@@ -420,6 +420,15 @@ async function scenario(existing, coldStart) {
   camera.modsSlots=[1,2,3,4].map(id=>({id,filters:[],activeFilterStack:[]}));
   camera.persistSlots.Game=camera.modsSlots;
   const secondIniSlot=camera.modsSlots[1];
+  camera.modsActiveSlot=undefined;
+  camera.__dulukaNativeEffectsOn=false;
+  camera.__dulukaPresetClick=null;
+  assert.strictEqual(camera.applySlot(secondIniSlot),undefined,"opening in Off restored a preset");
+  assert.strictEqual(nativeRequests.length,0,"initialization posted a preset request");
+  selectStyle(0);
+  assert.strictEqual(camera.applySlot(secondIniSlot),undefined,"mismatching click posted a preset");
+  assert.strictEqual(nativeRequests.length,0);
+  selectStyle(1);
   assert.strictEqual(camera.applySlot(secondIniSlot),secondIniSlot,
     'native preset switch broke the synchronous NVIDIA slot API');
   assert.strictEqual(await camera.__dulukaPresetQueue,true);
@@ -465,14 +474,24 @@ async function scenario(existing, coldStart) {
   await new Promise(resolve=>setImmediate(resolve));
   assert.strictEqual(camera.modsSlots[1].activeFilterStack.length,0,
     'external ReShade technique removal left a stale OSC filter row');
-  services.$http.get=originalNativeGet;
-  services.$state.current.name='main.main-menu';
+  let finishStaleStyle;
+  const staleState=Object.assign({},nativeState,{stack:['fx']});
+  services.$http.get=url=>url.indexOf('/GameFilter/State')>=0
+    ? new Promise(resolve=>{finishStaleStyle=resolve;}) : originalNativeGet(url);
+  checkGame();
+  nativeState.effectsEnabled=false;
   selectStyle(3);
   camera.applySlot(undefined);
   assert.strictEqual(await camera.__dulukaPresetQueue,true);
   assert.strictEqual(nativeRequests[1].url,'/Duluka/v.1.0/GameFilter/Preset/Toggle');
   assert.strictEqual(nativeRequests[1].body.enabled,false,
     'Off cleared the INI stack instead of temporarily disabling effects');
+  finishStaleStyle({data:staleState});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.strictEqual(camera.modsActiveSlot,undefined,'an older heartbeat restored a previous style after Off');
+  assert.strictEqual(camera.__dulukaNativeEffectsOn,false,'an older heartbeat overwrote the acknowledged Off state');
+  services.$http.get=originalNativeGet;
+  services.$state.current.name='main.main-menu';
   // ReShade may disconnect between the click and native preset acknowledgement.
   // An optimistic slot change must never persist or display a fake selection.
   const savedChoiceBeforeFailure=store.DulukaModsSelectionStorage;
@@ -498,6 +517,8 @@ async function scenario(existing, coldStart) {
   camera.__anselConnected=true;
   services.$http.post=()=>Promise.reject({status:409,
     data:{code:'BRIDGE_DISABLED',message:'Bridge is disabled'}});
+  camera.__dulukaModsExecutable='Game';
+  selectStyle(0);
   camera.applySlot(camera.modsSlots[0]);
   assert.strictEqual(await camera.__dulukaPresetQueue,false,
     'code-only bridge error incorrectly accepted a preset');

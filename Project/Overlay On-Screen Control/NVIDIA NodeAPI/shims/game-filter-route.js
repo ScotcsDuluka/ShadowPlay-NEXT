@@ -239,7 +239,7 @@ function mount(app, io, options) {
       if (route === '/GetNvCameraConfig') return res.json({ enabled: last ? last.enabled : true, ipcEnabled: true, freestyleEnabled: true });
       if (route === '/IPC' || route === '/Language' || route === '/GameEngine' || route === '/uiReady') return res.json({ success: true });
       if (!bridgeEnabled()) {
-        if (route === '/GetAvailable') return res.json({available:false});
+        if (route === '/GetAvailable') return res.json({available:false, features: []});
         if (route === '/ReshadeSupported') return res.json({reshadeSupported:false});
         if (route === '/GetFreestyleSupport') return res.json({freestyleWhitelisted:false,anselWhitelisted:false,supported:false});
         if (route === '/State') return res.status(503).json({connected:false,code:'BRIDGE_DISABLED',message:'ReShade connection is disabled in Game Filter settings'});
@@ -279,7 +279,7 @@ function mount(app, io, options) {
         }
         if (route === '/ReshadeSupported') return res.json({ reshadeSupported: false });
         if (route === '/GetFreestyleSupport') return res.json({ freestyleWhitelisted: false, anselWhitelisted: false, supported: false });
-        if (route === '/GetAvailable') { emit({ type: 'available', features: [] }); return res.json({ available: false }); }
+        if (route === '/GetAvailable') { emit({ type: 'available', features: [] }); return res.json({ available: false, features: [] }); }
         if (route === '/State') return res.status(error.status || 503).json({ connected: false, code: error.code, message: error.message });
         throw error;
       }
@@ -291,7 +291,7 @@ function mount(app, io, options) {
       if (route === '/GetFreestyleSupport') return res.json({ freestyleWhitelisted: true, anselWhitelisted: false, supported: true });
       if (route === '/GetAvailable') {
         emit({ type: 'available', features: ['mods', 'allowOffline'] });
-        return res.json({ available: true });
+        return res.json({ available: true, features: ['mods', 'allowOffline'] });
       }
       if (route === '/GetIntegration') return res.json({ integrated: true });
       if (route === '/GetProcessInfo') {
@@ -306,10 +306,16 @@ function mount(app, io, options) {
       if (route === '/Capture/Control') {
         if (typeof body.capture !== 'boolean') throw failure(400, 'INVALID_ARGUMENT', 'capture must be a boolean');
         // This is the filter-editing session only, not photography/game pausing.
+        if (body.capture && (body.expectedSession !== undefined || body.expectedGeneration !== undefined)) {
+          if (!pid || typeof body.expectedSession !== 'string' || !Number.isInteger(body.expectedGeneration))
+            throw failure(400, 'INVALID_ARGUMENT', 'A complete runtime identity is required');
+          if (state.pid !== pid || state.session !== body.expectedSession || state.generation !== body.expectedGeneration)
+            throw failure(409, 'STALE_SESSION', 'The game runtime changed again');
+        }
         editingTarget = body.capture ? target : null;
         needsSession = false;
         emit({ type: 'captureControlChange', capture: 1 });
-        return res.json({ success: true });
+        return res.json({ success: true, capture: 1 });
       }
       if (route === '/Preset/Select' || route === '/Preset/Save' || route === '/Preset/Toggle') {
         if (req.method !== 'POST') throw failure(405, 'METHOD_NOT_ALLOWED', 'POST is required');
