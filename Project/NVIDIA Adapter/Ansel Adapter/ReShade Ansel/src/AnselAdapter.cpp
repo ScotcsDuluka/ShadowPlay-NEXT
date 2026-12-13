@@ -317,7 +317,6 @@ struct ReShadeRuntime final : Runtime {
         for (auto &t : order)
             if (!internal_technique(runtime, t)) t = editable.at(next++);
         if (!order.empty()) runtime->reorder_techniques(order.size(), order.data());
-runtime->reorder_techniques(order.size(), order.data());
     }
 };
 

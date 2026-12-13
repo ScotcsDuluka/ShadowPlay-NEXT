@@ -35,7 +35,11 @@ foreach($rel in $groups){
 # Config comes from the build-path map, never a literal Build\...\Build-DEV path.
 . (Join-Path $PSScriptRoot 'CBT1.BuildPaths.ps1')
 $paths=Get-Cbt1BuildPaths $src
-$shared=@('PROJECT\NVIDIA Adapter\OSC Adapter\Duluka Hook\include\osc_frame_bridge.h','Directory.Build.props','Directory.Build.targets')+@($paths.manifest,$paths.msbuildStampProps,$paths.nativeCppTargets)
+$shared=@(
+ (Join-Path $src 'PROJECT\NVIDIA Adapter\OSC Adapter\Duluka Hook\include\osc_frame_bridge.h'),
+ (Join-Path $src 'Directory.Build.props'),
+ (Join-Path $src 'Directory.Build.targets'),
+ $paths.manifest,$paths.msbuildStampProps,$paths.nativeCppTargets)
 foreach($abs in $shared){
  $rel=$abs.Substring($src.Length+1);$b=Join-Path $copy $rel;[IO.Directory]::CreateDirectory((Split-Path -Parent $b))>$null
  Copy-Item -LiteralPath $abs -Destination $b
