@@ -32,9 +32,13 @@ foreach($rel in $groups){
  & robocopy.exe $a $b /E /XJ /R:0 /W:0 /NFL /NDL /NJH /NJS /NP /XD bin obj Logs archive node_modules .git PreviousVersions PendingUpdates /XF '*.user' '*.pfx' '*.key' '*.env' '*.bak' '*.log' 'game-filter-settings.json' 'shadowplay-settings.json' 'pairing-secret*' | Out-Null
  if($LASTEXITCODE -ge 8){throw "Snapshot copy failed: $rel"}
 }
-foreach($rel in @('PROJECT\NVIDIA Adapter\OSC Adapter\Duluka Hook\include\osc_frame_bridge.h','Directory.Build.props','Directory.Build.targets','Build\Config-Build\Build-DEV\cbt1.version.props','Build\Config-Build\Build-DEV\cbt1-cpp.targets')){
- $b=Join-Path $copy $rel;[IO.Directory]::CreateDirectory((Split-Path -Parent $b))>$null
- Copy-Item -LiteralPath (Join-Path $src $rel) -Destination $b
+# Config comes from the build-path map, never a literal Build\...\Build-DEV path.
+. (Join-Path $PSScriptRoot 'CBT1.BuildPaths.ps1')
+$paths=Get-Cbt1BuildPaths $src
+$shared=@('PROJECT\NVIDIA Adapter\OSC Adapter\Duluka Hook\include\osc_frame_bridge.h','Directory.Build.props','Directory.Build.targets')+@($paths.manifest,$paths.msbuildStampProps,$paths.nativeCppTargets)
+foreach($abs in $shared){
+ $rel=$abs.Substring($src.Length+1);$b=Join-Path $copy $rel;[IO.Directory]::CreateDirectory((Split-Path -Parent $b))>$null
+ Copy-Item -LiteralPath $abs -Destination $b
 }
 $pack=@('system.management','microsoft.windows.cswin32','microsoft.windows.sdk.win32docs','microsoft.windows.sdk.win32metadata','microsoft.windows.wdk.win32metadata','microsoft.windows.sdk.net.ref','microsoft.netcore.app.host.win-x64','microsoft.netcore.app.host.win-x86','microsoft.netcore.app.ref','microsoft.windowsdesktop.app.ref')
 foreach($id in $pack){

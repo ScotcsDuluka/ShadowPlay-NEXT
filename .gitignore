@@ -166,3 +166,23 @@ Project/NVIDIA Config/nvnode/NVIDIA Corporation/NvNode/piplConfig.json
 Project/Overlay On-Screen Control/NVIDIA NodeAPI/crimson-surface.log.jsonl
 
 # snapshot ประกันภัยงาน untracked 2026-11-22 (ลบได้เมื่อยืนยัน)
+
+# CBT1 build configuration = source, not output. The layout map, version
+# authority and .Build marker live under Build/ but every build consumes them,
+# so a fresh clone must have them. Everything else under Build/ stays ignored.
+# Must come AFTER the `build/` rule above (later rule wins, parents re-included level by level).
+!/Build/
+/Build/*
+!/Build/BUILD-LAYOUT.md
+!/Build/Build-DEV/
+/Build/Build-DEV/*
+!/Build/Build-DEV/Config-Build/
+/Build/Build-DEV/Config-Build/*
+!/Build/Build-DEV/Config-Build/Build-DEV/
+/Build/Build-DEV/Config-Build/Build-DEV/*
+!/Build/Build-DEV/Config-Build/Build-DEV/build-paths.json
+!/Build/Build-DEV/Config-Build/Build-DEV/dev-layout.json
+!/Build/Build-DEV/Config-Build/Build-DEV/version.json
+!/Build/Build-DEV/Config-Build/Build-DEV/cbt1.version.props
+!/Build/Build-DEV/Config-Build/Build-DEV/cbt1-cpp.targets
+!/Build/Build-DEV/Config-Build/Build-DEV/*.Build

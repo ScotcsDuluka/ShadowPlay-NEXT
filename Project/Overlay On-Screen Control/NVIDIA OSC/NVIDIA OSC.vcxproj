@@ -72,6 +72,6 @@
     <ResourceCompile Include="app.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
-  <Import Project="$(MSBuildProjectDirectory)\..\..\..\Build\Config-Build\Build-DEV\cbt1-cpp.targets"
+  <Import Project="$(MSBuildProjectDirectory)\..\..\..\Build\Build-DEV\Config-Build\Build-DEV\cbt1-cpp.targets"
           Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'" />
 </Project>

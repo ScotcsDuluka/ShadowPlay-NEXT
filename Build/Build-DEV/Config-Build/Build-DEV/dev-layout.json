@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "name": "NVIDIA ShadowPlay Dev Layout",
+  "sourceRoot": "Project",
+  "outputRoot": "Build/Build-DEV/ShadowPlay NEXT [CBT1]",
+  "referenceOnly": [
+    "IDK This is/dist",
+    "IDK This is/deploy",
+    "Project/Close Project"
+  ],
+  "excludeProjects": [
+    "**/*Tests*",
+    "**/ManualOverlayTest.vbproj"
+  ],
+  "rootDirectories": [
+    "Config",
+    "Logs",
+    "NVIDIA Config",
+    "NVIDIA Container",
+    "NVIDIA Graphics",
+    "NVIDIA Adapter",
+    "NVIDIA Launcher/Cef",
+    "Overlay On-Screen Control/NVIDIA NodeAPI",
+    "Overlay On-Screen Control/NVIDIA OSC"
+  ],
+  "owners": {
+    "Launcher": "Launcher.Cef",
+    "NVIDIA Web Helper + NvNode": "Overlay On-Screen Control/NVIDIA NodeAPI",
+    "NVIDIA OSC": "Overlay On-Screen Control/NVIDIA OSC",
+    "NvContainer + nvsphelper": "NVIDIA Container",
+    "OSC Adapter Host / Controller": "NVIDIA Adapter/OSC Adapter",
+    "Duluka Hook Engine / DXGI interception": "NVIDIA Adapter/OSC Adapter/Duluka Hook",
+    "Per-game GPU preferences + runtime verification": "NVIDIA Graphics",
+    "Launcher CEF body": "NVIDIA Launcher/Cef"
+  }
+}

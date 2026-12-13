@@ -56,7 +56,9 @@
 
   <!-- CBT1 is opt-in only. Historical Null/version.props has outdated
        identity values; this active bridge owns BOTH CBT1 identity and stamp. -->
-  <Import Project="$(MSBuildThisFileDirectory)Build\Config-Build\Build-DEV\cbt1.version.props"
-          Condition="'$(ShadowPlayBuildProfile)' == 'CBT1' And Exists('$(MSBuildThisFileDirectory)Build\Config-Build\Build-DEV\cbt1.version.props')" />
+  <!-- Path authority: Build/Build-DEV/Config-Build/Build-DEV/build-paths.json (msbuildStampProps).
+       No Exists() guard: a CBT1 build with a moved/missing map must fail loudly, not stamp nothing. -->
+  <Import Project="$(MSBuildThisFileDirectory)Build\Build-DEV\Config-Build\Build-DEV\cbt1.version.props"
+          Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'" />
 
 </Project>

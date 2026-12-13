@@ -118,6 +118,6 @@
        explicit import gives the native hosts the same version contract. -->
   <Import Project="$(MSBuildProjectDirectory)\..\..\Build\Build-Config\bl1-cpp.targets"
           Condition="'$(ShadowPlayBuildProfile)' != 'CBT1' And Exists('$(MSBuildProjectDirectory)\..\..\Build\Build-Config\bl1-cpp.targets')" />
-  <Import Project="$(MSBuildProjectDirectory)\..\..\Build\Config-Build\Build-DEV\cbt1-cpp.targets"
+  <Import Project="$(MSBuildProjectDirectory)\..\..\Build\Build-DEV\Config-Build\Build-DEV\cbt1-cpp.targets"
           Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'" />
 </Project>

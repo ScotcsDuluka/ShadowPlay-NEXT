@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "profile": "CBT1",
+  "purpose": "Declarative configuration contract for future migration; NOT executable build instructions",
+  "readOnly": true,
+  "paths": {
+    "sourceRoot": "PROJECT",
+    "configurationRoot": "Build/Build-DEV/Config-Build/Build-DEV",
+    "versionTemplate": "Build/Build-DEV/Config-Build/Build-DEV/version.json",
+    "msbuildStampProps": "Build/Build-DEV/Config-Build/Build-DEV/cbt1.version.props",
+    "nativeCppTargets": "Build/Build-DEV/Config-Build/Build-DEV/cbt1-cpp.targets",
+    "versionMarker": "Build/Build-DEV/Config-Build/Build-DEV/4.10.1001.1.Build",
+    "layoutDefinition": "Build/Build-DEV/Config-Build/Build-DEV/dev-layout.json",
+    "legacyLayoutSnapshot": "Build/Build-DEV/Config-Build/Build-DEV/Null/dev-layout.json",
+    "existingManifest": "Build/Build-DEV/Config-Build/Build-DEV/Null/dev-build.json",
+    "existingIdentityProps": "Build/Build-DEV/Config-Build/Build-DEV/Null/version.props",
+    "devOutput": "Build/Build-DEV/ShadowPlay NEXT [CBT1]",
+    "testRoot": "Build/Build-DEV/TEST-Build",
+    "productOutput": "Build/Build-Product/CBT1",
+    "layoutPreview": "Build/Build-DEV/Config-Build/Build-DEV/Layout-Preview",
+    "reportRoot": "Build/Build-DEV/Config-Build/Build-DEV/Project-Map",
+    "productConfigurationRoot": "Build/Build-Product/Config Build/Build-Product"
+  },
+  "toolchain": {
+    "machine": "AORUS-DESKTOP",
+    "cefSdkRoot": "C:/My Project/cef-sdk/cef73",
+    "cefWrapperLib": "C:/My Project/cef-sdk/cef73-wrapper-build/libcef_dll_wrapper/Release/libcef_dll_wrapper.lib",
+    "cefMajor": 73,
+    "sdkPathsAreLocalOnly": true
+  },
+  "version": {
+    "template": "4.10.$build.1",
+    "buildNumber": 1001,
+    "expectedCBT1Version": "4.10.1001.1",
+    "authority": "Build/Build-DEV/Config-Build/Build-DEV/version.json + exact .Build marker",
+    "msbuildStampConnected": true,
+    "managedStampConnected": true,
+    "nativeCppStampConnected": true,
+    "nativeWrapperLinkInputPresent": true,
+    "msbuildProfileProperty": "ShadowPlayBuildProfile",
+    "msbuildProfileValue": "CBT1",
+    "stampEvidence": "Managed and Launcher DLL/EXE and OSC native C++ CBT1 opt-in ResourceCompile stamp routes statically verified; linker routes to existing CEF wrapper library. No MSBuild evaluation/compilation, ABI or runtime proof."
+  },
+  "executionPolicy": {
+    "build": false,
+    "restore": false,
+    "deploy": false,
+    "restart": false,
+    "stage": false,
+    "modifySource": false,
+    "allowUserAuthorizedBuildInFuture": false
+  },
+  "notes": [
+    "Contract is consumed by Scripts/build-dev.ps1 for validated CBT1 paths/version. It does not itself perform a build.",
+    "Opt-in property ShadowPlayBuildProfile=CBT1 activates the CBT1 identity and version MSBuild bridge; unrelated profiles retain legacy behavior.",
+    "Writing to existing Build-DEV/ShadowPlay NEXT [CBT1] requires explicit -AllowCBT1Stage and separate user authorization.",
+    "Never use Layout-Preview as runtime.",
+    "Existing historical manifest and Null identity props are not authoritative build proof.",
+    "Scripts/build-dev.ps1 -NoBuild STILL stages files; use Test-CBT1BuildPreflight.ps1 for read-only inspection.",
+    "CBT1 expected version is not currently the version stamped into observed binaries.",
+    "Layout updated to actual Config-Build location. This edit does not authorize runtime installation.",
+    "Preview and Null are references only; Product configuration is reserved and is not an input to DEV compilation."
+  ]
+}

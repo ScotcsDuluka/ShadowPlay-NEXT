@@ -133,8 +133,11 @@ $Repo = Split-Path -Parent $PSScriptRoot
 $ProjectRoot = Join-Path $Repo 'Project'
 # The destination was normalized and guarded before any staging path is used.
 $BuildRoot = $guardDestination
-$ConfigRoot = Join-Path $Repo 'Build\Config-Build\Build-DEV'
-$LayoutFile = Join-Path $ConfigRoot 'dev-layout.json'
+# Config root comes from the build-path map (single path authority).
+. (Join-Path $PSScriptRoot 'CBT1.BuildPaths.ps1')
+$cbt1Paths = Get-Cbt1BuildPaths $Repo
+$ConfigRoot = $cbt1Paths.configurationRoot
+$LayoutFile = $cbt1Paths.layoutDefinition
 $Configuration = 'Release'
 $TargetFramework = 'net10.0-windows10.0.26100.0'
 $CefSdk = $env:CEF_ROOT
@@ -152,9 +155,9 @@ if (Test-Path -LiteralPath $overlayConfig) {
 if (-not (Test-Path -LiteralPath $LayoutFile)) { throw "Layout config missing: $LayoutFile" }
 # Validate the CBT1 inputs BEFORE any restore, build, staging, or cleanup.
 # This is an in-process fail-closed gate, not an invocation of -NoBuild.
-$contractFile = Join-Path $ConfigRoot 'build-paths.json'
-$stampFile = Join-Path $ConfigRoot 'cbt1.version.props'
-$versionFile = Join-Path $ConfigRoot 'version.json'
+$contractFile = $cbt1Paths.manifest
+$stampFile = $cbt1Paths.msbuildStampProps
+$versionFile = $cbt1Paths.versionTemplate
 foreach ($required in @($contractFile, $stampFile, $versionFile)) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
         throw "Required CBT1 configuration missing: $required"
@@ -527,7 +530,7 @@ $manifest = [ordered]@{
     sourceRoot = 'Project'
     projects = @($activeProjects | ForEach-Object { $_.Path })
     output = $BuildRoot
-    layout = 'Build/Config-Build/Build-DEV/dev-layout.json'
+    layout = $cbt1Paths.contract.paths.layoutDefinition
     buildProfile = 'CBT1'
     expectedVersion = $cbt1Resolved
     retiredSourceExcluded = 'Project/Close Project'
