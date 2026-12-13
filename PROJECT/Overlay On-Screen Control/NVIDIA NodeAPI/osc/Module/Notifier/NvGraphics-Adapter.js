@@ -23,6 +23,7 @@
             var openShareCardsByPath = Object.create(null);
             var gpuCardChecksInFlight = Object.create(null);
             var nvGraphicsProfilePollInFlight = false;
+            var nvGraphicsPollFailureLogged = false;
             var managerStateRequest = null;
             var managerStateRequestUtc = 0;
 
@@ -192,6 +193,13 @@
                     if (!state || !Array.isArray(state.paths))
                         throw new Error('NvGraphics running profiles response is invalid');
 
+                    // Log once per failure episode, not once per poll: the poll
+                    // runs every second and a down backend filled the OSC log.
+                    if (nvGraphicsPollFailureLogged) {
+                        nvGraphicsPollFailureLogged = false;
+                        $log.info('[gpu-notifier] NvGraphics running games recovered');
+                    }
+
                     var currentProfiles = Object.create(null);
                     state.paths.forEach(function (path) {
                         if (typeof path !== 'string' || path.length < 3) return;
@@ -212,7 +220,10 @@
                     });
                     showPendingGpuCards();
                 }).catch(function (error) {
-                    $log.warn('[gpu-notifier] could not read NvGraphics running games', error);
+                    if (!nvGraphicsPollFailureLogged) {
+                        nvGraphicsPollFailureLogged = true;
+                        $log.warn('[gpu-notifier] could not read NvGraphics running games (repeats suppressed until recovery)', error);
+                    }
                 }).then(function () {
                     nvGraphicsProfilePollInFlight = false;
                 });
