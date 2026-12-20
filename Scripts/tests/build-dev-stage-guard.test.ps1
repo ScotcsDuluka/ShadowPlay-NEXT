@@ -4,9 +4,9 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $script = Join-Path $repo 'Scripts\build-dev.ps1'
 $checks = @(
-    (Join-Path $repo 'Build\NVIDIA ShadowPlay\NVIDIA Adapter\CrossIntegrity\NVIDIA OSC Adapter.dll'),
+    (Join-Path $repo 'Build\NVIDIA ShadowPlay\NEXT Adapter\CrossIntegrity\OSC Adapter.dll'),
     (Join-Path $repo 'Build\NVIDIA ShadowPlay\NVIDIA Capture\NvCapture.dll'),
-    (Join-Path $repo 'Build\NVIDIA ShadowPlay\Overlay On-Screen Control\NVIDIA NodeAPI\index.js')
+    (Join-Path $repo 'Build\NVIDIA ShadowPlay\Overlay On-Screen Control\NEXT ShadowPlay\index.js')
 )
 $before = @($checks | ForEach-Object { (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash })
 $cases = @(

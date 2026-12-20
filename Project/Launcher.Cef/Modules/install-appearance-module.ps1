@@ -19,7 +19,7 @@ $hash = (Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash
 if ($ExpectedSha256 -and $hash -ine $ExpectedSha256) { throw 'Archive SHA-256 mismatch' }
 $repo = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 if (!$AssetsRoot) {
-    $AssetsRoot = Join-Path $repo 'Build\NVIDIA ShadowPlay\NVIDIA Launcher\Cef\Resources\launcher\profiles'
+    $AssetsRoot = Join-Path $repo 'Build\NVIDIA ShadowPlay\NEXT Launcher\Resources\launcher\profiles'
 }
 $root = [IO.Path]::GetFullPath($AssetsRoot)
 if (!$BackupRoot) { $BackupRoot = Join-Path $env:LOCALAPPDATA 'ShadowPlay NEXT\ModuleBackups' }

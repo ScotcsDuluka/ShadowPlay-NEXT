@@ -13,9 +13,9 @@ $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $project = $PSScriptRoot
 $buildRoot = if ($Dest) { [IO.Path]::GetFullPath($Dest) } else { Join-Path $repo 'Build\NVIDIA ShadowPlay' }
 $launcherExe = Join-Path $buildRoot 'Launcher.exe'
-$launcherDll = Join-Path $buildRoot 'NVIDIA Launcher\Cef\Launcher.dll'
-$uiDest = Join-Path $buildRoot 'NVIDIA Launcher\Cef\Resources\launcher'
-$cefDll = Join-Path $buildRoot 'Overlay On-Screen Control\NVIDIA OSC\libcef.dll'
+$launcherDll = Join-Path $buildRoot 'NEXT Launcher\Launcher.dll'
+$uiDest = Join-Path $buildRoot 'NEXT Launcher\Resources\launcher'
+$cefDll = Join-Path $buildRoot 'Overlay On-Screen Control\NEXT OSC\libcef.dll'
 if (!(Test-Path -LiteralPath $cefDll)) { throw "Shared CEF runtime missing; refusing unsafe deployment: $cefDll" }
 
 if (!$NoBuild) {
@@ -47,7 +47,7 @@ $items.Add([pscustomobject]@{
 foreach ($name in @('install-appearance-module.ps1','uninstall-appearance-module.ps1','new-appearance-package.ps1','import-background.ps1')) {
     $items.Add([pscustomobject]@{
         Source = (Join-Path $project ('Modules\'+$name))
-        Target = (Join-Path $buildRoot ('NVIDIA Launcher\Cef\Modules\'+$name))
+        Target = (Join-Path $buildRoot ('NEXT Launcher\Modules\'+$name))
     })
 }
 $uiSource = Join-Path $project 'ui'

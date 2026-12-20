@@ -7,11 +7,13 @@
 #include <ws2tcpip.h>
 
 #include "launcher_util.h"
+#include <mutex>
 #include "launcher_shutdown_policy.h"
 
 #include <stdio.h>
 #include <tlhelp32.h>
 #include <wchar.h>
+#include <shlobj.h>
 
 #include <fstream>
 #include <algorithm>
@@ -107,10 +109,10 @@ std::wstring GetDllDir() {
 
 std::wstring GetRootDir() {
   // Bootstrap exe at the root -> its dir IS the root. Defensive fallback
-  // for a body DLL launched from NVIDIA Launcher\Cef: climb two levels so the
+  // for a body DLL launched from NEXT Launcher: climb one level so the
   // supervisor still finds NvConfig\ and the family exes.
   std::wstring dir = GetExeDir();
-  const std::wstring launcher_suffix = L"\\NVIDIA Launcher\\Cef";
+  const std::wstring launcher_suffix = L"\\NEXT Launcher";
   size_t tail = dir.rfind(launcher_suffix);
   if (tail != std::wstring::npos &&
       tail + launcher_suffix.size() == dir.size()) {
@@ -179,15 +181,110 @@ void EnsureParentDir(const std::wstring& path) {
   }
 }
 
+namespace {
+
+// Product layouts (the installed "ShadowPlay NEXT" and the Build-Product folder
+// "4.10.1002.1 [CBT1]") use the plain folder, so a promoted DEV snapshot needs no
+// rebuild. A tree named ...-TEST gets " TEST"; every other tree is a development
+// tree and never touches Product data.
+bool IsProductTree(const std::wstring& name) {
+  if (_wcsicmp(name.c_str(), L"ShadowPlay NEXT") == 0) return true;
+  const size_t space = name.find(L' ');
+  if (space == std::wstring::npos) return false;
+  const std::wstring version = name.substr(0, space);
+  const std::wstring tag = name.substr(space + 1);
+  size_t numbers = 0;
+  size_t start = 0;
+  for (;;) {
+    const size_t dot = version.find(L'.', start);
+    const std::wstring part =
+        version.substr(start, dot == std::wstring::npos ? dot : dot - start);
+    const bool digits = !part.empty() && std::all_of(part.begin(), part.end(),
+        [](wchar_t c) { return c >= L'0' && c <= L'9'; });
+    if (!digits) return false;
+    ++numbers;
+    if (dot == std::wstring::npos) break;
+    start = dot + 1;
+  }
+  return numbers == 4 && tag.size() > 2 && tag.front() == L'[' && tag.back() == L']';
+}
+
+// The sandbox root when SHADOWPLAY_NEXT_DATA is an absolute folder; a
+// relative value is ignored (the container refuses to start on one).
+bool SandboxRoot(std::wstring* root) {
+  wchar_t value[1024] = {};
+  const DWORD length = GetEnvironmentVariableW(L"SHADOWPLAY_NEXT_DATA", value, 1024);
+  const bool absolute = (value[0] != L'\0' && value[1] == L':') ||
+                        (value[0] == L'\\' && value[1] == L'\\');
+  if (length == 0 || length >= 1024 || !absolute) return false;
+  *root = value;
+  return true;
+}
+
+std::wstring DataRoot(int csidl, const wchar_t* sandbox_name) {
+  std::wstring sandbox;
+  if (SandboxRoot(&sandbox))
+    return JoinPath(JoinPath(sandbox, sandbox_name), GetDataFolder());
+  wchar_t path[MAX_PATH] = {};
+  if (FAILED(SHGetFolderPathW(NULL, csidl | CSIDL_FLAG_CREATE, NULL, 0, path)))
+    return std::wstring();
+  return JoinPath(path, GetDataFolder());
+}
+
+}  // namespace
+
+std::wstring DataFolderForTree(const std::wstring& root) {
+  size_t end = root.size();
+  while (end > 0 && root[end - 1] == L'\\') --end;
+  const std::wstring trimmed = root.substr(0, end);
+  const size_t slash = trimmed.find_last_of(L"\\");
+  const std::wstring name = slash == std::wstring::npos ? trimmed : trimmed.substr(slash + 1);
+  if (IsProductTree(name)) return L"ShadowPlay NEXT";
+  const bool test = name.size() >= 5 &&
+      wcsncmp(name.c_str() + name.size() - 5, L"-TEST", 5) == 0;
+  return test ? L"ShadowPlay NEXT TEST" : L"ShadowPlay NEXT DEV";
+}
+std::wstring GetDataFolder() { return DataFolderForTree(GetRootDir()); }
+std::wstring GetSharedDataDir() { return DataRoot(CSIDL_COMMON_APPDATA, L"ProgramData"); }
+std::wstring GetRoamingDataDir() { return DataRoot(CSIDL_APPDATA, L"Roaming"); }
+std::wstring GetLocalDataDir() { return DataRoot(CSIDL_LOCAL_APPDATA, L"Local"); }
+std::wstring ConfigPath() {
+  const std::wstring shared = GetSharedDataDir();
+  return shared.empty() ? std::wstring() : JoinPath(shared, L"Launcher.config.json");
+}
+
+static bool ReadNamedConfigBool(const std::wstring& path, const wchar_t* section, const wchar_t* key, bool fallback);
+static void EnsureLauncherConfigDefaults() {
+  const std::wstring path = ConfigPath();
+  if (path.empty() || FileExists(path)) return;
+  EnsureParentDir(path);
+  const std::string json = "{\n  \"Logging\": {\"Enabled\": true},\n  \"OSC\": {\"Enabled\": false}\n}\n";
+  const auto tmp = path + L"." + std::to_wstring(GetCurrentProcessId()) + L".init.tmp";
+  HANDLE file = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (file == INVALID_HANDLE_VALUE) return;
+  DWORD written = 0;
+  const bool ok = WriteFile(file, json.data(), static_cast<DWORD>(json.size()), &written, NULL) && written == json.size() && FlushFileBuffers(file);
+  CloseHandle(file);
+  if (!ok || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_WRITE_THROUGH)) DeleteFileW(tmp.c_str());
+}
 void LogInit() {
   EnterCriticalSection(LogLock());
-  std::wstring root = GetRootDir();
-  std::wstring logs = JoinPath(root, L"Logs");
-  CreateDirectoryW(logs.c_str(), NULL);
-  g_log_path = JoinPath(logs, L"launcher-cef.log");
+  EnsureLauncherConfigDefaults();
+  g_log_path.clear();
+  // The log is user data: under the local data folder, never in the app tree.
+  if (ReadNamedConfigBool(ConfigPath(), L"Logging", L"Enabled", true) && !GetLocalDataDir().empty()) {
+    g_log_path = JoinPath(JoinPath(GetLocalDataDir(), L"Logs"), L"Launcher.log");
+    EnsureParentDir(g_log_path);
+  }
   LeaveCriticalSection(LogLock());
   LogLineLocked("launcher-cef log opened (pid " +
                 std::to_string(GetCurrentProcessId()) + ")");
+}
+std::wstring LogPath() {
+  EnterCriticalSection(LogLock());
+  std::wstring path = g_log_path;
+  LeaveCriticalSection(LogLock());
+  return path;
 }
 
 void LogLine(const std::string& line) { LogLineLocked(line); }
@@ -634,13 +731,9 @@ bool HttpGetLocal(unsigned port, const std::wstring& path) {
   return HttpRequestLocal(port, path, false);
 }
 
-static std::wstring ConfigPath() {
-  return JoinPath(GetRootDir(), L"NVIDIA Config\\config.json");
-}
-
-bool ReadConfigBool(const wchar_t* section, const wchar_t* key,
+static bool ReadNamedConfigBool(const std::wstring& path, const wchar_t* section, const wchar_t* key,
                     bool fallback) {
-  std::ifstream f(ConfigPath().c_str(), std::ios::binary);
+  std::ifstream f(path.c_str(), std::ios::binary);
   if (!f.is_open()) return fallback;
   std::ostringstream buf;
   buf << f.rdbuf();
@@ -657,8 +750,29 @@ bool ReadConfigBool(const wchar_t* section, const wchar_t* key,
   return v->b;
 }
 
-bool WriteConfigBool(const wchar_t* section, const wchar_t* key, bool value) {
+bool ReadConfigBool(const wchar_t* section, const wchar_t* key, bool fallback) {
+  return ReadNamedConfigBool(ConfigPath(), section, key, fallback);
+}
+std::string ReadConfigString(const wchar_t* section, const wchar_t* key) {
+  std::ifstream f(ConfigPath().c_str(), std::ios::binary);
+  if (!f.is_open()) return {};
+  std::ostringstream buf;
+  buf << f.rdbuf();
+  launcherjson::JVal root;
+  if (!launcherjson::Parse(buf.str(), &root)) return {};
+  const auto* sec = root.FindNoCase(WideToUtf8(section).c_str());
+  const auto* val = sec ? sec->FindNoCase(WideToUtf8(key).c_str()) : nullptr;
+  return val && val->type == launcherjson::JVal::kStr ? val->str : std::string();
+}
+static bool WriteConfigValue(const wchar_t* section, const wchar_t* key,
+                             const launcherjson::JVal& value) {
+  static std::mutex config_write_mutex;
+  const std::lock_guard<std::mutex> guard(config_write_mutex);
   std::wstring path = ConfigPath();
+  if (path.empty()) {
+    LogLine("config.json not written: the shared data folder is unavailable");
+    return false;
+  }
   EnsureParentDir(path);
 
   std::string text;
@@ -681,9 +795,9 @@ bool WriteConfigBool(const wchar_t* section, const wchar_t* key, bool value) {
     root.type = launcherjson::JVal::kObj;
   }
 
-  if (!launcherjson::SetBoolInObject(&root, WideToUtf8(section).c_str(),
+  if (!launcherjson::SetValueInObject(&root, WideToUtf8(section).c_str(),
                                      WideToUtf8(key).c_str(), value)) {
-    LogLine("config.json SetBool failed: section type collision");
+    LogLine("config.json value write failed: section type collision");
     return false;
   }
   std::string final_json = launcherjson::Serialize(root);
@@ -706,9 +820,21 @@ bool WriteConfigBool(const wchar_t* section, const wchar_t* key, bool value) {
     DeleteFileW(tmp.c_str());
     return false;
   }
-  LogLine(std::string("config.json ") + WideToUtf8(section) + "." +
-          WideToUtf8(key) + " = " + (value ? "true" : "false"));
+  LogLine(std::string("config.json updated ") + WideToUtf8(section) + "." + WideToUtf8(key));
   return true;
+}
+
+bool WriteConfigBool(const wchar_t* section, const wchar_t* key, bool value) {
+  launcherjson::JVal v;
+  v.type = launcherjson::JVal::kBool;
+  v.b = value;
+  return WriteConfigValue(section, key, v);
+}
+bool WriteConfigString(const wchar_t* section, const wchar_t* key, const std::string& value) {
+  launcherjson::JVal v;
+  v.type = launcherjson::JVal::kStr;
+  v.str = value;
+  return WriteConfigValue(section, key, v);
 }
 
 }  // namespace launcherutil

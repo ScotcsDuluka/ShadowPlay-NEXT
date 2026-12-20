@@ -1,4 +1,4 @@
-﻿# Build only the active Project tree; the retired Close Project tree is never
+# Build only the active Project tree; the retired Close Project tree is never
 # a source or a fallback.
 param(
     [string]$Dest = '',
@@ -18,7 +18,7 @@ $ErrorActionPreference = 'Stop'
 
 # Shell is a compile/verification lane only; it cannot stage to CBT1 or Production.
 if ($Module -eq 'Shell') {
-    if (-not $Dest) { throw '-Module Shell requires -Dest D:\ShadowPlay-NEXT\Build-Validation\<new folder>.' }
+    if (-not $Dest) { throw '-Module Shell requires -Dest A:\ShadowPlay-NEXT\Production\Build\Build-Validation\<new folder>.' }
     if ($Clean -or $NoBuild -or $AllowProductionStage -or $AllowCBT1Stage -or $QsvNativePackageDirectory -or $RequireNativeQsv) {
         throw '-Module Shell does not allow staging, cleaning, cached outputs or QSV package flags.'
     }
@@ -142,7 +142,7 @@ $Configuration = 'Release'
 $TargetFramework = 'net10.0-windows10.0.26100.0'
 $CefSdk = $env:CEF_ROOT
 $pending = New-Object System.Collections.Generic.List[string]
-$overlayConfig = Join-Path $BuildRoot 'NVIDIA Config\config.json'
+$overlayConfig = Join-Path $BuildRoot 'NVIDIA Config\Launcher.config.json'
 $legacyOverlayConfig = Join-Path $BuildRoot 'Config\config.json'
 $preservedOverlayConfig = $null
 
@@ -299,17 +299,17 @@ if ($Clean -and (Test-Path -LiteralPath $BuildRoot)) {
 }
 
 $activeProjects = @(
-    @{ Path = 'Overlay On-Screen Control\NVIDIA OSC\NVIDIA OSC.vcxproj'; Platform = 'x64' },
-    @{ Path = 'NVIDIA Adapter\OSC Adapter\Duluka Hook\NVIDIA OSC Adapter.vcxproj'; Platform = 'x64' },
-    @{ Path = 'NVIDIA Adapter\OSC Adapter\Duluka Hook\NVIDIA OSC Adapter.vcxproj'; Platform = 'Win32' },
-    @{ Path = 'NVIDIA Adapter\Ansel Adapter\ReShade Ansel\NVIDIA Ansel Adapter.vcxproj'; Platform = 'x64' },
-    @{ Path = 'NVIDIA Adapter\OSC Adapter\NVIDIA OSC Adapter Host.csproj'; Platform = 'x64' },
-    @{ Path = 'NVIDIA Adapter\OSC Adapter\NVIDIA OSC Adapter Host.csproj'; Platform = 'x86' },
-    @{ Path = 'Overlay On-Screen Control\NVIDIA NodeAPI\NVIDIA Web Helper\NVIDIA Web Helper.vbproj'; Platform = 'x64' },
-    @{ Path = 'NVIDIA Container\NvContainer.csproj'; Platform = 'AnyCPU' },
+    @{ Path = 'Overlay On-Screen Control\NEXT OSC\NEXT OSC.vcxproj'; Platform = 'x64' },
+    @{ Path = 'NEXT Adapter\OSC Adapter\Duluka Hook\OSC Adapter.vcxproj'; Platform = 'x64' },
+    @{ Path = 'NEXT Adapter\OSC Adapter\Duluka Hook\OSC Adapter.vcxproj'; Platform = 'Win32' },
+    @{ Path = 'NEXT Adapter\Ansel Adapter\ReShade Ansel\Ansel Adapter.vcxproj'; Platform = 'x64' },
+    @{ Path = 'NEXT Adapter\OSC Adapter\OSC Adapter Host.csproj'; Platform = 'x64' },
+    @{ Path = 'NEXT Adapter\OSC Adapter\OSC Adapter Host.csproj'; Platform = 'x86' },
+    @{ Path = 'Overlay On-Screen Control\NEXT ShadowPlay\NVIDIA Web Helper\NVIDIA Web Helper.vbproj'; Platform = 'x64' },
+    @{ Path = 'OLD Project\NVIDIA Container\NvContainer.csproj'; Platform = 'AnyCPU' },
     @{ Path = 'NVIDIA Capture\NVIDIA Capture.vbproj'; Platform = 'AnyCPU' },
-    @{ Path = 'NVIDIA Graphics\NvGraphics.App\NvGraphics.csproj'; Platform = 'AnyCPU' },
-    @{ Path = 'NVIDIA Container\NVIDIA ShadowPlay Helper\nvsphelper.csproj'; Platform = 'AnyCPU' },
+    @{ Path = 'OLD Project\NVIDIA Graphics\NvGraphics.App\NvGraphics.csproj'; Platform = 'AnyCPU' },
+    @{ Path = 'OLD Project\NVIDIA Container\NVIDIA ShadowPlay Helper\nvsphelper.csproj'; Platform = 'AnyCPU' },
     @{ Path = 'Launcher.Cef\Launcher.vcxproj'; Platform = 'x64' },
     @{ Path = 'Launcher.Cef\Launcher Bootstrap.vcxproj'; Platform = 'x64' }
 )
@@ -324,7 +324,7 @@ if ($NoBuild) {
     }
 }
 
-$cefOutput = Join-Path $BuildRoot 'NVIDIA Launcher\Cef'
+$cefOutput = Join-Path $BuildRoot 'NEXT Launcher'
 $legacyLauncherOutput = Join-Path $BuildRoot 'NvOverlay\Cef'
 if ((Test-Path -LiteralPath $legacyLauncherOutput) -and
     -not (Test-Path -LiteralPath $cefOutput)) {
@@ -339,8 +339,8 @@ Ensure-Dir (Join-Path $BuildRoot 'Logs')
 
 # Stage the NodeAPI runtime as a paired owner, without copying its developer
 # Logs folder or the nested host project's source/build tree.
-$nodeApiSource = Join-Path $ProjectRoot 'Overlay On-Screen Control\NVIDIA NodeAPI'
-$nodeApiOutput = Join-Path $BuildRoot 'Overlay On-Screen Control\NVIDIA NodeAPI'
+$nodeApiSource = Join-Path $ProjectRoot 'Overlay On-Screen Control\NEXT ShadowPlay'
+$nodeApiOutput = Join-Path $BuildRoot 'Overlay On-Screen Control\NEXT ShadowPlay'
 $nodeHostOutput = Join-Path $nodeApiSource ("NVIDIA Web Helper\bin\x64\Release\{0}" -f $TargetFramework)
 Copy-RuntimeFiles $nodeHostOutput $nodeApiOutput
 Get-ChildItem -LiteralPath $nodeApiSource -File -Force |
@@ -397,7 +397,7 @@ if ($preservedOverlayConfig) {
 if (-not (Test-Path -LiteralPath $overlayConfig)) {
     [System.IO.File]::WriteAllText(
         $overlayConfig,
-        '{ "Overlay": { "UseOverlayEnabled": true, "EngineOverlayMode": true } }',
+        '{ "Logging": { "Enabled": true }, "OSC": { "Enabled": false } }',
         [System.Text.UTF8Encoding]::new($false))
 }
 if (Test-Path -LiteralPath $legacyOverlayConfig) {
@@ -453,20 +453,20 @@ if (Test-Path -LiteralPath $containerGraphicsExe) {
 
 # The x64 host routes x86 games to the matching host/DLL in the x86 subfolder.
 # Keep each host and native module together.
-$adapterOutput = Join-Path $BuildRoot 'NVIDIA Adapter'
-$adapterSource = Join-Path $ProjectRoot 'NVIDIA Adapter\OSC Adapter'
+$adapterOutput = Join-Path $BuildRoot 'NEXT Adapter'
+$adapterSource = Join-Path $ProjectRoot 'NEXT Adapter\OSC Adapter'
 $hookEngineSource = Join-Path $adapterSource 'Duluka Hook'
 $adapterHostOutput = Join-Path $adapterSource (
     "bin\x64\Release\{0}\win-x64" -f $TargetFramework)
-$adapterNativeDll = Join-Path $hookEngineSource 'bin\x64\Release\NVIDIA OSC Adapter Hook.dll'
+$adapterNativeDll = Join-Path $hookEngineSource 'bin\x64\Release\OSC Adapter Hook.dll'
 Copy-RuntimeFiles $adapterHostOutput $adapterOutput
 $adapterX86Output = Join-Path $adapterOutput 'x86'
 $adapterX86HostOutput = Join-Path $adapterSource (
     "bin\x86\Release\{0}\win-x86" -f $TargetFramework)
 Copy-RuntimeFiles $adapterX86HostOutput $adapterX86Output
-Copy-FileSafe (Join-Path $hookEngineSource 'bin\Win32\Release\NVIDIA OSC Adapter Hook.dll') (Join-Path $adapterX86Output 'NVIDIA OSC Adapter Hook.dll')
+Copy-FileSafe (Join-Path $hookEngineSource 'bin\Win32\Release\OSC Adapter Hook.dll') (Join-Path $adapterX86Output 'OSC Adapter Hook.dll')
 Copy-FileSafe $adapterNativeDll (Join-Path $adapterOutput (Split-Path -Leaf $adapterNativeDll))
-Copy-FileSafe (Join-Path $ProjectRoot 'NVIDIA Adapter\Ansel Adapter\ReShade Ansel\bin\x64\Release\NVIDIA Ansel Adapter.dll') (Join-Path $adapterOutput 'NVIDIA Ansel Adapter.dll')
+Copy-FileSafe (Join-Path $ProjectRoot 'NEXT Adapter\Ansel Adapter\ReShade Ansel\bin\x64\Release\Ansel Adapter.dll') (Join-Path $adapterOutput 'Ansel Adapter.dll')
 
 # Launcher host/UI slot; CEF runtime is shared from the OSC slot below.
 $launcherOutput = Join-Path $ProjectRoot 'Launcher.Cef\bin\x64\Release'
@@ -475,8 +475,8 @@ Copy-FileSafe (Join-Path $launcherOutput 'Launcher.dll') (Join-Path $cefOutput '
 Copy-Tree (Join-Path $ProjectRoot 'Launcher.Cef\ui') (Join-Path $cefOutput 'Resources\launcher')
 
 # OSC owns the single shared CEF runtime directory used by both hosts.
-$oscOutput = Join-Path $BuildRoot 'Overlay On-Screen Control\NVIDIA OSC'
-Copy-RuntimeFiles (Join-Path $ProjectRoot 'Overlay On-Screen Control\NVIDIA OSC\bin\x64\Release') $oscOutput
+$oscOutput = Join-Path $BuildRoot 'Overlay On-Screen Control\NEXT OSC'
+Copy-RuntimeFiles (Join-Path $ProjectRoot 'Overlay On-Screen Control\NEXT OSC\bin\x64\Release') $oscOutput
 $cefRuntimeFiles = @(
     @{ Source = 'Release\libcef.dll'; Destination = 'libcef.dll' },
     @{ Source = 'Release\chrome_elf.dll'; Destination = 'chrome_elf.dll' },

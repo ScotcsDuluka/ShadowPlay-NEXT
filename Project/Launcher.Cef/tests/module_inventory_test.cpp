@@ -32,14 +32,14 @@ struct ProcessSpec {
 const ProcessSpec kProcesses[] = {
     {"Capture", L"NvCapture", L"NVIDIA Capture\\NvCapture.exe"},
     {"Graphics", L"NvGraphics", L"NVIDIA Graphics\\NvGraphics.exe"},
-    {"Overlay", L"NVIDIA OSC",
-     L"Overlay On-Screen Control\\NVIDIA OSC\\NVIDIA OSC.exe"},
-    {"NodeApi", L"NVIDIA Web Helper",
-     L"Overlay On-Screen Control\\NVIDIA NodeAPI\\NVIDIA Web Helper.exe"},
-    {"Container", L"NvContainer", L"NVIDIA Container\\NvContainer.exe"},
-    {"Adapter", L"NVIDIA OSC Adapter",
-     L"NVIDIA Adapter\\NVIDIA OSC Adapter.exe"},
-    {"Helper", L"nvsphelper", L"NVIDIA Container\\nvsphelper.exe"},
+    {"Overlay", L"NEXT OSC",
+     L"Overlay On-Screen Control\\NEXT OSC73\\NEXT OSC.exe"},
+    {"NodeApi", L"NEXT WBHelper",
+     L"Overlay On-Screen Control\\NEXT WBHelper\\NEXT WBHelper.exe"},
+    {"Container", L"NEXT Container User", L"NEXT Container\\NEXT Container User.exe"},
+    {"Adapter", L"OSC Adapter",
+     L"NEXT Adapter\\OSC Adapter.exe"},
+    {"Helper", L"NEXT SPHelper", L"NEXT Container\\NEXT SPHelper.exe"},
 };
 
 const char* kModuleIds[] = {
@@ -55,11 +55,15 @@ struct Process {
 };
 
 std::wstring root;
+// The Launcher configuration is the one file outside the product root: it
+// lives in the shared data folder the container service reads.
+const std::wstring shared_config =
+    L"Q:\\Fake Shared Data\\ShadowPlay NEXT DEV\\Launcher.config.json";
 std::set<std::wstring> files;
 std::vector<Process> processes;
 std::vector<Process> process_queries;
 std::vector<std::wstring> file_queries;
-bool engine_overlay = false;
+bool next_ui = false;
 bool overlay_enabled = false;
 bool http_ready = false;
 unsigned config_queries = 0;
@@ -71,7 +75,7 @@ void Reset() {
   processes.clear();
   process_queries.clear();
   file_queries.clear();
-  engine_overlay = false;
+  next_ui = false;
   overlay_enabled = false;
   http_ready = false;
   config_queries = 0;
@@ -84,11 +88,12 @@ std::wstring Path(const wchar_t* relative) {
 
 void InstallAll() {
   for (const auto& spec : kProcesses) files.insert(Path(spec.relative_path));
-  files.insert(Path(L"NVIDIA Adapter\\NVIDIA OSC Adapter Hook.dll"));
-  files.insert(Path(L"NVIDIA Adapter\\NVIDIA Ansel Adapter.dll"));
+  files.insert(Path(L"NEXT Adapter\\OSC Adapter Hook.dll"));
+  files.insert(Path(L"NEXT Adapter\\Ansel Adapter.dll"));
   files.insert(Path(L"NVIDIA Capture\\FFmpeg\\ffmpeg.exe"));
   files.insert(Path(L"NVIDIA Capture\\FFmpeg\\ffprobe.exe"));
-  files.insert(Path(L"NVIDIA Config\\config.json"));
+  files.insert(Path(L"NEXT Container\\NEXT Container.exe"));
+  files.insert(shared_config);
 }
 
 void AddForeignProcesses() {
@@ -181,7 +186,7 @@ void Schema(const launcherjson::JVal& value) {
 launcherjson::JVal Snapshot() {
   auto json = Parse(LauncherSupervisor::Get()->Snapshot().ToJson());
   Schema(json);
-  Require(fake::config_queries >= 2,
+  Require(fake::config_queries >= 1,
           "Existing config booleans must use the fake lookup");
   for (const auto& query : fake::process_queries) {
     Require(query.path.find(fake::root + L"\\") == 0,
@@ -191,8 +196,10 @@ launcherjson::JVal Snapshot() {
             "DLLs and configuration must never be process-tracked");
   }
   for (const auto& path : fake::file_queries) {
-    Require(path.find(fake::root + L"\\") == 0,
-            "Every file query must stay under the fake product root");
+    // The shared Launcher configuration is the only file looked up outside the
+    // product root; nothing else may leave the app tree.
+    Require(path.find(fake::root + L"\\") == 0 || path == fake::shared_config,
+            "Every file query must stay under the fake product root, except the shared Launcher configuration");
   }
   return json;
 }
@@ -209,8 +216,10 @@ void Run(const std::string& name, Fn test) {
 
 // These replace launcher_util.cpp at link time. None performs an OS lookup.
 namespace launcherutil {
+std::string ReadConfigString(const wchar_t*, const wchar_t*) { return fake::next_ui ? "next" : "legacy"; }
 
 std::wstring GetRootDir() { return fake::root; }
+std::wstring ConfigPath() { return fake::shared_config; }
 
 std::wstring JoinPath(const std::wstring& a, const std::wstring& b) {
   if (a.empty()) return b;
@@ -242,9 +251,9 @@ bool ProcessRunning(const wchar_t* name) {
 
 bool ReadConfigBool(const wchar_t* section, const wchar_t* key, bool fallback) {
   ++fake::config_queries;
-  Require(std::wstring(section) == L"Overlay", "Unexpected config section");
-  if (std::wstring(key) == L"EngineOverlayMode") return fake::engine_overlay;
-  if (std::wstring(key) == L"UseOverlayEnabled") return fake::overlay_enabled;
+  Require(std::wstring(section) == L"OSC", "Unexpected config section");
+
+  if (std::wstring(key) == L"Enabled") return fake::overlay_enabled;
   Require(false, "Unexpected config key");
   return fallback;
 }
@@ -326,11 +335,11 @@ int main() {
 
     Run("x86 Adapter and Hook deployment", [] {
       const auto adapter = fake::Path(
-          L"NVIDIA Adapter\\x86\\NVIDIA OSC Adapter.exe");
+          L"NEXT Adapter\\x86\\OSC Adapter.exe");
       fake::files.insert(adapter);
       fake::files.insert(fake::Path(
-          L"NVIDIA Adapter\\x86\\NVIDIA OSC Adapter Hook.dll"));
-      fake::processes.push_back({L"NVIDIA OSC Adapter", adapter});
+          L"NEXT Adapter\\x86\\OSC Adapter Hook.dll"));
+      fake::processes.push_back({L"OSC Adapter", adapter});
       const auto json = Snapshot();
       ExpectModule(json, "Adapter", true, true);
       ExpectModule(json, "Hook", true, false);
@@ -339,14 +348,14 @@ int main() {
 
     Run("DLL and Config package presence is installed-only", [] {
       fake::files.insert(fake::Path(
-          L"NVIDIA Adapter\\NVIDIA OSC Adapter Hook.dll"));
+          L"NEXT Adapter\\OSC Adapter Hook.dll"));
       fake::files.insert(fake::Path(
-          L"NVIDIA Adapter\\NVIDIA Ansel Adapter.dll"));
-      fake::files.insert(fake::Path(L"NVIDIA Config\\config.json"));
-      fake::processes.push_back({L"NVIDIA OSC Adapter Hook", fake::Path(
-          L"NVIDIA Adapter\\NVIDIA OSC Adapter Hook.dll")});
-      fake::processes.push_back({L"NVIDIA Ansel Adapter", fake::Path(
-          L"NVIDIA Adapter\\NVIDIA Ansel Adapter.dll")});
+          L"NEXT Adapter\\Ansel Adapter.dll"));
+      fake::files.insert(fake::shared_config);
+      fake::processes.push_back({L"OSC Adapter Hook", fake::Path(
+          L"NEXT Adapter\\OSC Adapter Hook.dll")});
+      fake::processes.push_back({L"Ansel Adapter", fake::Path(
+          L"NEXT Adapter\\Ansel Adapter.dll")});
       const auto json = Snapshot();
       ExpectModule(json, "Hook", true, false);
       ExpectModule(json, "Ansel", true, false);
@@ -369,7 +378,7 @@ int main() {
 
     Run("process inventory is independent of HTTP and recording readiness", [] {
       fake::InstallAll();
-      fake::engine_overlay = true;
+
       fake::overlay_enabled = true;
       for (const auto& spec : kProcesses) {
         fake::processes.push_back({spec.name, fake::Path(spec.relative_path)});
@@ -387,6 +396,19 @@ int main() {
               "Only existing two readiness lookups may use HTTP");
     });
 
+    Run("NEXT mode reports Host 128 with the same Web Helper", [] {
+      fake::next_ui = true;
+      const auto host = fake::Path(L"Overlay On-Screen Control\\NEXT OSC128\\NEXT OSC128.exe");
+      const auto helper = fake::Path(L"Overlay On-Screen Control\\NEXT WBHelper\\NEXT WBHelper.exe");
+      fake::files.insert(host);
+      fake::files.insert(helper);
+      fake::processes.push_back({L"NEXT OSC128", host});
+      fake::processes.push_back({L"NEXT WBHelper", helper});
+      const auto json = Snapshot();
+      ExpectModule(json, "Overlay", true, true);
+      ExpectModule(json, "NodeApi", true, true);
+    });
+
     Run("inventory follows resolved product root", [] {
       fake::InstallAll();
       for (const auto& spec : kProcesses) {
@@ -394,7 +416,7 @@ int main() {
       }
       fake::root = L"R:\\Different Product Root";
       const auto json = Snapshot();
-      for (const auto* id : kModuleIds) ExpectModule(json, id, false, false);
+      for (const auto* id : kModuleIds) ExpectModule(json, id, std::string(id) == "Config", false);
     });
 
     std::cout << "MODULE_INVENTORY_TEST_PASS " << scenarios

@@ -1,0 +1,18 @@
+[package]
+name = "nvsphelper"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde_json = "1"
+
+# Cargo cannot produce names with spaces; the deployed file is
+# "NEXT SPHelper.exe". The package id stays as it is (it is in Cargo.lock).
+[[bin]]
+name = "NEXT-SPHelper"
+path = "src/main.rs"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

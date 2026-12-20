@@ -1,4 +1,4 @@
-# Launcher.Cef — CEF launcher lane (root Launcher.exe + NVIDIA Launcher/Cef/Launcher.dll)
+# Launcher.Cef — CEF launcher lane (root Launcher.exe + NEXT Launcher/Launcher.dll)
 
 ## Current quick UI: Core READ-ONLY (24 October 2026)
 
@@ -43,7 +43,7 @@ Previous historical UI descriptions remain below for project history.
 ## All-module navigation — 2026-10-24
 
 The sidebar exposes the active product modules: NVIDIA Capture, NVIDIA
-Graphics, On-Screen Control, NVIDIA NodeAPI, NVIDIA Container, OSC Adapter,
+Graphics, On-Screen Control, NEXT ShadowPlay, NEXT Container, OSC Adapter,
 Duluka Hook, Ansel Adapter, ShadowPlay Helper, FFmpeg and NVIDIA Config.
 Launcher itself remains the Overview page; Services remains a separate
 system summary. The module list scrolls independently of the content.
@@ -91,13 +91,14 @@ Overview, Capture, Graphics, Services, Settings.
 
 ## Launcher-only maintenance — 2026-10-24
 
-The deployed product layout is now `Build/NVIDIA ShadowPlay/NVIDIA Launcher/Cef`,
-not the older `NvLauncher/Cef` name in historical examples below. Keep
-configuration under `NVIDIA Config` and DO NOT use the all-project build
+The deployed product layout is now `Build/NVIDIA ShadowPlay/NEXT Launcher`,
+not the older `NvLauncher/Cef` name in historical examples below. Configuration is
+user data in `%ProgramData%\ShadowPlay NEXT DEV` (since 2026-12-21; before that
+`NVIDIA Config` in the app root) and DO NOT use the all-project build
 script for Launcher-only updates.
 
 - `deploy-launcher.ps1 -NoBuild -RestartLauncher` stages only the root
-  Launcher.exe, Launcher.dll and `NVIDIA Launcher/Cef/Resources/launcher`
+  Launcher.exe, Launcher.dll and `NEXT Launcher/Resources/launcher`
   assets. It first closes ONLY the exact-root Launcher browser gracefully,
   makes timestamped backups under `Build/DeploymentBackups/launcher-*`,
   replaces changed artifacts with SHA-256 verification and restarts Launcher.
@@ -145,31 +146,31 @@ feature-card hover grammar, green-on-black palette from
 
 The NEW Launcher replaces the WinForm `Launcher.exe` (VB,
 `Project\Launcher.exe\`) with a native CEF host and a GFE-styled web UI.
-Launcher and NVIDIA OSC use one shared CEF 73 runtime directory. The
+Launcher and NEXT OSC use one shared CEF 73 runtime directory. The
 Launcher keeps its own host DLL, UI bundle, and browser profile, while
 loading CEF runtime binaries/resources from the OSC runtime slot:
 
 ```
 <NVIDIA ShadowPlay>\                     (product root)
 ├── Launcher.exe                         ← thin bootstrap (root slot)
-├── NVIDIA Launcher\Cef\
+├── NEXT Launcher\
 │   ├── Launcher.dll                     ← host body (THIS lane's build)
 │   ├── Resources\launcher\              ← the launcher web UI bundle
 │   └── Data\                            ← Launcher-only browser profile
-└── Overlay On-Screen Control\NVIDIA OSC\
-    ├── NVIDIA OSC.exe                   ← OSC host
+└── Overlay On-Screen Control\NEXT OSC\
+    ├── NEXT OSC.exe                   ← OSC host
     ├── libcef.dll + cef.pak + locales\  ← single shared CEF 73 runtime
     └── swiftshader\                     ← shared CEF software-rendering assets
 ```
 
-The bootstrap resolves `NVIDIA Launcher\Cef\Launcher.dll` by ABSOLUTE path (CWD
+The bootstrap resolves `NEXT Launcher\Launcher.dll` by ABSOLUTE path (CWD
 independent), sets the DLL search directory to
-`Overlay On-Screen Control\NVIDIA OSC` so the body's `libcef.dll` import resolves from the
+`Overlay On-Screen Control\NEXT OSC` so the body's `libcef.dll` import resolves from the
 same runtime as OSC, and calls the `NvLauncherCefMain` export — which
 implements the whole CEF process split (subprocess relaunches of the root
 Launcher.exe re-enter the same export). CEF resources and locales also load
 from that shared OSC runtime directory; the Launcher cache and user data
-remain under `NVIDIA Launcher\Cef\Data`.
+remain under `NEXT Launcher\Data`.
 
 ## Build + stage
 
@@ -185,10 +186,10 @@ existing Project outputs and `-Dest <path>` selects an alternate output root.
 Set `CEF_ROOT` to the CEF 73 SDK directory. MSBuild is discovered through
 Visual Studio Build Tools or the `MSBUILD_EXE` environment variable.
 The OSC lane's CEF 73 wrapper library must be built at
-`Project\Overlay On-Screen Control\NVIDIA OSC\obj\wrapper73\libcef_dll_wrapper73.lib`;
+`Project\Overlay On-Screen Control\NEXT OSC\obj\wrapper73\libcef_dll_wrapper73.lib`;
 the launcher links that same wrapper instead of rebuilding a second copy.
 The build stages CEF DLLs/resources/locales once into
-`Overlay On-Screen Control\NVIDIA OSC`; Launcher does not keep a duplicate CEF runtime.
+`Overlay On-Screen Control\NEXT OSC`; Launcher does not keep a duplicate CEF runtime.
 
 ## UI ↔ host contract
 
@@ -202,9 +203,9 @@ executable prefixes (`Nv*`, `NVIDIA*`) as labels:
 
 | UI label | Product executable / role |
 |---|---|
-| CONTROLLER | `NVIDIA Container\NvContainer.exe` — supervises product services |
-| PRESENTER | `Overlay On-Screen Control\NVIDIA OSC\NVIDIA OSC.exe` — renders the CEF overlay |
-| API SERVICE | Active local API lane; CEF uses `Overlay On-Screen Control\NVIDIA NodeAPI\NVIDIA Web Helper.exe` on :59011, while the WinForm hub is a separate executable |
+| CONTROLLER | `NEXT Container\NEXT Container.exe` — supervises product services |
+| PRESENTER | `Overlay On-Screen Control\NEXT OSC\NEXT OSC.exe` — renders the CEF overlay |
+| API SERVICE | Active local API lane; CEF uses `Overlay On-Screen Control\NEXT ShadowPlay\NVIDIA Web Helper.exe` on :59011, while the WinForm hub is a separate executable |
 
 These image names are retained where configuration and process ownership
 depend on them. In particular, the bundled managed Web Helper and the
@@ -222,7 +223,7 @@ presenter while the system is enabled.
 |---|---|---|
 | `LAUNCHER_GET_STATE` | — | state snapshot JSON |
 | `LAUNCHER_SET_OVERLAY` | `value:bool` | config `Overlay.UseOverlayEnabled`; powers the selected engine's complete overlay service family on/off |
-| `LAUNCHER_SET_ENGINE_OVERLAY` | `value:bool` | **Overlay Mode (WINFORM ⟷ CEF)** — config `Overlay.EngineOverlayMode`; CEF=true waits for NvContainer's API/OSC services, CEF=false hides the managed OSC surface |
+| `LAUNCHER_SET_ENGINE_OVERLAY` | `value:bool` | **Overlay Mode (WINFORM ⟷ CEF)** — config `Overlay.EngineOverlayMode`; CEF=true waits for NEXT Container's API/OSC services, CEF=false hides the managed OSC surface |
 | `LAUNCHER_OPEN_OVERLAY` | — | CEF `/show` → :59013, or WINFORM hub frame `[Send] NVIDIA  APP\|open_overlay` → :5001 |
 | `LAUNCHER_OPEN_OBT3` | — | opens the OBT3 page (legacy banner link) |
 | `LAUNCHER_DRAG` | — | borderless-window drag (WM_NCLBUTTONDOWN/HTCAPTION) |
@@ -237,24 +238,24 @@ pulls `LAUNCHER_GET_STATE` every 2s as a fallback.
 
 ## Supervision contract (port of Main.vb)
 
-- Base chain ALWAYS: `NVIDIA Container\NvContainer.exe`. The WinForm TCP hub is
+- Base chain ALWAYS: `NEXT Container\NEXT Container.exe`. The WinForm TCP hub is
   supervised only when the WinForm engine is selected; CEF mode uses the
   managed Web Helper API instead and does not require `NvBackend.exe`.
 - CEF overlay service family is active only when both
   `Overlay.UseOverlayEnabled` and `Overlay.EngineOverlayMode` are true.
-  NvContainer starts or stops the managed Web Helper API, OSC presenter, and
+  NEXT Container starts or stops the managed Web Helper API, OSC presenter, and
   hotkey helper as those settings change; the controller itself remains up.
 - With the CEF engine selected and overlay power ON:
-  NvContainer owns the managed
-  `Overlay On-Screen Control\NVIDIA NodeAPI\NVIDIA Web Helper.exe` API on
-  :59011 and `Overlay On-Screen Control\NVIDIA OSC\NVIDIA OSC.exe` presenter on :59013.
+  NEXT Container owns the managed
+  `Overlay On-Screen Control\NEXT ShadowPlay\NVIDIA Web Helper.exe` API on
+  :59011 and `Overlay On-Screen Control\NEXT OSC\NEXT OSC.exe` presenter on :59013.
   Launcher waits for services when power is enabled and sends `/show` or
   `/hide` only for explicit show/hide actions; it never starts the genuine
   `NVIDIA Share.exe`.
 - The genuine NVIDIA helper in `NvNode\` is left intact; it hardcodes the
   installed NVIDIA backend path and cannot host this product's portable API.
   The Project NodeAPI and its managed Web Helper are staged together under
-  `Overlay On-Screen Control\NVIDIA NodeAPI`, independently from the WinForm TCP hub.
+  `Overlay On-Screen Control\NEXT ShadowPlay`, independently from the WinForm TCP hub.
 - 1s status: API availability / active-engine overlay (+`Flags\Ready` →
   OVERLAY API "LOADING") / NVIDIA Notifier; stale `Flags\Ready` removed
   when the WinForm notifier lane is down (the flag is not consulted in CEF
@@ -262,9 +263,9 @@ pulls `LAUNCHER_GET_STATE` every 2s as a fallback.
 - Config writes are read-modify-write on the CURRENT file
   (`launcher_json.h` order-preserving serializer; atomic tmp + `.bak`
   swap) — the AppConfigShared.vb contract.
-- `NVIDIA Launcher\Cef\` holds the root Launcher's host DLL, UI bundle, and user
+- `NEXT Launcher\` holds the root Launcher's host DLL, UI bundle, and user
   data. Both Launcher and OSC load the CEF runtime from
-  `Overlay On-Screen Control\NVIDIA OSC\`.
+  `Overlay On-Screen Control\NEXT OSC\`.
 - The shared overlay config is `<root>\NvConfig\config.json`, alongside the
   controller and OSC service configuration.
 - Status dots and lane chips reflect process/config state; switches are
@@ -283,14 +284,14 @@ Log: `<root>\Logs\launcher-cef.log` (+ CEF debug log beside it).
 - 3× Launcher.exe (browser + subprocesses), page `httpStatus=200`,
   `BRIDGE LIVE`, state dots rendered, watchdog close clean.
 - LIVE owner interaction: ENGINE OVERLAY ON → managed chain readiness
-  (NvContainer, Web Helper :59011, NVIDIA OSC :59013);
+  (NEXT Container, Web Helper :59011, NEXT OSC :59013);
   toggle writes correct; EXIT ALL killed the family and closed cleanly.
 - Pixel check of the captured window: titlebar/footer `#1A1B1D`, cards
   `#1E2023`, NVIDIA eye `#76B900` — theme renders as designed.
 - Family-name parity fixes proven in the supervised run: the WinForm hub starts
   as `NvBackend\NvBackend.exe` (staged name; legacy "NVIDIA Backend"
   kept as candidate + status alias + kill-list entry), Toolhelp32
-  process matching accepts the `.exe` suffix (`adopt running: NvContainer`
+  process matching accepts the `.exe` suffix (`adopt running: NEXT Container`
   — no duplicate/startup loop).
 
 ## CEF 73 CSS constraints (learned the hard way)
@@ -318,7 +319,7 @@ stylesheet (the lane chips lost `.lane-chip` when render() still wrote
 
 Launcher has its own language control in the title bar: **English (en-US) first**,
 or **ไทย (th-TH)**. Localization is intentionally separate from
-`Project/Overlay On-Screen Control/NVIDIA NodeAPI/osc/l10n` because Launcher is
+`Project/Overlay On-Screen Control/NEXT ShadowPlay/osc/l10n` because Launcher is
 plain CEF JavaScript rather than OSC Angular Translate. The shared locale codes
 and translation style are aligned, but selecting a Launcher language does not
 change the OSC language or the service configuration.
@@ -331,13 +332,13 @@ change the OSC language or the service configuration.
   loopback HTTP server) and also in localStorage as a same-origin fallback.
   Neither mechanism sends a command to the overlay backend.
 - Thai font: `ui/fonts/MiSansThai.ttf` copied from the owner-supplied
-  `Project/Overlay On-Screen Control/NVIDIA NodeAPI/osc/MiSansThai.ttf`.
+  `Project/Overlay On-Screen Control/NEXT ShadowPlay/osc/MiSansThai.ttf`.
   The @font-face is used when the document language is Thai, while English
   GeForce branding stays unchanged. No font is fetched from the internet.
 - Compatible with CEF 73: no JS optional chaining or unsupported flex gap.
 - UI asset-only stage: copy `index.html`, `app.js`, `app.css`, `i18n.js`
   and `fonts/MiSansThai.ttf` into
-  `build/NVIDIA ShadowPlay/NVIDIA Launcher/Cef/Resources/launcher/`.
+  `build/NVIDIA ShadowPlay/NEXT Launcher/Resources/launcher/`.
   No native C++ rebuild is required for these UI-only changes.
 
 Validation: `node --test "build_test/Launcher Localization_Test/launcher-i18n.test.cjs"`.
@@ -349,7 +350,7 @@ from the simulated DOM test.
 ## Launcher → OSC language synchronization (2026-10-22)
 
 - The Launcher language selector now includes all **28 locale codes** found in
-  `Project/Overlay On-Screen Control/NVIDIA NodeAPI/osc/l10n`.
+  `Project/Overlay On-Screen Control/NEXT ShadowPlay/osc/l10n`.
 - `ui/osc-locales.js` is generated by
   `build_test/Launcher Localization_Test/generate-osc-locales.cjs` and
   reuses existing OSC names and semantically matching translated phrases.
@@ -360,7 +361,7 @@ from the simulated DOM test.
   `LAUNCHER_SET_LANGUAGE` to the native query handler. The handler validates
   the locale code against the bundled OSC `l10n/<locale>.json` file and
   atomically writes the local language state into
-  `build/NVIDIA ShadowPlay/Overlay On-Screen Control/NVIDIA NodeAPI/osc/mods/launcher-language.json`.
+  `build/NVIDIA ShadowPlay/Overlay On-Screen Control/NEXT ShadowPlay/osc/mods/launcher-language.json`.
   The static OSC service makes this available at
   `http://localhost:59011/mods/launcher-language.json`; no CORS or cookie sharing.
 - `osc/mods/launcher-language-sync.js` is registered from `osc/index.html`

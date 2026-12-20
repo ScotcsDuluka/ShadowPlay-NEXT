@@ -6,7 +6,7 @@ $production=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $workspace=Split-Path -Parent $production
 $private=Join-Path $workspace 'Production - Private'
 $checks=@(
-    [pscustomobject]@{Name='Production.NodeAPI';Root=(Join-Path $production 'Project\Overlay On-Screen Control\NVIDIA NodeAPI');Executable='node';Args=@('--test','--test-concurrency=2')},
+    [pscustomobject]@{Name='Production.NodeAPI';Root=(Join-Path $production 'Project\Overlay On-Screen Control\NEXT ShadowPlay');Executable='node';Args=@('--test','--test-concurrency=2')},
     [pscustomobject]@{Name='Ontology.API';Root=(Join-Path $private 'ShadowPlay-NEXT-Ontology-API');Executable='node';Args=@('--test','--test-concurrency=2','tests/identity-resolution.test.cjs','tests/release-integrity.test.cjs')},
     [pscustomobject]@{Name='WebSite';Root=(Join-Path $private 'ShadowPlay-NEXT-WebSite');Executable='npm';Args=@('test')},
     [pscustomobject]@{Name='Server.Isolated';Root=(Join-Path $private 'ShadowPlay-NEXT-Server');Executable='powershell.exe';Args=@('-NoProfile','-ExecutionPolicy','Bypass','-File','verify-full-regression.ps1')}

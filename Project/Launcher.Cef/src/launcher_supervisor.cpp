@@ -7,6 +7,7 @@
 
 #include "launcher_util.h"
 #include "launcher_shutdown_policy.h"
+#include "overlay_control_client.h"
 
 using launcherutil::LogLine;
 
@@ -15,9 +16,12 @@ namespace {
 // Process image names WITHOUT .exe — Process.GetProcessesByName parity.
 const wchar_t* kShadowPlay = L"NVIDIA ShadowPlay";
 const wchar_t* kNotifier = L"NVIDIA Notifier";
-const wchar_t* kContainer = L"NvContainer";
-const wchar_t* kWebHelper = L"NVIDIA Web Helper";
-const wchar_t* kCefOverlay = L"NVIDIA OSC";
+// Per-user owner of the Node API helper and the CEF host. The NEXT Container
+// service runs as LocalService in Session 0 and is not visible from here.
+const wchar_t* kContainerUser = L"NEXT Container User";
+const wchar_t* kWebHelper = L"NEXT WBHelper";
+bool NextUi() { return launcherutil::ReadConfigString(L"Overlay", L"OverlayUi") == "next"; }
+const wchar_t* OscImage() { return NextUi() ? L"NEXT OSC128" : L"NEXT OSC"; }
 
 // The WinForm TCP hub uses NvBackend.exe; the older NVIDIA Backend.exe path
 // remains a compatibility candidate.
@@ -48,19 +52,24 @@ bool BackendRunning() {
   // Port-open alone may belong to an unrelated or half-ready local service.
   // The bundled Web Helper must exist and the HTTP static entry must answer.
   return launcherutil::ProcessRunningFromPath(
-             kWebHelper, RootP(L"Overlay On-Screen Control\\NVIDIA NodeAPI",
-                               L"NVIDIA Web Helper.exe")) &&
+             kWebHelper, RootP(L"Overlay On-Screen Control\\NEXT WBHelper",
+                               L"NEXT WBHelper.exe")) &&
          launcherutil::HttpGetLocal(59011, L"/");
 }
 
 std::wstring OscExePath() {
-  return RootP(L"Overlay On-Screen Control\\NVIDIA OSC", L"NVIDIA OSC.exe");
+  if (NextUi()) return RootP(L"Overlay On-Screen Control\\NEXT OSC128", L"NEXT OSC128.exe");
+  return RootP(L"Overlay On-Screen Control\\NEXT OSC73", L"NEXT OSC.exe");
+}
+
+std::wstring ContainerUserExePath() {
+  return RootP(L"NEXT Container", L"NEXT Container User.exe");
 }
 
 bool OscRunning() {
   // Landing HTTP 200 proves the UI host responds, not that Hook/CEF pixels
   // are actually drawing in a game; keep those readiness concepts separate.
-  return launcherutil::ProcessRunningFromPath(kCefOverlay, OscExePath()) &&
+  return launcherutil::ProcessRunningFromPath(OscImage(), OscExePath()) &&
          launcherutil::HttpGetLocal(59013, L"/");
 }
 
@@ -142,6 +151,7 @@ std::string LauncherState::ToJson() const {
   o += ",\"lanes\":{\"container\":" + std::string(container ? "true" : "false") +
        ",\"webHelper\":" + std::string(web_helper ? "true" : "false") +
        ",\"cefOverlay\":" + std::string(cef_overlay ? "true" : "false") + "}";
+  o += ",\"overlayUi\":\"" + std::string(NextUi() ? "next" : "legacy") + "\"";
   o += ",\"overlayEnabled\":" + std::string(overlay_enabled ? "true" : "false");
   o += ",\"engineOverlay\":" + std::string(engine_overlay ? "true" : "false");
   o += ",\"modules\":{\"Capture\":" + ModuleJson(modules.capture);
@@ -166,10 +176,9 @@ LauncherSupervisor* LauncherSupervisor::Get() {
 
 LauncherState LauncherSupervisor::Snapshot() {
   LauncherState st;
-  st.engine_overlay =
-      launcherutil::ReadConfigBool(L"Overlay", L"EngineOverlayMode", false);
+  st.engine_overlay = true;
   st.overlay_enabled =
-      launcherutil::ReadConfigBool(L"Overlay", L"UseOverlayEnabled", false);
+      launcherutil::ReadConfigBool(L"OSC", L"Enabled", false);
   st.cef_overlay = OscRunning();
   st.web_helper = BackendRunning();
   st.nv_api = st.engine_overlay ? st.web_helper : HubRunning();
@@ -180,8 +189,10 @@ LauncherState LauncherSupervisor::Snapshot() {
                          ? (st.web_helper && st.cef_overlay)
                          : launcherutil::FileExists(RootP(L"Flags", L"Ready"));
   st.notifier = launcherutil::ProcessRunning(kNotifier);
-  st.container = launcherutil::ProcessRunningFromPath(
-      kContainer, RootP(L"NVIDIA Container", L"NvContainer.exe"));
+  // The container lane is the per-user owner this Launcher starts and keeps
+  // alive; service liveness is not probed from here.
+  st.container = launcherutil::ProcessRunningFromPath(kContainerUser,
+                                                      ContainerUserExePath());
 
   // Report only exact files/processes owned by this product root. These
   // inventory fields deliberately do not reuse HTTP readiness as process
@@ -190,37 +201,37 @@ LauncherState LauncherSupervisor::Snapshot() {
       L"NvCapture", RootP(L"NVIDIA Capture", L"NvCapture.exe"));
   st.modules.graphics = ProcessModule(
       L"NvGraphics", RootP(L"NVIDIA Graphics", L"NvGraphics.exe"));
-  st.modules.overlay = ProcessModule(kCefOverlay, OscExePath());
+  st.modules.overlay = ProcessModule(OscImage(), OscExePath());
   st.modules.node_api = ProcessModule(
-      kWebHelper, RootP(L"Overlay On-Screen Control\\NVIDIA NodeAPI",
-                       L"NVIDIA Web Helper.exe"));
+      kWebHelper, RootP(L"Overlay On-Screen Control\\NEXT WBHelper",
+                       L"NEXT WBHelper.exe"));
   st.modules.container.installed = launcherutil::FileExists(
-      RootP(L"NVIDIA Container", L"NvContainer.exe"));
+      RootP(L"NEXT Container", L"NEXT Container.exe"));
   st.modules.container.running = st.container;
   st.modules.adapter = ProcessModule(
-      L"NVIDIA OSC Adapter",
-      RootP(L"NVIDIA Adapter", L"NVIDIA OSC Adapter.exe"));
+      L"OSC Adapter",
+      RootP(L"NEXT Adapter", L"OSC Adapter.exe"));
   const LauncherModuleState adapter_x86 = ProcessModule(
-      L"NVIDIA OSC Adapter",
-      RootP(L"NVIDIA Adapter\\x86", L"NVIDIA OSC Adapter.exe"));
+      L"OSC Adapter",
+      RootP(L"NEXT Adapter\\x86", L"OSC Adapter.exe"));
   st.modules.adapter.installed =
       st.modules.adapter.installed || adapter_x86.installed;
   st.modules.adapter.running =
       st.modules.adapter.running || adapter_x86.running;
   st.modules.hook = InstalledModule(launcherutil::FileExists(
-      RootP(L"NVIDIA Adapter", L"NVIDIA OSC Adapter Hook.dll")) ||
+      RootP(L"NEXT Adapter", L"OSC Adapter Hook.dll")) ||
       launcherutil::FileExists(
-          RootP(L"NVIDIA Adapter\\x86", L"NVIDIA OSC Adapter Hook.dll")));
+          RootP(L"NEXT Adapter\\x86", L"OSC Adapter Hook.dll")));
   st.modules.ansel = InstalledModule(launcherutil::FileExists(
-      RootP(L"NVIDIA Adapter", L"NVIDIA Ansel Adapter.dll")));
+      RootP(L"NEXT Adapter", L"Ansel Adapter.dll")));
   st.modules.helper = ProcessModule(
-      L"nvsphelper", RootP(L"NVIDIA Container", L"nvsphelper.exe"));
+      L"NEXT SPHelper", RootP(L"NEXT Container", L"NEXT SPHelper.exe"));
   st.modules.ffmpeg = InstalledModule(launcherutil::FileExists(
       RootP(L"NVIDIA Capture\\FFmpeg", L"ffmpeg.exe")) &&
       launcherutil::FileExists(
           RootP(L"NVIDIA Capture\\FFmpeg", L"ffprobe.exe")));
-  st.modules.config = InstalledModule(launcherutil::FileExists(
-      RootP(L"NVIDIA Config", L"config.json")));
+  st.modules.config = InstalledModule(
+      launcherutil::FileExists(launcherutil::ConfigPath()));
   return st;
 }
 
@@ -232,8 +243,7 @@ void LauncherSupervisor::Start(bool supervise, PushFn push) {
   // Engine mode persisted as CEF: bring the genuine chain up at boot too
   // (the engine chain otherwise starts only on the mode toggle).
   if (supervise_ &&
-      launcherutil::ReadConfigBool(L"Overlay", L"EngineOverlayMode", false) &&
-      launcherutil::ReadConfigBool(L"Overlay", L"UseOverlayEnabled", false)) {
+      launcherutil::ReadConfigBool(L"OSC", L"Enabled", false)) {
     StartEngineOverlayChainAsync();
   }
   poll_thread_ = CreateThread(NULL, 0, PollTramp, this, 0, NULL);
@@ -274,27 +284,12 @@ void LauncherSupervisor::PollLoop() {
       last_pushed_ = json;
       push_(json);
     }
-    // Main.vb parity: if the NOTIFIER lane is down, the Ready marker is
-    // stale — remove it (the overlay writes it when its API surface opens).
-    if (!st.engine_overlay && !st.notifier && st.overlay_ready && supervise_) {
-      DeleteFileW(RootP(L"Flags", L"Ready").c_str());
-      LogLine("stale Flags\\Ready removed (notifier down)");
-    }
-    // Slow lane housekeeping (every 5s): keep the base chain alive.
+    // Slow lane housekeeping (every 5s): keep the per-user chain owner alive.
     if (supervise_ && (++tick % 5) == 0) {
-      if (!launcherutil::ProcessRunningFromPath(
-              kContainer, RootP(L"NVIDIA Container", L"NvContainer.exe"))) {
-        LogLine("NvContainer lost - restarting");
-        StartIfMissing(kContainer, RootP(L"NVIDIA Container", L"NvContainer.exe"));
-      }
-      const bool winform_mode =
-          !launcherutil::ReadConfigBool(L"Overlay", L"EngineOverlayMode", false);
-      if (winform_mode && !HubRunning()) {
-        const std::wstring hub_exe = ResolveHubExe();
-        if (launcherutil::FileExists(hub_exe)) {
-          LogLine("hub lost - restarting");
-          StartIfMissing(kHub, hub_exe);
-        }
+      if (!launcherutil::ProcessRunningFromPath(kContainerUser,
+                                                ContainerUserExePath())) {
+        LogLine("NEXT Container User lost - restarting");
+        StartIfMissing(kContainerUser, ContainerUserExePath());
       }
     }
     for (int i = 0; i < 10 && !stop_; ++i) Sleep(100);
@@ -302,35 +297,32 @@ void LauncherSupervisor::PollLoop() {
 }
 
 void LauncherSupervisor::StartBaseChain() {
-  // NvContainer runs in both modes and owns the managed helper/presenter.
-  StartIfMissing(kContainer, RootP(L"NVIDIA Container", L"NvContainer.exe"));
-  // The TCP hub belongs only to the WinForm engine lane.
-  if (!launcherutil::ReadConfigBool(L"Overlay", L"EngineOverlayMode", false)) {
-    StartIfMissing(kHub, ResolveHubExe());
-  }
+  // NEXT Container User runs in this desktop session and owns the managed
+  // helper/presenter. The NEXT Container service is installed separately and
+  // exits at once without --service, so it is never started from here.
+  StartIfMissing(kContainerUser, ContainerUserExePath());
 }
 
 void LauncherSupervisor::StartEngineOverlayChain() {
   const auto should_run_cef = []() {
-    return launcherutil::ReadConfigBool(L"Overlay", L"UseOverlayEnabled", false) &&
-           launcherutil::ReadConfigBool(L"Overlay", L"EngineOverlayMode", false);
+    return launcherutil::ReadConfigBool(L"OSC", L"Enabled", false);
   };
   // A background chain can outlive a power/mode toggle. Abort stale starts.
   if (!should_run_cef() || stop_) return;
   LogLine("engine overlay chain: begin");
-  // NvContainer is the sole owner of the Node API helper and CEF host.
-  StartIfMissing(kContainer, RootP(L"NVIDIA Container", L"NvContainer.exe"));
+  // NEXT Container User is the sole owner of the Node API helper and CEF host.
+  StartIfMissing(kContainerUser, ContainerUserExePath());
   if (!launcherutil::WaitForTcpPort(59011, 15000)) {
-    LogLine("NvContainer API backend did not become ready on port 59011");
+    LogLine("NEXT Container API backend did not become ready on port 59011");
     return;
   }
   if (!should_run_cef() || stop_) return;
   if (!launcherutil::WaitForTcpPort(59013, 15000)) {
-    LogLine("NvContainer CEF host did not become ready on port 59013");
+    LogLine("NEXT Container CEF host did not become ready on port 59013");
     return;
   }
   if (!should_run_cef() || stop_) return;
-  LogLine("NvContainer-managed API and CEF host ready (presenter remains hidden)");
+  LogLine("NEXT Container-managed API and CEF host ready (presenter remains hidden)");
   LogLine("engine overlay chain: done");
 }
 
@@ -354,60 +346,30 @@ void LauncherSupervisor::StartEngineOverlayChainAsync() {
 }
 
 void LauncherSupervisor::StopCefOverlay() {
-  // Ignore a queued hide from a previous OFF/WinForm selection if the
-  // user has since switched back to powered-on CEF.
-  if (launcherutil::ReadConfigBool(L"Overlay", L"UseOverlayEnabled", false) &&
-      launcherutil::ReadConfigBool(L"Overlay", L"EngineOverlayMode", false))
+  if (stop_ || launcherutil::ReadConfigBool(L"OSC", L"Enabled", false))
     return;
-  // NvContainer owns the OSC process; hide it rather than killing a child
-  // that the container watchdog would immediately restart.
-  if (!launcherutil::HttpPostLocal(59013, L"/hide")) {
-    LogLine("CEF host hide request failed on port 59013");
+  // Container relays intent to the Node backend. Closing input must not
+  // hide, stop, or restart the OSC presenter.
+  if (!overlay_control::Send("overlay.close")) {
+    LogLine("Container did not acknowledge Overlay close");
   }
 }
 
 bool LauncherSupervisor::SendOpenOverlay() {
-  // Power OFF always wins: never wake an old resident CEF host or WinForm hub.
-  if (!launcherutil::ReadConfigBool(L"Overlay", L"UseOverlayEnabled", false) ||
-      stop_) {
+  if (stop_ || !launcherutil::ReadConfigBool(L"OSC", L"Enabled", false)) {
     LogLine("OPEN OVERLAY rejected: system disabled or stopping");
     return false;
   }
-  if (launcherutil::ReadConfigBool(L"Overlay", L"EngineOverlayMode", false)) {
-    // CEF lane: ask the NvContainer-owned OSC host to show, not toggle.
-    if (!launcherutil::IsTcpPortOpen(59011) ||
-        !launcherutil::IsTcpPortOpen(59013)) {
-      LogLine("OPEN OVERLAY (CEF): chain down - starting");
-      StartEngineOverlayChain();
-    }
-    // A stale OSC presenter can keep :59013 open after its :59011 API
-    // backend has dropped. Do not report OPEN success for a partial chain.
-    // Recheck BOTH ports after startup, before sending any /show intent.
-    if (!launcherutil::IsTcpPortOpen(59011) ||
-        !launcherutil::WaitForTcpPort(59013, 500)) {
-      LogLine("OPEN OVERLAY (CEF) rejected: API or presenter port not ready");
-      return false;
-    }
-    // A concurrent power-off or mode switch may have happened during the
-    // backend wait: do not let this old request reopen a closed overlay.
-    if (stop_ ||
-        !launcherutil::ReadConfigBool(L"Overlay", L"UseOverlayEnabled", false) ||
-        !launcherutil::ReadConfigBool(L"Overlay", L"EngineOverlayMode", false))
-      return false;
-    return launcherutil::HttpPostLocal(59013, L"/show");
-  }
-  if (stop_ || !launcherutil::ReadConfigBool(L"Overlay", L"UseOverlayEnabled", false) ||
-      launcherutil::ReadConfigBool(L"Overlay", L"EngineOverlayMode", false))
-    return false;
-  // WINFORM lane: TcpClientHelper.Send("open_overlay") wire parity:
-  //   "[Send] NVIDIA  APP|open_overlay\r\n" to 127.0.0.1:5001.
-  return launcherutil::SendHubLine("[Send] NVIDIA  APP|open_overlay");
+  // Do not send directly to the presenter or fall back to /show.
+  // Receive phase only: acknowledgement means accepted, not displayed.
+  return overlay_control::Send("overlay.open");
 }
+
 
 void LauncherSupervisor::InstallerExit() {
   // A failed config write must not trigger a kill pass: the supervisor would
   // see power still enabled and could respawn the child service family.
-  if (!launcherutil::WriteConfigBool(L"Overlay", L"UseOverlayEnabled", false)) {
+  if (!launcherutil::WriteConfigBool(L"OSC", L"Enabled", false)) {
     LogLine("installer exit aborted: could not persist overlay disabled");
     return;
   }

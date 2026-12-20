@@ -18,15 +18,30 @@ std::wstring Utf8ToWide(const std::string& in);
 std::string LowerAscii(std::string s);
 std::wstring GetExeDir();      // directory of the running .exe (process-wide)
 std::wstring GetDllDir();      // directory of Launcher.dll (host body owner)
-// Product layout root: the folder holding NvConfig\, NvLauncher\, Flags\...
-// The bootstrap exe sits at the root; the body DLL sits in
-// NvLauncher\Cef\, while CEF runtime files live beside NVIDIA OSC.exe. Both
-// resolve to the same root.
+// Product layout root: the folder holding NEXT Launcher\, NEXT Container\,
+// Overlay On-Screen Control\, Runtime\,... The bootstrap exe sits at the root;
+// the body DLL sits in NEXT Launcher\, while CEF runtime files live beside
+// NEXT OSC.exe. Both resolve to the same root.
 std::wstring GetRootDir();
 std::wstring JoinPath(const std::wstring& a, const std::wstring& b);
 std::string WidePathUtf8(const std::wstring& p);
 bool FileExists(const std::wstring& path);
 void EnsureParentDir(const std::wstring& path);
+
+// ── runtime data (outside the app tree) ─────────────────────────────────
+// The same three roots and the same folder rule as the container, the OSC
+// host and the NodeAPI shims. The folder is "ShadowPlay NEXT DEV" for a
+// development tree such as Build-DEV, "ShadowPlay NEXT TEST" for ...-TEST and
+// plain "ShadowPlay NEXT" for the Product layouts, so the Launcher of a DEV
+// tree never touches Product data. SHADOWPLAY_NEXT_DATA=<dir> replaces the
+// system roots with <dir>\ProgramData, <dir>\Roaming and <dir>\Local (tests
+// and sandboxes). An empty result means Windows did not answer for the root.
+std::wstring GetDataFolder();
+std::wstring DataFolderForTree(const std::wstring& root);  // the rule, for a given app root (tests)
+std::wstring GetSharedDataDir();   // %ProgramData%\<folder>: Launcher.config.json (the service reads it), the control token
+std::wstring GetRoamingDataDir();  // %APPDATA%\<folder>: user settings
+std::wstring GetLocalDataDir();    // %LOCALAPPDATA%\<folder>: logs, caches
+std::wstring ConfigPath();         // <shared>\Launcher.config.json
 // Pre-flight for the shared CEF runtime payload staged beside NVIDIA
 // OSC.exe (resources_dir_path / locales_dir_path of both CEF hosts).
 // Appends comma-separated relative paths that are absent to
@@ -39,10 +54,12 @@ bool CefRuntimePayloadCheck(const std::wstring& runtime_dir,
                             std::string* missing_optional);
 
 // ── logging ─────────────────────────────────────────────────────────────
-// Appends one timestamped line to <root>\Logs\launcher-cef.log.
+// Appends one timestamped line to Logs\Launcher.log under the local data
+// folder; empty (nothing written) while Logging.Enabled is false.
 // Safe on any thread; never throws; a logging failure is silently dropped.
 void LogInit();
 void LogLine(const std::string& line);
+std::wstring LogPath();  // the file LogLine appends to; empty when logging is off
 
 // ── processes ───────────────────────────────────────────────────────────
 bool ProcessRunning(const wchar_t* name);  // name WITHOUT .exe
@@ -77,6 +94,8 @@ bool HttpGetLocal(unsigned port, const std::wstring& path);
 bool ReadConfigBool(const wchar_t* section, const wchar_t* key,
                     bool fallback);
 bool WriteConfigBool(const wchar_t* section, const wchar_t* key, bool value);
+std::string ReadConfigString(const wchar_t* section, const wchar_t* key);
+bool WriteConfigString(const wchar_t* section, const wchar_t* key, const std::string& value);
 
 }  // namespace launcherutil
 

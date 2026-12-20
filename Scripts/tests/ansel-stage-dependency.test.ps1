@@ -1,8 +1,8 @@
 # Static deployed dependency gate for the source index.js; no server is launched.
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$src = Join-Path $repo 'Project\Overlay On-Screen Control\NVIDIA NodeAPI'
-$runtime = Join-Path $repo 'Build\NVIDIA ShadowPlay\Overlay On-Screen Control\NVIDIA NodeAPI'
+$src = Join-Path $repo 'Project\Overlay On-Screen Control\NEXT ShadowPlay'
+$runtime = Join-Path $repo 'Build\NVIDIA ShadowPlay\Overlay On-Screen Control\NEXT ShadowPlay'
 $manifest = Get-Content -LiteralPath (Join-Path $repo 'Scripts\build-ansel.ps1') -Raw
 $index = Get-Content -LiteralPath (Join-Path $src 'index.js') -Raw
 $pattern = [regex]'require\s*\(\s*[''"](\.[^''"]+)[''"]\s*\)'

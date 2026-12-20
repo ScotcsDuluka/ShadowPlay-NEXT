@@ -31,6 +31,7 @@
     <div class="obt3-head"><span class="obt3-tag" data-i18n="quickPowerLabel">SHADOWPLAY STATUS</span><h2 class="obt3-title" id="quickPowerState" data-i18n="connecting">CONNECTING</h2></div>
     <p id="quickPowerNote" class="obt3-sub" data-i18n="quickPowerExplain">Controls the selected overlay system.</p>
     <button type="button" class="obt3-dl" id="quickPowerToggle" disabled data-i18n="quickPowerOn">TURN ON</button>
+    <div style="margin:16px 0"><div class="setting-line"><div><h2>Overlay UI</h2><p id="overlayUiHint">Turn off the overlay to switch.</p></div><select id="overlayUi" aria-label="Overlay UI" aria-describedby="overlayUiHint" disabled style="background:#202020;color:#fff;border:1px solid #666;padding:8px 16px;font:inherit"><option value="legacy">Legacy</option><option value="next">NEXT</option></select></div></div>
     <div class="obt3-meta"><span id="quickEngineStatus" data-i18n="quickRuntimeUnknown">Checking local services…</span><button type="button" class="btn-secondary" id="quickOpenOverlay" data-i18n="openOverlay">OPEN OVERLAY</button></div>
    </div>
   </div>
@@ -46,11 +47,11 @@
               <span class="quick-module-icon" aria-hidden="true">▣</span>
               <div class="quick-module-copy">
                 <span class="quick-module-meta">01  /  11</span>
-                <strong>NVIDIA Container</strong>
+                <strong>NEXT Container</strong>
               </div>
               <span class="quick-module-state" id="quickStatusContainer" data-i18n="moduleWaiting">—</span>
             </div>
-            <p class="quick-module-description" data-i18n="quickDescContainer">NVIDIA Container</p>
+            <p class="quick-module-description" data-i18n="quickDescContainer">NEXT Container</p>
           </article>
           <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Overlay">
             <div class="quick-module-head">
@@ -68,11 +69,11 @@
               <span class="quick-module-icon" aria-hidden="true">⌘</span>
               <div class="quick-module-copy">
                 <span class="quick-module-meta">03  /  11</span>
-                <strong>NVIDIA NodeAPI</strong>
+                <strong>NEXT ShadowPlay</strong>
               </div>
               <span class="quick-module-state" id="quickStatusNodeApi" data-i18n="moduleWaiting">—</span>
             </div>
-            <p class="quick-module-description" data-i18n="quickDescNodeApi">NVIDIA NodeAPI</p>
+            <p class="quick-module-description" data-i18n="quickDescNodeApi">NEXT ShadowPlay</p>
           </article>
           <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Capture">
             <div class="quick-module-head">
@@ -182,8 +183,8 @@
           <button type="button" class="side-link" id="navCapture" data-i18n-aria-label="navCapture"><span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14"/><circle cx="12" cy="12" r="4"/></svg></span><span data-i18n="navCapture">NVIDIA Capture</span><span class="nav-module-state" id="navStateCapture" aria-hidden="true"></span><span class="nav-arrow" aria-hidden="true">›</span></button>
           <button type="button" class="side-link" id="navGraphics" data-i18n-aria-label="navGraphics"><span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13"/><path d="M8 21h8M12 17v4M7 13l3-4 3 3 4-5"/></svg></span><span data-i18n="navGraphics">NVIDIA Graphics</span><span class="nav-module-state" id="navStateGraphics" aria-hidden="true"></span><span class="nav-arrow" aria-hidden="true">›</span></button>
           <button type="button" class="side-link" id="navOverlay" data-i18n-aria-label="navOverlay"><span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16"/><path d="M3 9h18M8 9v11M12 13h5M12 16h3"/></svg></span><span data-i18n="navOverlay">On-Screen Control</span><span class="nav-module-state" id="navStateOverlay" aria-hidden="true"></span><span class="nav-arrow" aria-hidden="true">›</span></button>
-          <button type="button" class="side-link" id="navNodeApi" data-i18n-aria-label="navNodeApi"><span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5L2 12l6 7M16 5l6 7-6 7M14 3l-4 18"/></svg></span><span data-i18n="navNodeApi">NVIDIA NodeAPI</span><span class="nav-module-state" id="navStateNodeApi" aria-hidden="true"></span><span class="nav-arrow" aria-hidden="true">›</span></button>
-          <button type="button" class="side-link" id="navContainer" data-i18n-aria-label="navContainer"><span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg></span><span data-i18n="navContainer">NVIDIA Container</span><span class="nav-module-state" id="navStateContainer" aria-hidden="true"></span><span class="nav-arrow" aria-hidden="true">›</span></button>
+          <button type="button" class="side-link" id="navNodeApi" data-i18n-aria-label="navNodeApi"><span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5L2 12l6 7M16 5l6 7-6 7M14 3l-4 18"/></svg></span><span data-i18n="navNodeApi">NEXT ShadowPlay</span><span class="nav-module-state" id="navStateNodeApi" aria-hidden="true"></span><span class="nav-arrow" aria-hidden="true">›</span></button>
+          <button type="button" class="side-link" id="navContainer" data-i18n-aria-label="navContainer"><span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg></span><span data-i18n="navContainer">NEXT Container</span><span class="nav-module-state" id="navStateContainer" aria-hidden="true"></span><span class="nav-arrow" aria-hidden="true">›</span></button>
           <button type="button" class="side-link" id="navAdapter" data-i18n-aria-label="navAdapter"><span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v5M17 3v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4"/></svg></span><span data-i18n="navAdapter">OSC Adapter</span><span class="nav-module-state" id="navStateAdapter" aria-hidden="true"></span><span class="nav-arrow" aria-hidden="true">›</span></button>
           <button type="button" class="side-link" id="navHook" data-i18n-aria-label="navHook"><span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3h8v8a6 6 0 0 1-12 0V9h4M12 3v4M8 20h8"/></svg></span><span data-i18n="navHook">Duluka Hook</span><span class="nav-module-state" id="navStateHook" aria-hidden="true"></span><span class="nav-arrow" aria-hidden="true">›</span></button>
           <button type="button" class="side-link" id="navAnsel" data-i18n-aria-label="navAnsel"><span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h5M4 4v5M20 4h-5M20 4v5M4 20h5M4 20v-5M20 20h-5M20 20v-5"/><circle cx="12" cy="12" r="4"/></svg></span><span data-i18n="navAnsel">Ansel Adapter</span><span class="nav-module-state" id="navStateAnsel" aria-hidden="true"></span><span class="nav-arrow" aria-hidden="true">›</span></button>
@@ -271,12 +272,12 @@
           <div class="section-lead"><span class="hero-badge" data-i18n="overlayBadge">ON-SCREEN WORKSPACE</span><p data-i18n="overlayModuleDesc">The OSC interface brings capture menus, gallery and overlay settings together.</p><button id="btnModuleOverlay" type="button" class="btn-primary" data-i18n="openOverlay">OPEN OVERLAY</button></div>
           <div class="module-detail-grid">
             <article class="module-detail-card"><span class="module-detail-label" data-i18n="moduleRole">ROLE</span><h2 data-i18n="overlayRoleTitle">Overlay interface</h2><p data-i18n="overlayRoleDesc">Presents the overlay UI and routes your actions to the local services.</p></article>
-            <article class="module-detail-card"><span class="module-detail-label" data-i18n="moduleComponents">COMPONENTS</span><h2 data-i18n="overlayComponentsTitle">OSC host and UI</h2><ul class="module-components"><li>NVIDIA OSC.exe</li><li data-i18n="overlayUiComponent">OSC interface assets</li></ul><p data-i18n="overlayStateNote">A running OSC process does not confirm rendering inside a game.</p></article>
+            <article class="module-detail-card"><span class="module-detail-label" data-i18n="moduleComponents">COMPONENTS</span><h2 data-i18n="overlayComponentsTitle">OSC host and UI</h2><ul class="module-components"><li>NEXT OSC.exe</li><li data-i18n="overlayUiComponent">OSC interface assets</li></ul><p data-i18n="overlayStateNote">A running OSC process does not confirm rendering inside a game.</p></article>
           </div>
         </section>
 
-        <section class="view" id="viewNodeApi" aria-label="NVIDIA NodeAPI" data-i18n-aria-label="navNodeApi">
-          <div class="page-heading"><div><span class="eyebrow" data-i18n="workspaceNodeApi">MODULES / LOCAL API</span><h1 data-i18n="navNodeApi">NVIDIA NodeAPI</h1></div><span class="heading-stamp">04 / API</span></div>
+        <section class="view" id="viewNodeApi" aria-label="NEXT ShadowPlay" data-i18n-aria-label="navNodeApi">
+          <div class="page-heading"><div><span class="eyebrow" data-i18n="workspaceNodeApi">MODULES / LOCAL API</span><h1 data-i18n="navNodeApi">NEXT ShadowPlay</h1></div><span class="heading-stamp">04 / API</span></div>
           <div class="module-overview"><div class="module-status-item"><span data-i18n="moduleStatus">Status</span><strong class="module-state" id="moduleStateNodeApi" data-i18n="moduleWaiting">WAITING FOR DATA</strong></div><div class="module-status-item"><span data-i18n="moduleFiles">Module files</span><strong class="module-availability" id="moduleAvailabilityNodeApi" data-i18n="moduleWaiting">WAITING FOR DATA</strong></div></div>
           <div class="module-detail-grid">
             <article class="module-detail-card"><span class="module-detail-label" data-i18n="moduleRole">ROLE</span><h2 data-i18n="nodeApiRoleTitle">Local OSC and API host</h2><p data-i18n="nodeApiRoleDesc">Hosts the local OSC interface and API routes used by the overlay and capture services.</p></article>
@@ -284,12 +285,12 @@
           </div>
         </section>
 
-        <section class="view" id="viewContainer" aria-label="NVIDIA Container" data-i18n-aria-label="navContainer">
-          <div class="page-heading"><div><span class="eyebrow" data-i18n="workspaceContainer">MODULES / SUPERVISOR</span><h1 data-i18n="navContainer">NVIDIA Container</h1></div><span class="heading-stamp">05 / CONTAINER</span></div>
+        <section class="view" id="viewContainer" aria-label="NEXT Container" data-i18n-aria-label="navContainer">
+          <div class="page-heading"><div><span class="eyebrow" data-i18n="workspaceContainer">MODULES / SUPERVISOR</span><h1 data-i18n="navContainer">NEXT Container</h1></div><span class="heading-stamp">05 / CONTAINER</span></div>
           <div class="module-overview"><div class="module-status-item"><span data-i18n="moduleStatus">Status</span><strong class="module-state" id="moduleStateContainer" data-i18n="moduleWaiting">WAITING FOR DATA</strong></div><div class="module-status-item"><span data-i18n="moduleFiles">Module files</span><strong class="module-availability" id="moduleAvailabilityContainer" data-i18n="moduleWaiting">WAITING FOR DATA</strong></div></div>
           <div class="module-detail-grid">
             <article class="module-detail-card"><span class="module-detail-label" data-i18n="moduleRole">ROLE</span><h2 data-i18n="containerRoleTitle">Service supervision</h2><p data-i18n="containerRoleDesc">Coordinates the overlay services and their lifecycle for the selected engine.</p></article>
-            <article class="module-detail-card"><span class="module-detail-label" data-i18n="moduleComponents">COMPONENTS</span><h2 data-i18n="containerComponentsTitle">Overlay controller</h2><ul class="module-components"><li>NvContainer.exe</li><li data-i18n="containerLifecycleComponent">Local service lifecycle</li></ul><p data-i18n="containerStateNote">The Services page shows the supervised service snapshot.</p></article>
+            <article class="module-detail-card"><span class="module-detail-label" data-i18n="moduleComponents">COMPONENTS</span><h2 data-i18n="containerComponentsTitle">Overlay controller</h2><ul class="module-components"><li>NEXT Container.exe</li><li data-i18n="containerLifecycleComponent">Local service lifecycle</li></ul><p data-i18n="containerStateNote">The Services page shows the supervised service snapshot.</p></article>
           </div>
         </section>
 
@@ -343,7 +344,7 @@
           <div class="services-topline"><span data-i18n="servicesInfo">Live launcher supervisor snapshot</span><span class="live-dash" data-i18n="monitoring">● MONITORING</span></div>
           <ul class="svc">
             <li><span class="dot" id="dotOverlay"></span><div class="svc-text"><div class="svc-name" data-i18n="overlayService">SHADOWPLAY OVERLAY</div><div class="svc-detail" data-i18n="overlayServiceDetail">Selected overlay service</div></div><div class="svc-state" id="stateOverlay" data-i18n="stopped">STOPPED</div></li>
-            <li><span class="dot" id="dotContainer"></span><div class="svc-text"><div class="svc-name" data-i18n="overlayController">OVERLAY CONTROLLER</div><div class="svc-detail">NvContainer.exe</div></div><div class="svc-state" id="stateContainer" data-i18n="stopped">STOPPED</div></li>
+            <li><span class="dot" id="dotContainer"></span><div class="svc-text"><div class="svc-name" data-i18n="overlayController">OVERLAY CONTROLLER</div><div class="svc-detail">NEXT Container.exe</div></div><div class="svc-state" id="stateContainer" data-i18n="stopped">STOPPED</div></li>
             <li><span class="dot" id="dotNvApi"></span><div class="svc-text"><div class="svc-name" data-i18n="localApiService">LOCAL API SERVICE</div><div class="svc-detail" data-i18n="httpServiceDetail">Active local API service</div></div><div class="svc-state" id="stateNvApi" data-i18n="stopped">STOPPED</div></li>
             <li><span class="dot" id="dotNotifier"></span><div class="svc-text"><div class="svc-name" data-i18n="notifierService">WINFORM NOTIFIER</div><div class="svc-detail" data-i18n="legacyNotifierDetail">Legacy notification lane</div></div><div class="svc-state" id="stateNotifier" data-i18n="stopped">STOPPED</div></li>
           </ul>
@@ -357,10 +358,7 @@
             <div class="settings-card">
               <span class="mini-index" data-i18n="overlayInGame">Overlay In-game</span>
               <div class="setting-line"><div><h2>NVIDIA ShadowPlay</h2><p data-i18n="featureDescription">Turn the selected overlay engine on or off.</p></div><span class="toggle" id="tglOverlay" role="switch" aria-label="Overlay enabled" data-i18n-aria-label="overlayEnabled" aria-checked="false" tabindex="0"></span></div>
-            </div>
-            <div class="settings-card">
-              <span class="mini-index" data-i18n="engineTitle">OVERLAY ENGINE</span>
-              <div class="setting-line vertical"><div class="mode-row"><span class="mode-label active" id="lblWinform" role="button" tabindex="0">WINFORM</span><span class="mode-toggle" id="tglEngine" role="switch" aria-label="Overlay engine mode" data-i18n-aria-label="overlayMode" aria-checked="false" tabindex="0"><span class="mode-knob"></span></span><span class="mode-label" id="lblCef" role="button" tabindex="0">CEF</span></div><p class="mode-desc" id="modeDesc" data-i18n="modeDescription">Selects the engine; does not power the overlay.</p></div>
+
             </div>
           </div>
           <div class="settings-tip"><span class="accent-bar"></span><span data-i18n="settingsInfo">Settings are saved by the native Launcher and synchronized with local services.</span></div>

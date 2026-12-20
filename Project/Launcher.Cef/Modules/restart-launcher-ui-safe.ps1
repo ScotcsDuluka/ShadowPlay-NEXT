@@ -1,5 +1,5 @@
 # Gracefully reload only Launcher.exe UI after an asset-only deployment.
-# No Stop-Process, no service/hook/NvContainer restarts.
+# No Stop-Process, no service/hook/NEXT Container restarts.
 $ErrorActionPreference = 'Stop'
 $exe = 'C:\My Project\NVIDIA-Shadowplay\Build\NVIDIA ShadowPlay\Launcher.exe'
 $path = (Resolve-Path -LiteralPath $exe).Path

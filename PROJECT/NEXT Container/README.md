@@ -1,0 +1,4 @@
+# NEXT Container
+P0 prototype. The service process observes config, defaults OSC OFF, keeps sandbox logging and serves the overlay control pipe.
+No hooks, pairing, global mutex, API or capture control yet. Do not deploy to DEV until API and lifecycle parity and benchmarks pass.
+`NEXT Container.exe` is the service. `NEXT Container User.exe` is the per-user OSC chain owner (Web Helper, NEXT OSC, NEXT SPHelper); only it starts children, never the service. Cargo cannot emit names with spaces, so it builds `NEXT-Container.exe`, `NEXT-Container-User.exe` and `NEXT-SPHelper.exe`; Build-Container.ps1 copies them under the deployed names. See MIGRATION.md.

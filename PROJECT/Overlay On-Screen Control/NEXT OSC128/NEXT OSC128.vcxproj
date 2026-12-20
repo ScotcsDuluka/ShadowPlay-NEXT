@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- NEXT OSC128 — host สำหรับ UI ใหม่ (NEXT Overlay) บน CEF 128
+       ยืมโครงจาก ..\NEXT OSC73 | CEF 128 จาก CEF_ROOT (D:\SDK\CEF\cef-sdk\128)
+       คัดลอกมาเฉพาะ osc_main.cpp / app.rc ที่ผูกกับเวอร์ชัน CEF
+       ส่วนที่ไม่ขึ้นกับ CEF (publisher, shared storage, header, icon, default config) อ้างจาก NEXT OSC73 โดยตรง -->
+  <PropertyGroup>
+    <!-- CEF-independent sources are linked, never copied. -->
+    <Osc73Dir>$(MSBuildProjectDirectory)\..\NEXT OSC73\</Osc73Dir>
+  </PropertyGroup>
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{7A6D1C2E-5B34-4E8A-9F21-D128CEFC0C0C}</ProjectGuid>
+    <RootNamespace>NextOsc128</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+    <ConfigurationType>Application</ConfigurationType>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <PlatformToolset>v145</PlatformToolset>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'">
+    <Bl1CppVersionPrefix>OSC</Bl1CppVersionPrefix>
+  </PropertyGroup>
+  <!-- Link directly against the previously built CEF 128 wrapper, no copy. Same value for every profile. -->
+  <PropertyGroup>
+    <Cef128WrapperLib Condition="'$(Cef128WrapperLib)' == ''">D:\SDK\CEF\cef-sdk\128-wrapper-build\libcef_dll_wrapper\Release\libcef_dll_wrapper.lib</Cef128WrapperLib>
+  </PropertyGroup>
+  <PropertyGroup>
+    <OutDir>$(ProjectDir)bin\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)obj\$(Platform)\$(Configuration)\</IntDir>
+    <TargetName>NEXT OSC128</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(CEF_ROOT);$(Osc73Dir)src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>NDEBUG;WIN32;_WINDOWS;__STDC_CONSTANT_MACROS;__STDC_FORMAT_MACROS;CEF_USE_SANDBOX=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <Optimization>MaxSpeed</Optimization>
+      <WarningLevel>Level3</WarningLevel>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <AdditionalLibraryDirectories>$(CEF_ROOT)\Release;$(CEF_ROOT)\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>"$(Cef128WrapperLib)";libcef.lib;ws2_32.lib;user32.lib;gdi32.lib;dwmapi.lib;shlwapi.lib;d3d11.lib;dxgi.lib;dcomp.lib;d3dcompiler.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <SubSystem>Windows</SubSystem>
+    </Link>
+  </ItemDefinitionGroup>
+  <!-- app.rc อ้าง icon และ default-OSC.json ที่อยู่ใน NEXT OSC73 -->
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ResourceCompile>
+      <AdditionalIncludeDirectories>$(Osc73Dir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'">
+    <ClCompile>
+      <PreprocessorDefinitions>SHADOWPLAY_CBT1=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <DelayLoadDLLs>libcef.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
+      <AdditionalDependencies>delayimp.lib;winhttp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <ResourceCompile>
+      <PreprocessorDefinitions>SHADOWPLAY_CBT1=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(IntDir);$(Osc73Dir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="src\osc_main.cpp" />
+    <ClCompile Include="$(Osc73Dir)src\osc_shared_storage.cpp" />
+    <ClInclude Include="$(Osc73Dir)src\OscDesktopFrameQueue.h" />
+    <ClInclude Include="$(Osc73Dir)src\OscDesktopFps.h" />
+    <ClInclude Include="$(Osc73Dir)src\OscAtomicConfigFile.h" />
+    <ClInclude Include="$(Osc73Dir)src\OscDataPaths.h" />
+    <ClInclude Include="$(Osc73Dir)src\osc_shared_storage.h" />
+    <ClCompile Include="$(Osc73Dir)src\OscFramePublisher\OscD3D9FramePublisher\OscD3D9FramePublisher.cpp" />
+    <ClCompile Include="$(Osc73Dir)src\OscFramePublisher\OscD3D9ExFramePublisher\OscD3D9ExFramePublisher.cpp" />
+    <ClCompile Include="$(Osc73Dir)src\OscFramePublisher\Common\OscFrameUtilities.cpp" />
+    <ClCompile Include="$(Osc73Dir)src\OscFramePublisher\OscD3D11FramePublisher\OscD3D11FramePublisher.cpp" />
+    <ClInclude Include="$(Osc73Dir)src\OscFramePublisher\OscD3D9FramePublisher\OscD3D9FramePublisher.h" />
+    <ClInclude Include="$(Osc73Dir)src\OscFramePublisher\OscD3D9ExFramePublisher\OscD3D9ExFramePublisher.h" />
+    <ClInclude Include="$(Osc73Dir)src\OscFramePublisher\Common\OscFrameUtilities.h" />
+    <ClInclude Include="$(Osc73Dir)src\OscFramePublisher\OscD3D11FramePublisher\OscD3D11FramePublisher.h" />
+    <ResourceCompile Include="app.rc" />
+    <None Include="$(Osc73Dir)default-OSC.json" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Import Project="$(MSBuildProjectDirectory)\..\..\..\Build\!Build-Manager\cpp.targets"
+          Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'" />
+</Project>

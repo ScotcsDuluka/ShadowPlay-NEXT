@@ -4,8 +4,8 @@ param([Parameter(Mandatory=$true)][string]$Dest,
       [string]$BaseIndex = '')
 $ErrorActionPreference='Stop'
 $repo=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$source=Join-Path $repo 'Project\Overlay On-Screen Control\NVIDIA NodeAPI'
-if (-not $BaseIndex) { $BaseIndex=Join-Path $repo 'build\NVIDIA ShadowPlay\Overlay On-Screen Control\NVIDIA NodeAPI\index.js' }
+$source=Join-Path $repo 'Project\Overlay On-Screen Control\NEXT ShadowPlay'
+if (-not $BaseIndex) { $BaseIndex=Join-Path $repo 'build\NVIDIA ShadowPlay\Overlay On-Screen Control\NEXT ShadowPlay\index.js' }
 $BaseIndex=[IO.Path]::GetFullPath($BaseIndex)
 $destPath=[IO.Path]::GetFullPath($Dest)
 if (Test-Path -LiteralPath $destPath) { throw 'capture_node_bundle_destination_exists' }

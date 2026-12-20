@@ -121,8 +121,8 @@ int main() {
     assert(path.find(L"Program Files") == std::wstring::npos);
     has_capture |= path == L"NVIDIA Capture\\NvCapture.exe";
     has_graphics |= path == L"NVIDIA Graphics\\NvGraphics.exe";
-    has_helper |= path == L"NVIDIA Container\\nvsphelper.exe";
-    has_node |= path == L"Overlay On-Screen Control\\NVIDIA NodeAPI\\NvNode.exe";
+    has_helper |= path == L"NEXT Container\\NEXT SPHelper.exe";
+    has_node |= path == L"Overlay On-Screen Control\\OSC\\Backend\\NvNode.exe";
   }
   assert(has_capture && has_graphics && has_helper && has_node);
   std::cout << "PASS: isolated EXIT ALL lifecycle regression (7 scenarios + manifest)\n";

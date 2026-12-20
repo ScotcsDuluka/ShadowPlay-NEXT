@@ -4,18 +4,18 @@ param([int]$Frames = 550, [switch]$SkipBuild, [switch]$TestPreset)
 $ErrorActionPreference = 'Stop'
 if ($Frames -lt 200 -or $Frames -gt 1800) { throw 'Frames must be between 200 and 1800.' }
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$anselRoot = Join-Path $repo 'Project\NVIDIA Adapter\Ansel Adapter\ReShade Ansel'
+$anselRoot = Join-Path $repo 'Project\NEXT Adapter\Ansel Adapter\ReShade Ansel'
 $tests = Join-Path $anselRoot 'tests'
 $vendor = Join-Path $repo 'Build\Dx9Validation\ReShade\ReShade64.dll'
 $scriptPath = Join-Path $repo 'Scripts\tests\ansel-d3d11-live-http.test.js'
 $fixtureExe = Join-Path $tests 'bin\x64\Release\D3D11 Ansel Live Fixture.exe'
-$anselDll = Join-Path $anselRoot 'bin\x64\Release\NVIDIA Ansel Adapter.dll'
+$anselDll = Join-Path $anselRoot 'bin\x64\Release\Ansel Adapter.dll'
 $shaderFile = Join-Path $tests 'fixtures\AnselE2E.fx'
 $runtimeRoot = Join-Path $repo 'Build\NVIDIA ShadowPlay'
 $critical = @(
-    (Join-Path $runtimeRoot 'NVIDIA Adapter\CrossIntegrity\NVIDIA Ansel Adapter.dll'),
-    (Join-Path $runtimeRoot 'NVIDIA Adapter\CrossIntegrity\NVIDIA OSC Adapter Hook.dll'),
-    (Join-Path $runtimeRoot 'Overlay On-Screen Control\NVIDIA NodeAPI\index.js')
+    (Join-Path $runtimeRoot 'NEXT Adapter\CrossIntegrity\Ansel Adapter.dll'),
+    (Join-Path $runtimeRoot 'NEXT Adapter\CrossIntegrity\OSC Adapter Hook.dll'),
+    (Join-Path $runtimeRoot 'Overlay On-Screen Control\NEXT ShadowPlay\index.js')
 )
 function Hash([string]$path) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required file missing: $path" }
@@ -24,7 +24,7 @@ function Hash([string]$path) {
 $before = @($critical | ForEach-Object { Hash $_ })
 if (-not $SkipBuild) {
     $vs = 'C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe'
-    foreach ($project in @((Join-Path $anselRoot 'NVIDIA Ansel Adapter.vcxproj'),
+    foreach ($project in @((Join-Path $anselRoot 'Ansel Adapter.vcxproj'),
             (Join-Path $tests 'D3D11 Ansel Live Fixture.vcxproj'))) {
         & $vs $project /p:Configuration=Release /p:Platform=x64 /m:1 /nr:false /v:minimal /nologo
         if ($LASTEXITCODE -ne 0) { throw "Native fixture build failed: $project ($LASTEXITCODE)" }
@@ -42,7 +42,7 @@ $shaders = Join-Path $dir 'Shaders'
 [IO.Directory]::CreateDirectory($shaders) | Out-Null
 Copy-Item -LiteralPath $fixtureExe -Destination (Join-Path $dir 'D3D11 Ansel Live Fixture.exe')
 Copy-Item -LiteralPath $vendor -Destination (Join-Path $dir 'dxgi.dll')
-Copy-Item -LiteralPath $anselDll -Destination (Join-Path $dir 'NVIDIA Ansel Adapter.dll')
+Copy-Item -LiteralPath $anselDll -Destination (Join-Path $dir 'Ansel Adapter.dll')
 Copy-Item -LiteralPath $shaderFile -Destination (Join-Path $shaders 'AnselE2E.fx')
 [IO.File]::WriteAllLines((Join-Path $dir 'ReShade.ini'), @(
     '[GENERAL]', 'EffectSearchPaths=.\Shaders', 'TextureSearchPaths=.\Shaders',
@@ -53,7 +53,7 @@ Copy-Item -LiteralPath $shaderFile -Destination (Join-Path $shaders 'AnselE2E.fx
     'Techniques=FixtureTint@AnselE2E.fx', 'TechniqueSorting=FixtureTint@AnselE2E.fx'
 ))
 $exe = Join-Path $dir 'D3D11 Ansel Live Fixture.exe'
-$ansel = Join-Path $dir 'NVIDIA Ansel Adapter.dll'
+$ansel = Join-Path $dir 'Ansel Adapter.dll'
 $info = [Diagnostics.ProcessStartInfo]::new($exe)
 $info.Arguments = 'system "' + $ansel + '" ' + $Frames
 $info.WorkingDirectory = $dir

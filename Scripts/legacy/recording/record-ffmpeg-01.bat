@@ -2,7 +2,7 @@
 echo NVIDIA ShadowPlay - FFmpeg Direct Recording
 echo ============================================
 
-cd "C:\My Project\NVIDIA-Shadowplay"
+cd "A:\ShadowPlay-NEXT"
 
 echo Creating FFmpeg recording command...
 echo ====================================

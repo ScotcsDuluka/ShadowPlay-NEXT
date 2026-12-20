@@ -5,7 +5,7 @@ const path=require('node:path'),fs=require('node:fs'),os=require('node:os'),http
 const pid=Number(process.argv[2]);
 if(!Number.isInteger(pid)||pid<=0)throw new Error('Expected positive fixture PID');
 const repo=path.resolve(__dirname,'../..');
-const nodeRoot=path.join(repo,'Project','Overlay On-Screen Control','NVIDIA NodeAPI');
+const nodeRoot=path.join(repo,'Project','Overlay On-Screen Control','NEXT ShadowPlay');
 const express=require(path.join(nodeRoot,'node_modules','express'));
 const {AnselClient}=require(path.join(nodeRoot,'shims','ansel-client'));
 const mount=require(path.join(nodeRoot,'shims','game-filter-route'));

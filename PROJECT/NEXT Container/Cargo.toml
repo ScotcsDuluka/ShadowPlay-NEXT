@@ -1,0 +1,25 @@
+[package]
+name = "nvcontainer-rust"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+
+[dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+# Cargo cannot produce names with spaces; the manager lane copies these to
+# "NEXT Container.exe" and "NEXT Container User.exe" (Build-Container.ps1).
+[[bin]]
+name = "NEXT-Container"
+path = "src/NEXT Container/main.rs"
+
+[[bin]]
+name = "NEXT-Container-User"
+path = "src/NEXT Container User/main.rs"
+

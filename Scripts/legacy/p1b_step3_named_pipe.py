@@ -35,7 +35,7 @@ import re
 # ============================================================
 
 FFMPEG_PATH = (
-    r"C:\My Project\NVIDIA-Shadowplay"
+    r"A:\ShadowPlay-NEXT"
     r"\Overlay\bin\Release\net8.0-windows10.0.26100.0"
     r"\api-core\ffmpeg.exe"
 )

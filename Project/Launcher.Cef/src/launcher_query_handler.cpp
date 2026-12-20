@@ -21,10 +21,10 @@ namespace {
 
 volatile LONG g_exit_all_started = 0;
 
-// Launcher and OSC share an explicit locale file in the OSC static tree.
-// Only allow locale IDs which have a bundled OSC dictionary; never accept a
-// caller-controlled path. The two UIs do not share browser cookies/origins.
-bool SaveLauncherLanguage(const std::string& language) {
+// Launcher and OSC share an explicit locale list: only the bundled OSC
+// dictionaries. Never accept a caller-controlled path. The two UIs do not
+// share browser cookies/origins.
+bool IsLauncherLanguageSupported(const std::string& language) {
   const size_t dash = language.find('-');
   if (dash != 2 || language.size() < 5 || language.size() > 6) return false;
   for (size_t i = 0; i < language.size(); ++i) {
@@ -35,22 +35,33 @@ bool SaveLauncherLanguage(const std::string& language) {
   }
   const std::wstring osc_root = launcherutil::JoinPath(
       launcherutil::GetRootDir(),
-      L"Overlay On-Screen Control\\NVIDIA NodeAPI\\osc");
+      L"Overlay On-Screen Control\\OSC\\NEXT ShadowPlay\\osc");
   const std::wstring locale_path = launcherutil::JoinPath(
       launcherutil::JoinPath(osc_root, L"l10n"),
       launcherutil::Utf8ToWide(language + ".json"));
-  if (GetFileAttributesW(locale_path.c_str()) == INVALID_FILE_ATTRIBUTES)
-    return false;
+  const DWORD attrs = GetFileAttributesW(locale_path.c_str());
+  return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
+}
 
-  // 2026-10-29: osc/mods was retired; the language state now lives at the
-  // osc root where the OSC static server exposes it as /launcher-language.json.
-  const std::wstring target = launcherutil::JoinPath(
-      osc_root, L"launcher-language.json");
-  const std::wstring temp = target + L".tmp";
+bool SaveLauncherLanguage(const std::string& language, bool* published) {
+  *published = false;
+  if (!IsLauncherLanguageSupported(language)) return false;
+  if (launcherutil::ReadConfigString(L"Language", L"Locale") != language &&
+      !launcherutil::WriteConfigString(L"Language", L"Locale", language))
+    return false;
+  // The OSC page reads the language state as /launcher-language.json. It is
+  // user data in the roaming folder (it used to sit in the osc web root);
+  // NodeAPI serves the file from there.
+  const std::wstring roaming = launcherutil::GetRoamingDataDir();
+  if (roaming.empty()) return true;
+  const std::wstring target =
+      launcherutil::JoinPath(roaming, L"launcher-language.json");
+  launcherutil::EnsureParentDir(target);
+  const std::wstring temp = target + L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
   const std::string json = "{\"language\":\"" + language + "\"}\n";
   HANDLE file = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, NULL,
                             CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-  if (file == INVALID_HANDLE_VALUE) return false;
+  if (file == INVALID_HANDLE_VALUE) return true;
   DWORD written = 0;
   const bool ok = WriteFile(file, json.data(),
                             static_cast<DWORD>(json.size()), &written, NULL) != 0 &&
@@ -59,8 +70,9 @@ bool SaveLauncherLanguage(const std::string& language) {
   if (!ok || !MoveFileExW(temp.c_str(), target.c_str(),
                            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
     DeleteFileW(temp.c_str());
-    return false;
+    return true;
   }
+  *published = true;
   return true;
 }
 
@@ -191,10 +203,20 @@ bool LauncherQueryHandler::OnQuery(CefRefPtr<CefBrowser> browser,
     return true;
   }
 
+  if (cmd == "LAUNCHER_GET_LANGUAGE") {
+    const auto lang = launcherutil::ReadConfigString(L"Language", L"Locale");
+    RespondOk(callback, IsLauncherLanguageSupported(lang)
+        ? "{\"language\":\"" + lang + "\"}" : "{\"language\":null}");
+    return true;
+  }
+
   if (cmd == "LAUNCHER_SET_LANGUAGE") {
     const std::string lang = launcherjson::GetStr(req, "language");
-    const bool ok = SaveLauncherLanguage(lang);
-    RespondOk(callback, ok ? "{\"ok\":true}" : "{\"ok\":false}");
+    bool published = false;
+    const bool ok = SaveLauncherLanguage(lang, &published);
+    RespondOk(callback, ok ? (published ? "{\"ok\":true,\"published\":true}"
+                                        : "{\"ok\":true,\"published\":false}")
+                           : "{\"ok\":false}");
     return true;
   }
 
@@ -210,43 +232,26 @@ bool LauncherQueryHandler::OnQuery(CefRefPtr<CefBrowser> browser,
     return true;
   }
 
+  if (cmd == "LAUNCHER_SET_OVERLAY_UI") {
+    const auto value = launcherjson::GetStr(req, "value");
+    const bool ok = (value == "legacy" || value == "next") &&
+        !launcherutil::ReadConfigBool(L"OSC", L"Enabled", true) &&
+        launcherutil::WriteConfigString(L"Overlay", L"OverlayUi", value);
+    RespondOk(callback, ok ? "{\"ok\":true}" : "{\"ok\":false}");
+    return true;
+  }
   if (cmd == "LAUNCHER_SET_OVERLAY") {
     // Power toggle for the complete selected overlay engine. The WinForm
-    // hub or NvContainer owns starting/stopping its engine's service family.
+    // hub or NEXT Container owns starting/stopping its engine's service family.
     const bool value = launcherjson::GetBool(req, "value");
     const bool ok = launcherutil::WriteConfigBool(
-        L"Overlay", L"UseOverlayEnabled", value);
+        L"OSC", L"Enabled", value);
     LauncherSupervisor* supervisor = supervisor_;
-    if (ok && supervisor &&
-        launcherutil::ReadConfigBool(L"Overlay", L"EngineOverlayMode", false)) {
+    if (ok && supervisor) {
       if (value) {
         supervisor->StartEngineOverlayChainAsync();
       } else {
         // A hung OSC HTTP handler must not block the CEF message loop.
-        std::thread([supervisor]() { supervisor->StopCefOverlay(); }).detach();
-      }
-    }
-    RespondOk(callback, ok ? "{\"ok\":true}" : "{\"ok\":false}");
-    return true;
-  }
-
-  if (cmd == "LAUNCHER_SET_ENGINE_OVERLAY") {
-    // Overlay Mode switch: false = WINFORM lane (hub-managed family),
-    // true = CEF lane (NvContainer -> Web Helper :59011 -> NVIDIA OSC,
-    // toggle :59013). NvContainer owns the helper and presenter; mode
-    // changes prepare services but never show the overlay.
-    const bool value = launcherjson::GetBool(req, "value");
-    const bool ok = launcherutil::WriteConfigBool(
-        L"Overlay", L"EngineOverlayMode", value);
-    LauncherSupervisor* supervisor = supervisor_;
-    if (ok && supervisor) {
-      if (value &&
-          launcherutil::ReadConfigBool(L"Overlay", L"UseOverlayEnabled", false)) {
-        // Power is already on: prepare the newly selected engine without
-        // showing the overlay. Power-off mode selection starts no services.
-        supervisor->StartEngineOverlayChainAsync();
-      } else if (!value) {
-        // Keep a blocked OSC /hide handler from freezing the UI thread.
         std::thread([supervisor]() { supervisor->StopCefOverlay(); }).detach();
       }
     }
@@ -319,7 +324,7 @@ bool LauncherQueryHandler::OnQuery(CefRefPtr<CefBrowser> browser,
     RespondOk(callback, "{\"ok\":true}");
     if (supervisor) {
       std::thread([supervisor, close_callback]() {
-        // Stop the poll/watch thread first so it cannot respawn NvContainer
+        // Stop the poll/watch thread first so it cannot respawn NEXT Container
         // while InstallerExit is shutting down the owned process family.
         supervisor->Stop();
         supervisor->InstallerExit();

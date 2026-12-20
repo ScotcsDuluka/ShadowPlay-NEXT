@@ -1,4 +1,4 @@
-﻿<Project>
+<Project>
 
   <!-- ============================================================================
        Directory.Build.targets — owner-tree build support.
@@ -84,7 +84,7 @@
     </PropertyGroup>
 
     <!-- 2. authoritative build number (Overlay/build.txt) -->
-    <!-- For opt-in CBT1 the build number comes from cbt1.version.props.
+    <!-- For opt-in CBT1 the build number comes from version.props.
          Never re-read the unrelated legacy counter file for this profile. -->
     <PropertyGroup Condition="'$(ShadowPlayBuildProfile)' != 'CBT1' And Exists('$(SharedBuildNumberFile)')">
       <SharedBuildNumber>$([System.IO.File]::ReadAllText($(SharedBuildNumberFile)).Trim())</SharedBuildNumber>

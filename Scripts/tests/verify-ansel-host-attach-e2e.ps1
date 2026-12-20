@@ -5,22 +5,22 @@ param([int]$Frames=900, [switch]$SkipBuild, [switch]$TestPreset, [switch]$UseCon
 $ErrorActionPreference='Stop'
 if($Frames -lt 400 -or $Frames -gt 2500){throw 'Frames must be 400..2500'}
 $repo=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$anselRoot=Join-Path $repo 'Project\NVIDIA Adapter\Ansel Adapter\ReShade Ansel'
-$hostRoot=Join-Path $repo 'Project\NVIDIA Adapter\OSC Adapter'
+$anselRoot=Join-Path $repo 'Project\NEXT Adapter\Ansel Adapter\ReShade Ansel'
+$hostRoot=Join-Path $repo 'Project\NEXT Adapter\OSC Adapter'
 $nativeTests=Join-Path $anselRoot 'tests'
 $project=Join-Path $nativeTests 'D3D11 Ansel Live Fixture.vcxproj'
 $fixtureSrc=Join-Path $nativeTests 'bin\x64\Release\D3D11 Ansel Live Fixture.exe'
-$anselSrc=Join-Path $anselRoot 'bin\x64\Release\NVIDIA Ansel Adapter.dll'
-$hookSrc=Join-Path $hostRoot 'Duluka Hook\bin\x64\Release\NVIDIA OSC Adapter Hook.dll'
+$anselSrc=Join-Path $anselRoot 'bin\x64\Release\Ansel Adapter.dll'
+$hookSrc=Join-Path $hostRoot 'Duluka Hook\bin\x64\Release\OSC Adapter Hook.dll'
 $hostOut=Join-Path $hostRoot 'bin\x64\Release\net10.0-windows10.0.26100.0\win-x64'
 $shaderSrc=Join-Path $nativeTests 'fixtures\AnselE2E.fx'
 $vendor=Join-Path $repo 'Build\Dx9Validation\ReShade\ReShade64.dll'
 $nodeTest=Join-Path $repo 'Scripts\tests\ansel-d3d11-live-http.test.js'
 $runtime=Join-Path $repo 'Build\NVIDIA ShadowPlay'
 $critical=@(
-  (Join-Path $runtime 'NVIDIA Adapter\CrossIntegrity\NVIDIA Ansel Adapter.dll'),
-  (Join-Path $runtime 'NVIDIA Adapter\CrossIntegrity\NVIDIA OSC Adapter Hook.dll'),
-  (Join-Path $runtime 'Overlay On-Screen Control\NVIDIA NodeAPI\index.js')
+  (Join-Path $runtime 'NEXT Adapter\CrossIntegrity\Ansel Adapter.dll'),
+  (Join-Path $runtime 'NEXT Adapter\CrossIntegrity\OSC Adapter Hook.dll'),
+  (Join-Path $runtime 'Overlay On-Screen Control\NEXT ShadowPlay\index.js')
 )
 function Sha([string]$p) {
   if(-not(Test-Path -LiteralPath $p -PathType Leaf)){throw "Missing required file: $p"}
@@ -30,9 +30,9 @@ $before=@($critical|ForEach-Object {Sha $_})
 $vs='C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe'
 if(-not $SkipBuild) {
   foreach($proj in @(
-      (Join-Path $anselRoot 'NVIDIA Ansel Adapter.vcxproj'),
-      (Join-Path $hostRoot 'NVIDIA OSC Adapter Host.csproj'),
-      $project) + $(if($UseContainerRoute){@(Join-Path $hostRoot 'Duluka Hook\NVIDIA OSC Adapter.vcxproj')}else{@()})) {
+      (Join-Path $anselRoot 'Ansel Adapter.vcxproj'),
+      (Join-Path $hostRoot 'OSC Adapter Host.csproj'),
+      $project) + $(if($UseContainerRoute){@(Join-Path $hostRoot 'Duluka Hook\OSC Adapter.vcxproj')}else{@()})) {
     & $vs $proj /p:Configuration=Release /p:Platform=x64 /m:1 /nr:false /v:minimal /nologo
     if($LASTEXITCODE -ne 0){throw "Build failed: $proj"}
   }
@@ -42,8 +42,8 @@ if(-not $SkipBuild) {
 }
 & node --check $nodeTest
 if($LASTEXITCODE -ne 0){throw 'HTTP integration JS syntax failure'}
-$hostFiles=@('NVIDIA OSC Adapter.exe','NVIDIA OSC Adapter.dll',
-             'NVIDIA OSC Adapter.deps.json','NVIDIA OSC Adapter.runtimeconfig.json')
+$hostFiles=@('OSC Adapter.exe','OSC Adapter.dll',
+             'OSC Adapter.deps.json','OSC Adapter.runtimeconfig.json')
 foreach($f in $hostFiles){$null=Sha (Join-Path $hostOut $f)}
 foreach($f in @($fixtureSrc,$anselSrc,$vendor,$shaderSrc)){$null=Sha $f}
 if($UseContainerRoute){$null=Sha $hookSrc}
@@ -52,8 +52,8 @@ $dir=Join-Path $repo ('build_test\SPN_AnselD3D11_E2E\HostAttach-'+$tag)
 $shaders=Join-Path $dir 'Shaders'
 [IO.Directory]::CreateDirectory($shaders)|Out-Null
 Copy-Item -LiteralPath $fixtureSrc -Destination (Join-Path $dir 'D3D11 Ansel Live Fixture.exe')
-Copy-Item -LiteralPath $anselSrc -Destination (Join-Path $dir 'NVIDIA Ansel Adapter.dll')
-if($UseContainerRoute){Copy-Item -LiteralPath $hookSrc -Destination (Join-Path $dir 'NVIDIA OSC Adapter Hook.dll')}
+Copy-Item -LiteralPath $anselSrc -Destination (Join-Path $dir 'Ansel Adapter.dll')
+if($UseContainerRoute){Copy-Item -LiteralPath $hookSrc -Destination (Join-Path $dir 'OSC Adapter Hook.dll')}
 Copy-Item -LiteralPath $vendor -Destination (Join-Path $dir 'dxgi.dll')
 Copy-Item -LiteralPath $shaderSrc -Destination (Join-Path $shaders 'AnselE2E.fx')
 foreach($f in $hostFiles){Copy-Item -LiteralPath (Join-Path $hostOut $f) -Destination (Join-Path $dir $f)}
@@ -66,7 +66,7 @@ foreach($f in $hostFiles){Copy-Item -LiteralPath (Join-Path $hostOut $f) -Destin
   'Techniques=FixtureTint@AnselE2E.fx','TechniqueSorting=FixtureTint@AnselE2E.fx'
 ))
 $exe=Join-Path $dir 'D3D11 Ansel Live Fixture.exe'
-$hostExe=Join-Path $dir 'NVIDIA OSC Adapter.exe'
+$hostExe=Join-Path $dir 'OSC Adapter.exe'
 $name='SPNHostFixture'+[guid]::NewGuid().ToString('N').Substring(0,8)
 $fixtureStart=[Diagnostics.ProcessStartInfo]::new($exe)
 $fixtureStart.Arguments='system none '+$Frames

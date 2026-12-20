@@ -8,7 +8,7 @@ One project root. Keep inputs, executable builds, and references separate.
 | Project source | PROJECT | Inputs only. Compile by owner. Close Project is archive, never an implicit build input. |
 | DEV configuration | Build/Build-DEV/Config-Build/Build-DEV | One active map: build-paths.json, with dev-layout.json, version.json, .Build marker and stamp inputs nearby. |
 | DEV CBT1 runtime | Build/Build-DEV/ShadowPlay NEXT [CBT1] | Existing working area. Not a temporary output or restore source. Preserve staged-install guards. |
-| Test output | Build/Build-DEV/TEST-Build | Local test role; heavy compile snapshots remain isolated on D:\ShadowPlay-NEXT\Build-Validation. |
+| Test output | Build/Build-DEV/TEST-Build | Local test role; heavy compile snapshots remain isolated on A:\ShadowPlay-NEXT\Production\Build\Build-Validation. |
 | Layout Preview | Build/Build-DEV/Config-Build/Build-DEV/Layout-Preview | Reference only. Never use it to supply a missing DLL, start a runtime, or claim release parity. |
 | Product destination | Build/Build-Product/CBT1 | Release role only. Empty or placeholder means not published. |
 | Product config reservation | Build/Build-Product/Config Build/Build-Product | Reserved; not an input for a DEV compile. |

@@ -1,6 +1,6 @@
 // Launcher Appearance Package UI controls (DATA-ONLY install/uninstall).
 // The browser cannot pick arbitrary script paths or execute module code.
-// A trusted local script shipped inside NVIDIA Launcher/Cef/Modules performs
+// A trusted local script shipped inside NEXT Launcher/Modules performs
 // bounded archive validation and atomic profile catalog management.
 #ifndef LAUNCHER_MODULE_ACTIONS_H_
 #define LAUNCHER_MODULE_ACTIONS_H_
@@ -101,13 +101,13 @@ inline Result RunInstalledScript(const wchar_t* script_name,
                                  const std::wstring& value) {
   const std::wstring root = launcherutil::GetRootDir();
   const std::wstring modules = launcherutil::JoinPath(root,
-      L"NVIDIA Launcher\\Cef\\Modules");
+      L"NEXT Launcher\\Modules");
   const std::wstring script = launcherutil::JoinPath(modules, script_name);
   if (!launcherutil::FileExists(script))
     return {false, false, "trusted module installer is missing"};
 
   const std::wstring profileRoot = launcherutil::JoinPath(root,
-      L"NVIDIA Launcher\\Cef\\Resources\\launcher\\profiles");
+      L"NEXT Launcher\\Resources\\launcher\\profiles");
   wchar_t system_dir[MAX_PATH] = {};
   if (!GetSystemDirectoryW(system_dir, MAX_PATH))
     return {false, false, "Windows system directory unavailable"};
@@ -120,6 +120,15 @@ inline Result RunInstalledScript(const wchar_t* script_name,
       L" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File " +
       QuoteArg(script) + L" " + property + L" " + QuoteArg(value) +
       L" -AssetsRoot " + QuoteArg(profileRoot);
+  // Backups and exports are user data: the Launcher hands the scripts their
+  // folder under the local data folder (never the app tree).
+  const std::wstring local_data = launcherutil::GetLocalDataDir();
+  if (!local_data.empty()) {
+    const std::wstring launcher_data = launcherutil::JoinPath(local_data, L"Launcher");
+    if (wcscmp(script_name, L"import-background.ps1") == 0)
+      line += L" -ExportRoot " + QuoteArg(launcherutil::JoinPath(launcher_data, L"ExportedModules"));
+    line += L" -BackupRoot " + QuoteArg(launcherutil::JoinPath(launcher_data, L"ModuleBackups"));
+  }
   STARTUPINFOW si = {};
   si.cb = sizeof(si);
   si.dwFlags = STARTF_USESHOWWINDOW;

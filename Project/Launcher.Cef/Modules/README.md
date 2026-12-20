@@ -33,12 +33,13 @@ Open **Config Module → select a core module → Themes & backgrounds**. The na
 offers **Import Background**, **Install .SPMOD**, **Apply Profile**, and
 **Remove Selected**. Import Background opens a local image picker for
 PNG/JPG/WEBP, automatically packages the image as a safe appearance module,
-and saves the export under `%LOCALAPPDATA%\ShadowPlay NEXT\ExportedModules`.
+and saves the export under `%LOCALAPPDATA%\ShadowPlay NEXT DEV\Launcher\ExportedModules`
+(the Launcher hands the scripts that folder).
 
 Install invokes the standard Windows Open dialog, uses only the bundled
 PowerShell installer, and refreshes the catalog. Remove confirms first,
 updates the catalog, and stores the previous image/catalog under
-`%LOCALAPPDATA%\ShadowPlay NEXT\ModuleBackups`. The built-in
+`%LOCALAPPDATA%\ShadowPlay NEXT DEV\Launcher\ModuleBackups`. The built-in
 NVIDIA Classic profile is protected. User-provided DLL/EXE scripts are
 never executed. This is not a signed third-party code/plugin ecosystem.
 
@@ -63,7 +64,7 @@ persisted in its own localhost cookie (shared across ephemeral local HTTP ports)
 
 Installed data:
 ```
-Build/NVIDIA ShadowPlay/NVIDIA Launcher/Cef/Resources/launcher/
+Build/NVIDIA ShadowPlay/NEXT Launcher/Resources/launcher/
   profiles/catalog.json
   profiles/assets/<module-id>/background.png
 ```
@@ -84,7 +85,7 @@ Demo:
   permission prompts, package signing, updates, uninstall UI, and automated
   activation are **NOT implemented** in this phase. They must be engineered
   and tested before external code is allowed to execute.
-- No changes to NvContainer, NvCapture, NodeAPI or native OSC runtime.
+- No changes to NEXT Container, NvCapture, NodeAPI or native OSC runtime.
 - Isolated regression: `tests/appearance-installer.test.ps1` and
   `node --test tests/appearance-profile.test.cjs`. These tests do not
   touch deployed profiles.

@@ -19,7 +19,7 @@ const srcDir = path.resolve(__dirname, '..', 'src');
 // and must never be counted as an executable/staged runtime payload.
 const stageRoot = path.join(repoRoot, 'Build', 'Build-DEV',
   'ShadowPlay NEXT [CBT1]');
-const stagedDir = path.join(stageRoot, 'NVIDIA Launcher', 'Cef',
+const stagedDir = path.join(stageRoot, 'NEXT Launcher', 'Cef',
   'Resources', 'launcher');
 
 const appJs = fs.readFileSync(path.join(uiDir, 'app.js'), 'utf8');
@@ -30,7 +30,7 @@ const queryHandler = fs.readFileSync(path.join(srcDir, 'launcher_query_handler.c
 const supervisor = fs.readFileSync(path.join(srcDir, 'launcher_supervisor.cpp'), 'utf8');
 const launcherUtil = fs.readFileSync(path.join(srcDir, 'launcher_util.cpp'), 'utf8');
 const oscMain = fs.readFileSync(path.join(repoRoot, 'PROJECT', 'Overlay On-Screen Control',
-  'NVIDIA OSC', 'src', 'osc_main.cpp'), 'utf8');
+  'NEXT OSC', 'src', 'osc_main.cpp'), 'utf8');
 
 function handlerBody(src, cmd) {
   const marker = 'if (cmd == "' + cmd + '")';
@@ -131,7 +131,7 @@ test('power toggle error path resets the user hold and re-pulls state', () => {
 });
 
 test('first-run offline parity: staged Launcher payload is complete and matches src UI', () => {
-  const dll = path.join(stageRoot, 'NVIDIA Launcher', 'Cef', 'Launcher.dll');
+  const dll = path.join(stageRoot, 'NEXT Launcher', 'Cef', 'Launcher.dll');
   assert.ok(fs.existsSync(dll), 'staged Launcher.dll exists for first run');
   for (const f of ['index.html', 'app.js', 'quick-ui.js', 'i18n.js']) {
     const staged = path.join(stagedDir, f);

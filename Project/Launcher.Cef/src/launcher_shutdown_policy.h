@@ -15,16 +15,17 @@ struct OwnedExecutable {
 };
 
 inline const OwnedExecutable* OwnedExecutables(std::size_t* count) {
-  // Supervisor FIRST: prevents NvContainer from re-spawning its children.
+  // Supervisor FIRST: prevents NEXT Container from re-spawning its children.
   // Legacy slots are explicit exact-path compatibility entries, not wildcards.
   static const OwnedExecutable kOwned[] = {
-      {L"NvContainer", L"NVIDIA Container\\NvContainer.exe"},
+      {L"NEXT Container", L"NEXT Container\\NEXT Container.exe"},
       {L"NvCapture", L"NVIDIA Capture\\NvCapture.exe"},
       {L"NvGraphics", L"NVIDIA Graphics\\NvGraphics.exe"},
-      {L"NVIDIA OSC", L"Overlay On-Screen Control\\NVIDIA OSC\\NVIDIA OSC.exe"},
-      {L"NVIDIA Web Helper", L"Overlay On-Screen Control\\NVIDIA NodeAPI\\NVIDIA Web Helper.exe"},
-      {L"NvNode", L"Overlay On-Screen Control\\NVIDIA NodeAPI\\NvNode.exe"},
-      {L"nvsphelper", L"NVIDIA Container\\nvsphelper.exe"},
+      {L"NEXT OSC", L"Overlay On-Screen Control\\NEXT OSC73\\NEXT OSC.exe"},
+      {L"NEXT OSC128", L"Overlay On-Screen Control\\NEXT OSC128\\NEXT OSC128.exe"},
+      {L"NEXT WBHelper", L"Overlay On-Screen Control\\NEXT WBHelper\\NEXT WBHelper.exe"},
+      {L"NvNode", L"Overlay On-Screen Control\\OSC\\Backend\\NvNode.exe"},
+      {L"NEXT SPHelper", L"NEXT Container\\NEXT SPHelper.exe"},
       {L"NvBackend", L"NvBackend\\NvBackend.exe"},
       {L"NVIDIA Backend", L"NvBackend\\NVIDIA Backend.exe"},
       {L"NVIDIA Backend", L"NVIDIA Backend.exe"},

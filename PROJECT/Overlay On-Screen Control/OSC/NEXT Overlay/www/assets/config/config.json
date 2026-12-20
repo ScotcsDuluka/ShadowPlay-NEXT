@@ -1,0 +1,251 @@
+{
+  "build": {
+    "version": "11.0.5.420",
+    "type": "prod",
+    "branch": "",
+    "hash": "",
+    "variant": ""
+  },
+  "appName": "nvapp",
+  "gfwsl": {
+    "server": "",
+    "userAgent": "NVIDIAGFEClient",
+    "defaultRetries": "0",
+    "defaultTimeBetweenRetries": "0",
+    "defaultTimeout": "30000",
+    "includedParams": {
+      "additionalHwInfo": true,
+      "geo": true
+    },
+    "cacheRefreshTime": 43200000
+  },
+  "vrs": {
+    "server": "",
+    "portNumbers": [
+      2259,
+      6460,
+      4358,
+      9096,
+      8090
+    ],
+    "defaultRetries": 1,
+    "defaultTimeout": 17000,
+    "retryOnTimeout": false,
+    "exponentialBackoffMaxDelay": 30000
+  },
+  "starfleet": {
+    "platformType": "Cef",
+    "url": "",
+    "logoutUrl": "",
+    "keyValueServiceUrl": "",
+    "clientId": "",
+    "scope": "",
+    "redirectUrl": "http://localhost:{portnumber}",
+    "portNumbers": [
+      2259,
+      6460,
+      4358,
+      9096,
+      8090,
+      6545,
+      2259,
+      7119,
+      3287,
+      5639,
+      8870
+    ],
+    "onCompleteRedirectUrl": "",
+    "redirectParams": [
+      "error"
+    ],
+    "httpServerDuration": 1800000,
+    "clientTokenRefreshDuration": 2332800000,
+    "clientTokenRefreshDurationInPercentage": 30,
+    "useDeviceAuthLogin": false,
+    "useAuthorizationCodeFlow": true,
+    "sameTabLogin": false,
+    "idTokenRefreshUnderDuration": 60000,
+    "useNvAccountForUserConsent": true,
+    "storageType": "indexedDB",
+    "jarvisIdpId": ""
+  },
+  "lcars": {
+    "serverUrl": "",
+    "serverUrlCDN": "",
+    "clientId": "",
+    "defaultRetries": 1,
+    "defaultTimeout": 17000,
+    "retryOnTimeout": true,
+    "exponentialBackoffMaxDelay": 30000,
+    "appsRefreshTime": 43200000,
+    "defaultVersion": "0.0.0.0"
+  },
+  "redirect": {
+    "serverUrl": "",
+    "defaultLocale": ""
+  },
+  "driver": {
+    "allowInstallCheckErrorDetailsLink": "",
+    "driverDownloadPage": ""
+  },
+  "gfservices": {
+    "server": "",
+    "version": "v3",
+    "defaultRetries": "0",
+    "defaultTimeBetweenRetries": "0",
+    "defaultTimeout": "30000"
+  },
+  "otelTracerConfig": {
+    "exportConfig": {
+      "accessToken": "",
+      "collectorUrl": "",
+      "componentName": "shadowplay-next"
+    },
+    "apiTracingConfig": {
+      "urlRegex": []
+    }
+  },
+  "statusCodeZeroAnalyzerConfig": {
+    "dnsCacheValidity": 3600000
+  },
+  "featureEnablement": {
+    "consoleLogging": {
+      "enabled": false
+    },
+    "remoteLogging": {
+      "enabled": false
+    },
+    "nvSearch": {
+      "enabled": false
+    },
+    "actionCards": {
+      "enabled": false,
+      "graphicsSettings": {
+        "enabled": false
+      },
+      "rewards": {
+        "enabled": false
+      }
+    },
+    "programSettings": {
+      "enabled": false
+    },
+    "ootb": {
+      "enabled": false
+    },
+    "logininfo": {
+      "enabled": false
+    },
+    "ops": {
+      "enabled": false
+    },
+    "previouslyInstalledDrivers": {
+      "enabled": false
+    },
+    "workstation": {
+      "enabled": false,
+      "personas": {
+        "enabled": false
+      }
+    },
+    "gAssist": {
+      "enabled": false
+    },
+    "surround": {
+      "enabled": false
+    },
+    "optimus": {
+      "enabled": false
+    }
+  },
+  "jsEvents": {
+    "server": "",
+    "version": "v1.0",
+    "schemaVersion": "6.4",
+    "defaultRetries": 0,
+    "defaultTimeBetweenRetries": 1000,
+    "defaultTimeout": 30000,
+    "msBetweenSendRequest": 5000,
+    "maxEventsPerRequest": 128,
+    "clientId": "",
+    "systemInfoEventDelay": 10000,
+    "productName": "NvApp"
+  },
+  "survey": {
+    "server": "",
+    "containerBaseUrl": "",
+    "defaultRetries": 0,
+    "defaultTimeBetweenRetries": 2000,
+    "defaultTimeout": 30000,
+    "clientId": ""
+  },
+  "cloudVariables": {
+    "server": "",
+    "featureRolloutAPIVersion": "v3",
+    "defaultRetries": 0,
+    "defaultTimeout": 30000,
+    "defaultTimeBetweenRetries": 2000,
+    "networkTimeoutForCacheFallback": 500,
+    "allCvNetworkTimeoutForCacheFallback": 2000,
+    "cacheMaxAge": 1440,
+    "clientId": "",
+    "experiences": {
+      "nvappFeatureToggle": "appRemoteConfig"
+    },
+    "denyListExperiences": [],
+    "deviceIdActivatedExperiences": []
+  },
+  "aem": {
+    "server": "",
+    "defaultRetries": 0,
+    "defaultTimeBetweenRetries": 0,
+    "defaultTimeout": 30000
+  },
+  "exception": {
+    "exceptionTimeLimiter": 60000,
+    "clientName": "ShadowPlayNEXT ",
+    "isExceptionEnabled": false,
+    "devMode": false
+  },
+  "nvAccount": {
+    "consentRefreshPeriodSeconds": 86400,
+    "telemetryClientIds": []
+  },
+  "nvLocalizedConfig": {
+    "project": "",
+    "client": "",
+    "localizationServiceUrl": "",
+    "validityDurationSeconds": 86400
+  },
+  "ops": {
+    "updateCheckFrequency": 24,
+    "focusUIFrequency": 86400000
+  },
+  "previouslyInstalledDriversConfig": {
+    "maxDisplayCount": {
+      "default": 1,
+      "quadro": 1
+    }
+  },
+  "optionalPluginTimeout": 600000,
+  "nvDriverDiagnostics": {
+    "driverTelemetryNotificationTimeoutSeconds": 86400,
+    "cloudVariablesRefreshPeriodSeconds": 86400,
+    "controlVariable": "driverConsentPrompt",
+    "dialogEnabled": false
+  },
+  "searchConfig": {
+    "searchDebounceTime": 400,
+    "lazySearch": {
+      "enabled": false
+    },
+    "preSpinnerWaitDuration": 500
+  },
+  "scan": {
+    "triggerOnSelfUpdate": true
+  },
+  "ahlCloudSync": {
+    "serverUrl": ""
+  },
+  "marqueeAggregationWaitTime": 3600000
+}

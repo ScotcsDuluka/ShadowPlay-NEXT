@@ -1,9 +1,10 @@
 // launcher_supervisor.h - the C++ port of the Launcher's Main.vb
 // supervision contract:
-//   - base chain ALWAYS: NvContainer (engine lane) + NVIDIA Backend.exe
-//     (TCP hub) started if missing;
+//   - base chain ALWAYS: NEXT Container User (per-user owner in the desktop
+//     session) started if missing; the NEXT Container service is installed
+//     separately and never started from here;
 //   - ENGINE OVERLAY chain (config Overlay.EngineOverlayMode=true):
-//     NvContainer owns the Node API on :59011 and NVIDIA OSC on :59013;
+//     NEXT Container User owns the Node API on :59011 and NEXT OSC on :59013;
 //   - 1s status poll (Overlay API / Notifier API / NVIDIA API dots +
 //     Flags\Ready) pushed to the page;
 //   - config toggles Overlay.UseOverlayEnabled / Overlay.EngineOverlayMode
@@ -49,8 +50,8 @@ struct LauncherState {
   bool shadowplay = false;    // "NVIDIA ShadowPlay" running
   bool overlay_ready = false; // Flags\Ready marker exists
   bool notifier = false;      // "NVIDIA Notifier" running
-  bool container = false;     // "NvContainer" running
-  bool web_helper = false;    // "NVIDIA Web Helper" running
+  bool container = false;     // "NEXT Container User" (per-user owner) running
+  bool web_helper = false;    // "NEXT WBHelper" running
   bool cef_overlay = false;   // "NVIDIA Share" running (any lane)
   bool overlay_enabled = false;  // config Overlay.UseOverlayEnabled
   bool engine_overlay = false;   // config Overlay.EngineOverlayMode
@@ -66,7 +67,7 @@ class LauncherSupervisor {
 
   static LauncherSupervisor* Get();
 
-  // Start the always-on base chain (NvContainer + API hub) and the poll
+  // Start the always-on base chain (NEXT Container User) and the poll
   // thread. With supervise=false (smoke/proof runs) nothing is started and
   // the poll still reports real process states.
   void Start(bool supervise, PushFn push);
@@ -75,7 +76,7 @@ class LauncherSupervisor {
   // Actions (page commands). All idempotent.
   void StartBaseChain();
   void StartEngineOverlayChainAsync();  // prepare services; never shows overlay
-  void StopCefOverlay();  // hide the NvContainer-owned OSC presenter
+  void StopCefOverlay();  // request input close through the control pipe; keep the presenter alive
   bool SendOpenOverlay();
   void InstallerExit();  // config reset + kill family (Main.vb RadioButton2)
 

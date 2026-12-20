@@ -3,9 +3,9 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 18
 VisualStudioVersion = 18.3.11512.155
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{F184B08F-C81C-45F6-A57F-5ABD9991F28F}") = "NVIDIA Web Helper", "Overlay On-Screen Control\NVIDIA NodeAPI\NVIDIA Web Helper\NVIDIA Web Helper.vbproj", "{AF59A4AF-726C-4FB1-80D7-74E75094B3A7}"
+Project("{F184B08F-C81C-45F6-A57F-5ABD9991F28F}") = "NVIDIA Web Helper", "Overlay On-Screen Control\NEXT ShadowPlay\NVIDIA Web Helper\NVIDIA Web Helper.vbproj", "{AF59A4AF-726C-4FB1-80D7-74E75094B3A7}"
 EndProject
-Project("{F184B08F-C81C-45F6-A57F-5ABD9991F28F}") = "nvsphelper", "NVIDIA Container\NVIDIA ShadowPlay Helper\nvsphelper.csproj", "{AF85BD81-55B6-44E8-BD61-81FDF22E0F98}"
+Project("{F184B08F-C81C-45F6-A57F-5ABD9991F28F}") = "nvsphelper", "OLD Project\NVIDIA Container\NVIDIA ShadowPlay Helper\nvsphelper.csproj", "{AF85BD81-55B6-44E8-BD61-81FDF22E0F98}"
 EndProject
 Project("{F184B08F-C81C-45F6-A57F-5ABD9991F28F}") = "DulukaEngine", "NVIDIA Capture\EngineCapture\Duluka Capture\Core\DulukaEngine\DulukaEngine.vbproj", "{6C7C0C3F-8142-4806-B1F3-7F216761F531}"
 EndProject
@@ -29,7 +29,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DulukaEngine.Audio", "NVIDI
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "NvBackend", "NvBackend", "{8D247158-0BF9-33D4-916E-984FC8956ED8}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "NvContainer", "NVIDIA Container\NvContainer.csproj", "{867C98DB-6DB0-4F07-A86C-4775F7090F34}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "NvContainer", "OLD Project\NVIDIA Container\NvContainer.csproj", "{867C98DB-6DB0-4F07-A86C-4775F7090F34}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "NvContainer", "NvContainer", "{4918A2EB-400D-4F7B-BCA2-51CC080EBBB8}"
 EndProject
@@ -59,7 +59,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "NvGraphics", "NvGraphics", 
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "NvGraphics.App", "NvGraphics.App", "{83DCFA32-5507-B730-69BB-81B0ACF33CA1}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NvGraphics", "NVIDIA Graphics\NvGraphics.App\NvGraphics.csproj", "{5D9F7FC7-1F1F-468F-B23A-9962B2FF9E25}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NvGraphics", "OLD Project\NVIDIA Graphics\NvGraphics.App\NvGraphics.csproj", "{5D9F7FC7-1F1F-468F-B23A-9962B2FF9E25}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

@@ -11,7 +11,7 @@ if ($Id -cnotmatch '^[a-z][a-z0-9-]{0,39}$' -or $Id -ceq 'default') {
     throw 'Invalid or protected profile id'
 }
 $repo = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
-if (!$AssetsRoot) { $AssetsRoot = Join-Path $repo 'Build\NVIDIA ShadowPlay\NVIDIA Launcher\Cef\Resources\launcher\profiles' }
+if (!$AssetsRoot) { $AssetsRoot = Join-Path $repo 'Build\NVIDIA ShadowPlay\NEXT Launcher\Resources\launcher\profiles' }
 if (!$BackupRoot) { $BackupRoot = Join-Path $env:LOCALAPPDATA 'ShadowPlay NEXT\ModuleBackups' }
 $root = [IO.Path]::GetFullPath($AssetsRoot)
 $backups = [IO.Path]::GetFullPath($BackupRoot)

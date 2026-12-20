@@ -368,8 +368,8 @@ inline int GetInt(const JVal& v, const char* key) {
 // the root/section had to be created in a tree that cannot hold it
 // (root not an object). Mutation is case-insensitive on the section and
 // key names so the existing spelling in the file always wins.
-inline bool SetBoolInObject(JVal* root, const char* section, const char* key,
-                            bool value) {
+inline bool SetValueInObject(JVal* root, const char* section, const char* key,
+                             const JVal& value) {
   if (root->type == JVal::kNull) {
     root->type = JVal::kObj;
   }
@@ -389,16 +389,20 @@ inline bool SetBoolInObject(JVal* root, const char* section, const char* key,
   if (sec->type != JVal::kObj) return false;
   for (size_t i = 0; i < sec->obj.size(); ++i) {
     if (JVal::IEquals(sec->obj[i].first, key)) {
-      sec->obj[i].second.type = JVal::kBool;
-      sec->obj[i].second.b = value;
+      sec->obj[i].second = value;
       return true;
     }
   }
+  sec->obj.push_back(std::make_pair(std::string(key), value));
+  return true;
+}
+
+inline bool SetBoolInObject(JVal* root, const char* section, const char* key,
+                            bool value) {
   JVal v;
   v.type = JVal::kBool;
   v.b = value;
-  sec->obj.push_back(std::make_pair(std::string(key), v));
-  return true;
+  return SetValueInObject(root, section, key, v);
 }
 
 }  // namespace launcherjson

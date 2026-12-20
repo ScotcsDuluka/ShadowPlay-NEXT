@@ -5,7 +5,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$hookRoot = Join-Path $repoRoot 'Project\NVIDIA Adapter\OSC Adapter\Duluka Hook'
+$hookRoot = Join-Path $repoRoot 'Project\NEXT Adapter\OSC Adapter\Duluka Hook'
 # Use vendor ReShade DLLs with full add-on support, never a simulated runtime.
 # Build both Hook DLLs and DX9 smoke-test projects before running this script.
 $cases = @(@{Arch='x86';Platform='Win32';Dll=$ReShade32},@{Arch='x64';Platform='x64';Dll=$ReShade64})
@@ -22,9 +22,9 @@ foreach ($entry in $cases) {
     $preset = Join-Path $folder 'ReShadePreset.ini'
     [IO.File]::WriteAllText($preset,"Techniques=Isolation@Isolation.fx`nTechniqueSorting=Isolation@Isolation.fx`n")
     [IO.File]::WriteAllText((Join-Path $folder 'ReShade.ini'),"[GENERAL]`nEffectSearchPaths=$shaderFolder`nPresetPath=$preset`nPerformanceMode=1`n[OVERLAY]`nTutorialProgress=4`n")
-    $testName = 'NVIDIA OSC Adapter D3D9 Smoke Test.exe'
+    $testName = 'OSC Adapter D3D9 Smoke Test.exe'
     Copy-Item -LiteralPath (Join-Path $hookRoot ("tests\bin\"+$entry.Platform+"\Release\"+$testName)) -Destination $folder -Force
-    $hook = Join-Path $hookRoot ("bin\"+$entry.Platform+'\Release\NVIDIA OSC Adapter Hook.dll')
+    $hook = Join-Path $hookRoot ("bin\"+$entry.Platform+'\Release\OSC Adapter Hook.dll')
     & (Join-Path $folder $testName) $hook --reshade (Join-Path $folder 'd3d9.dll')
     if ($LASTEXITCODE -eq 14) {
         $blocked += $entry.Arch

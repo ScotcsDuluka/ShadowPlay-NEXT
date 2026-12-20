@@ -1,7 +1,7 @@
 // bootstrap.cpp - Launcher.exe: thin CEF bootstrap at the product root
 // slot (the old WinForm Launcher.exe double-click entry). Loads the host
 // body NvLauncher\Cef\Launcher.dll by ABSOLUTE path and calls its
-// NvLauncherCefMain export. CEF itself is loaded from the NVIDIA OSC runtime.
+// NvLauncherCefMain export. CEF itself is loaded from the NEXT OSC runtime.
 // which implements the whole CEF process split (browser process +
 // subprocess relaunches of this same exe).
 #include <windows.h>
@@ -32,25 +32,25 @@ int APIENTRY wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     return 1;
   }
 
-  const std::wstring body_path = root + L"\\NVIDIA Launcher\\Cef\\Launcher.dll";
+  const std::wstring body_path = root + L"\\NEXT Launcher\\Launcher.dll";
   const std::wstring cef_runtime_dir =
-      root + L"\\Overlay On-Screen Control\\NVIDIA OSC";
+      root + L"\\Runtime\\CEF";
   const std::wstring libcef_path = cef_runtime_dir + L"\\libcef.dll";
   if (GetFileAttributesW(libcef_path.c_str()) == INVALID_FILE_ATTRIBUTES) {
     wchar_t msg[1024];
     swprintf(msg, 1024,
-             L"The NVIDIA OSC CEF runtime is missing:\n%s",
+             L"The shared CEF runtime is missing:\n%s",
              libcef_path.c_str());
     MessageBoxW(NULL, msg, L"NVIDIA ShadowPlay", MB_ICONERROR);
     return 1;
   }
 
   // Launcher.dll statically imports libcef.dll. Resolve it from the one
-  // runtime staged beside NVIDIA OSC.exe, not from NvLauncher\Cef.
+  // runtime staged under Runtime\CEF.
   if (!SetDllDirectoryW(cef_runtime_dir.c_str())) {
     wchar_t msg[1024];
     swprintf(msg, 1024,
-             L"The NVIDIA OSC CEF runtime path could not be registered "
+             L"The shared CEF runtime path could not be registered "
              L"(error %lu):\n%s",
              GetLastError(), cef_runtime_dir.c_str());
     MessageBoxW(NULL, msg, L"NVIDIA ShadowPlay", MB_ICONERROR);
@@ -61,9 +61,9 @@ int APIENTRY wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
   if (!host) {
     wchar_t msg[1024];
     swprintf(msg, 1024,
-             L"NVIDIA Launcher\\Cef\\Launcher.dll could not be loaded (error %lu).\n\n"
+             L"NEXT Launcher\\Launcher.dll could not be loaded (error %lu).\n\n"
              L"Launcher CEF dependencies are loaded from "
-             L"Overlay On-Screen Control\\NVIDIA OSC:\n%s",
+             L"Overlay On-Screen Control\\NEXT OSC:\n%s",
              GetLastError(), body_path.c_str());
     MessageBoxW(NULL, msg, L"NVIDIA ShadowPlay", MB_ICONERROR);
     return 1;

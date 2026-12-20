@@ -21,9 +21,9 @@
 | กลุ่มงาน | ส่วนที่ดูแลแยกกันภายในกลุ่ม | จุดจบของความรับผิดชอบ |
 |---|---|---|
 | 1. ทางเข้าโปรแกรม | `Launcher.Cef/` — bootstrap, หน้าหลัก, รายการโมดูล, คำสั่งเปิด/ปิดชุดโปรแกรม | ส่งคำสั่งและแสดงสถานะที่ตรวจพบ; สถานะโปรเซสไม่ใช่หลักฐานว่าบันทึกวิดีโอสำเร็จ |
-| 2. หน้าจอ Overlay | `NVIDIA NodeAPI/osc/` — UI; `NVIDIA OSC/` — native window, input, CEF และการส่งภาพ Overlay | UI เป็นเจ้าของการนำเสนอ; native Host เป็นเจ้าของหน้าต่างและการแสดงผล แยกงานสองส่วนนี้ออกจากกัน |
-| 3. คำสั่งและการประสานงาน | `NVIDIA NodeAPI/` — backend ของ UI; `NVIDIA Container/` — ควบคุมโปรเซส, hotkey, game detection และส่งต่อคำสั่ง | NodeAPI เชื่อม UI; Container ประสาน runtime; NvCapture เป็นเจ้าของสถานะการบันทึก |
-| 4. ภาพ Overlay ในเกมและ GPU | `NVIDIA Adapter/OSC Adapter/` + `Duluka Hook/`; `Ansel Adapter/` + `ReShade Ansel/`; `NVIDIA Graphics/` | แต่ละตัวคงเจ้าของและสัญญาของตัวเอง: Hook/rendering, effects และ GPU preferences/observations เป็นคนละงาน |
+| 2. หน้าจอ Overlay | `NEXT ShadowPlay/osc/` — UI; `NEXT OSC/` — native window, input, CEF และการส่งภาพ Overlay | UI เป็นเจ้าของการนำเสนอ; native Host เป็นเจ้าของหน้าต่างและการแสดงผล แยกงานสองส่วนนี้ออกจากกัน |
+| 3. คำสั่งและการประสานงาน | `NEXT ShadowPlay/` — backend ของ UI; `NVIDIA Container/` — ควบคุมโปรเซส, hotkey, game detection และส่งต่อคำสั่ง | NodeAPI เชื่อม UI; Container ประสาน runtime; NvCapture เป็นเจ้าของสถานะการบันทึก |
+| 4. ภาพ Overlay ในเกมและ GPU | `NEXT Adapter/OSC Adapter/` + `Duluka Hook/`; `Ansel Adapter/` + `ReShade Ansel/`; `NVIDIA Graphics/` | แต่ละตัวคงเจ้าของและสัญญาของตัวเอง: Hook/rendering, effects และ GPU preferences/observations เป็นคนละงาน |
 | 5. การบันทึก | `NVIDIA Capture/` — worker/API; `EngineCapture/Duluka Capture/` — session, source, encoder, audio และ mux | Duluka Session เดียวเป็นเจ้าของเวลาและผลลัพธ์ของการอัด; แยกชิ้นส่วนภายในผ่าน contract |
 | 6. การประกอบและตรวจงาน | `NVIDIA Config/`, `../Common/`, `../Scripts/`, build definitions และ tests ของเจ้าของแต่ละส่วน | Config ระบุเจ้าของแต่ละค่า; build/staging ระบุ input/output; tests อยู่กับส่วนที่รับผิดชอบพฤติกรรมนั้น |
 
@@ -36,15 +36,15 @@
 | Path | หน้าที่หลัก |
 |---|---|
 | `Launcher.Cef/` | Native CEF launcher/bootstrap |
-| `Overlay On-Screen Control/NVIDIA OSC/` | Native C++ OSC UI Host และ Desktop Overlay compositor |
-| `Overlay On-Screen Control/NVIDIA NodeAPI/osc/` | ตัวหน้า UI HTML/CSS/JavaScript ของ OSC; ส่วนขยายปัจจุบันอยู่ใน `osc/Module/` |
-| `Overlay On-Screen Control/NVIDIA NodeAPI/index.js` + `shims/` | จุดประกอบ local backend, ให้บริการหน้า OSC และเชื่อมคำสั่ง/สถานะไปยังเจ้าของ runtime |
-| `Overlay On-Screen Control/NVIDIA NodeAPI/NVIDIA Web Helper/` | Host ของ Node/API backend |
+| `Overlay On-Screen Control/NEXT OSC/` | Native C++ OSC UI Host และ Desktop Overlay compositor |
+| `Overlay On-Screen Control/NEXT ShadowPlay/osc/` | ตัวหน้า UI HTML/CSS/JavaScript ของ OSC; ส่วนขยายปัจจุบันอยู่ใน `osc/Module/` |
+| `Overlay On-Screen Control/NEXT ShadowPlay/index.js` + `shims/` | จุดประกอบ local backend, ให้บริการหน้า OSC และเชื่อมคำสั่ง/สถานะไปยังเจ้าของ runtime |
+| `Overlay On-Screen Control/NEXT ShadowPlay/NVIDIA Web Helper/` | Host ของ Node/API backend |
 | `NVIDIA Container/NVIDIA ShadowPlay Helper/` | Helper/Hotkey component; staged alongside the Container runtime |
-| `NVIDIA Adapter/OSC Adapter/` | Managed host ของ OSC Adapter; `Program.cs` เลือก architecture และเส้นทางโหลด native Hook |
-| `NVIDIA Adapter/OSC Adapter/Duluka Hook/` | Native Hook ฝั่งเกม, D3D renderers และสัญญา frame transport/ABI |
-| `NVIDIA Adapter/Ansel Adapter/` | ชั้น **{Adapter} Ansel** — จุดรวมสัญญาเชื่อมต่อ Hook, ReShade Engine, Named Pipe, NodeAPI และ OSC; ดู `README.md` |
-| `NVIDIA Adapter/Ansel Adapter/ReShade Ansel/` | **{Engine}: ReShade Ansel** — D3D11 ReShade runtime, INI presets, shader session, named-pipe server; source/binaries built from this nested engine. Adapter entry point and contract: `NVIDIA Adapter/Ansel Adapter/README.md`. |
+| `NEXT Adapter/OSC Adapter/` | Managed host ของ OSC Adapter; `Program.cs` เลือก architecture และเส้นทางโหลด native Hook |
+| `NEXT Adapter/OSC Adapter/Duluka Hook/` | Native Hook ฝั่งเกม, D3D renderers และสัญญา frame transport/ABI |
+| `NEXT Adapter/Ansel Adapter/` | ชั้น **{Adapter} Ansel** — จุดรวมสัญญาเชื่อมต่อ Hook, ReShade Engine, Named Pipe, NodeAPI และ OSC; ดู `README.md` |
+| `NEXT Adapter/Ansel Adapter/ReShade Ansel/` | **{Engine}: ReShade Ansel** — D3D11 ReShade runtime, INI presets, shader session, named-pipe server; source/binaries built from this nested engine. Adapter entry point and contract: `NEXT Adapter/Ansel Adapter/README.md`. |
 | `Close Project/NVIDIA Capture/` | **ย้ายออกแล้ว (2026-11-22)** — จะทำระบบ Capture ใหม่ทั้งระบบ; ของเก่าอยู่ใน archive + git history ที่พาธเดิม `NVIDIA Capture/`; lane ของ Capture ปิดจนกว่าระบบใหม่จะมา |
 | `NVIDIA Container/` | Controller/runtime service และ game/runtime integration |
 | `NVIDIA Graphics/` | GPU inventory, game profiles และ GPU telemetry/management |
@@ -98,16 +98,16 @@ flowchart LR
 - `Project/build.bat` เป็น entry point ที่เรียก `Scripts/build-dev.ps1`.
 - `Scripts/build-dev.ps1` คือรายการ Build ของโมดูลที่ใช้งานและขั้นตอน Stage runtime.
 - ณ การตรวจ 2026-11-22: script เดินโหมด **CBT1** เป็นหลัก — default destination `Build\Build-DEV\ShadowPlay NEXT [CBT1]` (แตะได้เฉพาะด้วย `-AllowCBT1Stage`), การ stage ไป Production ต้อง `-AllowProductionStage`, config อยู่ `Build\Config-Build\Build-DEV\`; การแยก build ตามทุกกลุ่มงานยังเป็นงานที่ต้องออกแบบ Script นี้มีขั้นตอน staging จึงต้องอ่านผลข้างเคียงและระบุ output ก่อนใช้เป็นการตรวจงาน; **known gap:** ยัง stage FFmpeg จาก `Project\FFmpeg` เดิม (ย้ายไป Close Project แล้ว) — แก้พร้อม Capture rebuild
-- Source/Intermediate ของ native OSC ปกติอยู่ใน `Overlay On-Screen Control/NVIDIA OSC/bin/` และ `obj/`.
-- Test build แยกของ OSC อยู่ใน `Overlay On-Screen Control/NVIDIA OSC/build_test/NVIDIA OSC_Test/`.
+- Source/Intermediate ของ native OSC ปกติอยู่ใน `Overlay On-Screen Control/NEXT OSC/bin/` และ `obj/`.
+- Test build แยกของ OSC อยู่ใน `Overlay On-Screen Control/NEXT OSC/build_test/NEXT OSC_Test/`.
 - Runtime ที่ Stage แล้วอยู่ใต้ `Build/NVIDIA ShadowPlay/`; อย่าสับสนกับ Source ใน `Project/`.
 
 ## แยกอาการก่อนแก้
 
-- **หน้า UI/Module:** เริ่มจาก `NVIDIA NodeAPI/osc/`; route/backend อยู่ที่ `NVIDIA NodeAPI/index.js` และ `shims/`. ปัญหาการ host/startup ของ Node runtime ให้ตรวจ `NVIDIA Web Helper/`.
-- **Desktop overlay / CEF rendering:** `NVIDIA OSC/src/osc_main.cpp` (CEF + Desktop compositor/Present).
-- **OSC → Hook frame bridge:** API-oriented layout อยู่ใน `NVIDIA OSC/src/OscFramePublisher/`; D3D9 CPU bridge อยู่ใน `OscD3D9FramePublisher/`, D3D11 shared-texture/readback/worker/metadata อยู่ใน `OscD3D11FramePublisher/`, และ utilities อยู่ใน `Common/`. `OscD3D10FramePublisher/` เป็นโฟลเดอร์เตรียมไว้เท่านั้น เพราะ bridge ปัจจุบันประกาศ consumer API แค่ D3D9/D3D11.
-- **เกม Hook / DXGI / D3D9-D3D11:** เริ่มจาก `NVIDIA Adapter/OSC Adapter/Duluka Hook/`.
+- **หน้า UI/Module:** เริ่มจาก `NEXT ShadowPlay/osc/`; route/backend อยู่ที่ `NEXT ShadowPlay/index.js` และ `shims/`. ปัญหาการ host/startup ของ Node runtime ให้ตรวจ `NVIDIA Web Helper/`.
+- **Desktop overlay / CEF rendering:** `NEXT OSC/src/osc_main.cpp` (CEF + Desktop compositor/Present).
+- **OSC → Hook frame bridge:** API-oriented layout อยู่ใน `NEXT OSC/src/OscFramePublisher/`; D3D9 CPU bridge อยู่ใน `OscD3D9FramePublisher/`, D3D11 shared-texture/readback/worker/metadata อยู่ใน `OscD3D11FramePublisher/`, และ utilities อยู่ใน `Common/`. `OscD3D10FramePublisher/` เป็นโฟลเดอร์เตรียมไว้เท่านั้น เพราะ bridge ปัจจุบันประกาศ consumer API แค่ D3D9/D3D11.
+- **เกม Hook / DXGI / D3D9-D3D11:** เริ่มจาก `NEXT Adapter/OSC Adapter/Duluka Hook/`.
 - **การประกอบ runtime หรือ path ที่ deploy:** ตรวจ `Scripts/build-dev.ps1`, Config และ output ใต้ `Build/NVIDIA ShadowPlay/`.
 
 การเปลี่ยนชื่อหรือย้าย Source ควรแก้ references ใน project/build scripts ให้ครบ แล้ว Build ตรวจสอบก่อนทดสอบ runtime ห้ามถือว่าไฟล์ที่มีชื่อคล้ายกันเป็นเจ้าของระบบเดียวกันโดยยังไม่ตรวจ project configuration

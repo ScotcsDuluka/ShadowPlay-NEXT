@@ -1,0 +1,46 @@
+// NEXT OSC - icon + version info + the default configuration
+1 ICON "NVIDIA ShadowPlay.ico"
+
+// The default OSC.json, written to the user's data folder on first run
+// (kDefaultConfigResource in osc_main.cpp).
+#define IDR_OSC_DEFAULT_CONFIG 101
+IDR_OSC_DEFAULT_CONFIG RCDATA "default-OSC.json"
+
+// The CBT1 opt-in MSBuild target generates this version header before RC.
+// Legacy OSC builds retain the existing fixed 3.28.0.412 resource metadata.
+#ifdef SHADOWPLAY_CBT1
+#include "cbt1_version.h"
+#define OSC_RC_FILEVERSION OSC_FILEVERSION
+#define OSC_RC_FILEVERSION_STR OSC_FILEVERSION_STR
+#define OSC_RC_COMPANY "Duluka Studios"
+#define OSC_RC_PRODUCT "ShadowPlay NEXT"
+#define OSC_RC_COPYRIGHT "Copyright (C) 2026 Duluka Studios"
+#else
+#define OSC_RC_FILEVERSION 3,28,0,412
+#define OSC_RC_FILEVERSION_STR "3.28.0.412"
+#define OSC_RC_COMPANY "NVIDIA Corporation"
+#define OSC_RC_PRODUCT "NVIDIA ShadowPlay"
+#define OSC_RC_COPYRIGHT "(c) NVIDIA Corporation. All rights reserved."
+#endif
+
+1 VERSIONINFO
+ FILEVERSION OSC_RC_FILEVERSION
+ PRODUCTVERSION OSC_RC_FILEVERSION
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName",     OSC_RC_COMPANY
+      VALUE "FileDescription", "NVIDIA On-Screen Control Services"
+      VALUE "FileVersion",     OSC_RC_FILEVERSION_STR
+      VALUE "OriginalFilename", "NEXT OSC.exe"
+      VALUE "ProductName",     OSC_RC_PRODUCT
+      VALUE "LegalCopyright",  OSC_RC_COPYRIGHT
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

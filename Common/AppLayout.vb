@@ -1,4 +1,4 @@
-﻿' AppLayout.vb — ROOT-FIXED LAYOUT SUPPORT (custom app tree, 2026-08-28)
+' AppLayout.vb — ROOT-FIXED LAYOUT SUPPORT (custom app tree, 2026-08-28)
 '
 ' Active staging tree (Build/Build-Config/dev-layout.json):
 '
@@ -9,7 +9,7 @@
 '     NVIDIA Adapter\NVIDIA OSC Adapter.exe + native hook DLL
 '     Overlay On-Screen Control\NVIDIA OSC\NVIDIA OSC.exe + CEF runtime
 '     Overlay On-Screen Control\NVIDIA NodeAPI\NVIDIA Web Helper.exe + NvNode
-'     NVIDIA Launcher\Cef\Launcher.dll
+'     NVIDIA Launcher\Launcher.dll
 '     NVIDIA Config\ config.json + service configuration
 '     Config\ Logs\ Data\ Languages\ Resources\ Flags\
 '
@@ -83,7 +83,7 @@ Public Module AppLayout
                     ' this local deliberately carries a distinct name.
                     Dim exeFolder As String = ExeDir
                     Dim leaf As String = New DirectoryInfo(exeFolder).Name
-                    ' New owner slots (NVIDIA Launcher\Cef and the two Overlay
+                    ' New owner slots (NVIDIA Launcher and the two Overlay
                     ' owners) and the nested CaptureEngine live two levels down.
                     ' Preserve the original NvOverlay role slots for old layouts.
                     Dim parentName As String = ""

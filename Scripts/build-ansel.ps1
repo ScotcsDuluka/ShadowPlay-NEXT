@@ -14,11 +14,11 @@ $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer
 $installation = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $installation) { throw 'Visual Studio C++ tools are required.' }
 $buildExe = Join-Path $installation 'MSBuild\Current\Bin\MSBuild.exe'
-$anselAdapterRoot = Join-Path $repoRoot 'Project\NVIDIA Adapter\Ansel Adapter'
+$anselAdapterRoot = Join-Path $repoRoot 'Project\NEXT Adapter\Ansel Adapter'
 $anselEngineRoot = Join-Path $anselAdapterRoot 'ReShade Ansel'
-$hookRoot = Join-Path $repoRoot 'Project\NVIDIA Adapter\OSC Adapter\Duluka Hook'
+$hookRoot = Join-Path $repoRoot 'Project\NEXT Adapter\OSC Adapter\Duluka Hook'
 $oscHostRoot = Split-Path -Parent $hookRoot
-foreach ($projectFile in @((Join-Path $anselEngineRoot 'NVIDIA Ansel Adapter.vcxproj'), (Join-Path $hookRoot 'NVIDIA OSC Adapter.vcxproj'), (Join-Path (Split-Path -Parent $hookRoot) 'NVIDIA OSC Adapter Host.csproj'), (Join-Path $anselEngineRoot 'tests\Ansel Session Tests.vcxproj'))) {
+foreach ($projectFile in @((Join-Path $anselEngineRoot 'Ansel Adapter.vcxproj'), (Join-Path $hookRoot 'OSC Adapter.vcxproj'), (Join-Path (Split-Path -Parent $hookRoot) 'OSC Adapter Host.csproj'), (Join-Path $anselEngineRoot 'tests\Ansel Session Tests.vcxproj'))) {
     if ([IO.Path]::GetExtension($projectFile) -eq '.csproj') {
         & $buildExe $projectFile /t:Restore /p:Configuration=Release /p:Platform=x64 /m:1 /nr:false /v:minimal /nologo
         if ($LASTEXITCODE -ne 0) { throw "Restore failed: $projectFile" }
@@ -29,15 +29,15 @@ foreach ($projectFile in @((Join-Path $anselEngineRoot 'NVIDIA Ansel Adapter.vcx
 & (Join-Path $anselEngineRoot 'tests\bin\x64\Release\Ansel Session Tests.exe')
 if ($LASTEXITCODE -ne 0) { throw 'Native Ansel tests failed.' }
 foreach ($testName in @('RenderApiPolicy.Tests.csproj', 'RemoteLoaderWaitPolicy.Tests.csproj')) {
-    $testProject = Join-Path $repoRoot ('Project\NVIDIA Adapter\OSC Adapter\tests\' + $testName)
+    $testProject = Join-Path $repoRoot ('Project\NEXT Adapter\OSC Adapter\tests\' + $testName)
     & dotnet run --project $testProject --configuration Release
     if ($LASTEXITCODE -ne 0) { throw "OSC Adapter Host policy tests failed: $testName" }
 }
-& node (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NVIDIA NodeAPI\tests\gameFilter.test.js')
+& node (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NEXT ShadowPlay\tests\gameFilter.test.js')
 if ($LASTEXITCODE -ne 0) { throw 'OSC Game Filter integration tests failed.' }
-& node (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NVIDIA NodeAPI\tests\gameFilterUi.test.js')
+& node (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NEXT ShadowPlay\tests\gameFilterUi.test.js')
 if ($LASTEXITCODE -ne 0) { throw 'Game Filter UI tests failed' }
-& node (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NVIDIA NodeAPI\tests\performanceRoute.test.js')
+& node (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NEXT ShadowPlay\tests\performanceRoute.test.js')
 if ($LASTEXITCODE -ne 0) { throw 'OSC Game Filter UI contract tests failed.' }
 # Guard future Stage edits with a rollback regression run in an isolated temp directory.
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRoot 'Scripts\tests\ansel-stage-transaction.test.ps1')
@@ -84,10 +84,10 @@ if ($VerifyReconnect) {
 if ($IncludeHost) {
     # A coherent Host release requires matching x64/x86 Host and x86 native Hook.
     # The regular build above already produced the x64 Host and x64 Hook.
-    $x86Hook = Join-Path $hookRoot 'NVIDIA OSC Adapter.vcxproj'
+    $x86Hook = Join-Path $hookRoot 'OSC Adapter.vcxproj'
     & $buildExe $x86Hook /p:Configuration=Release /p:Platform=Win32 /m:1 /nr:false /v:minimal /nologo
     if ($LASTEXITCODE -ne 0) { throw 'Native x86 OSC Hook build failed.' }
-    $x86Host = Join-Path $oscHostRoot 'NVIDIA OSC Adapter Host.csproj'
+    $x86Host = Join-Path $oscHostRoot 'OSC Adapter Host.csproj'
     & $buildExe $x86Host /t:Restore /p:Configuration=Release /p:Platform=x86 /m:1 /nr:false /v:minimal /nologo
     if ($LASTEXITCODE -ne 0) { throw 'Managed x86 OSC Host restore failed.' }
     & $buildExe $x86Host /p:Configuration=Release /p:Platform=x86 /m:1 /nr:false /v:minimal /nologo
@@ -105,18 +105,18 @@ if ($Stage -or $PlanStage) {
     $activeAdapterRelative = if ($activeFolder.TrimEnd('\') -eq $runtimeBoundary.TrimEnd('\')) { '.' } else { $activeFolder.Substring($runtimeBoundary.Length) }
     $backupRoot = Join-Path $repoRoot ('Build\DeploymentBackups\ansel-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
     $files = @(
-        @{ Source = (Join-Path $anselEngineRoot 'bin\x64\Release\NVIDIA Ansel Adapter.dll'); Relative = 'NVIDIA Adapter\NVIDIA Ansel Adapter.dll' },
-        @{ Source = (Join-Path $hookRoot 'bin\x64\Release\NVIDIA OSC Adapter Hook.dll'); Relative = 'NVIDIA Adapter\NVIDIA OSC Adapter Hook.dll' }
+        @{ Source = (Join-Path $anselEngineRoot 'bin\x64\Release\Ansel Adapter.dll'); Relative = 'NEXT Adapter\Ansel Adapter.dll' },
+        @{ Source = (Join-Path $hookRoot 'bin\x64\Release\OSC Adapter Hook.dll'); Relative = 'NEXT Adapter\OSC Adapter Hook.dll' }
     )
-    if ($activeAdapterRelative -ne 'NVIDIA Adapter') {
-        $files += @{ Source = (Join-Path $anselEngineRoot 'bin\x64\Release\NVIDIA Ansel Adapter.dll'); Relative = (Join-Path $activeAdapterRelative 'NVIDIA Ansel Adapter.dll') }
-        $files += @{ Source = (Join-Path $hookRoot 'bin\x64\Release\NVIDIA OSC Adapter Hook.dll'); Relative = (Join-Path $activeAdapterRelative 'NVIDIA OSC Adapter Hook.dll') }
+    if ($activeAdapterRelative -ne 'NEXT Adapter') {
+        $files += @{ Source = (Join-Path $anselEngineRoot 'bin\x64\Release\Ansel Adapter.dll'); Relative = (Join-Path $activeAdapterRelative 'Ansel Adapter.dll') }
+        $files += @{ Source = (Join-Path $hookRoot 'bin\x64\Release\OSC Adapter Hook.dll'); Relative = (Join-Path $activeAdapterRelative 'OSC Adapter Hook.dll') }
     }
     # The Host itself has changed (D3D11-only Ansel security policy). Never
     # silently ship the new Ansel native DLL with an old managed Host.
     $hostBuildDir = Join-Path $oscHostRoot 'bin\x64\Release\net10.0-windows10.0.26100.0\win-x64'
-    $hostSource = Join-Path $hostBuildDir 'NVIDIA OSC Adapter.dll'
-    $hostRuntime = Join-Path $activeFolder 'NVIDIA OSC Adapter.dll'
+    $hostSource = Join-Path $hostBuildDir 'OSC Adapter.dll'
+    $hostRuntime = Join-Path $activeFolder 'OSC Adapter.dll'
     $hostDrift = -not (Test-Path -LiteralPath $hostRuntime -PathType Leaf) -or
         (Get-FileHash -LiteralPath $hostSource -Algorithm SHA256).Hash -ne
         (Get-FileHash -LiteralPath $hostRuntime -Algorithm SHA256).Hash
@@ -129,8 +129,8 @@ if ($Stage -or $PlanStage) {
     if ($IncludeHost) {
         # A coherent host package includes the PE launcher, managed DLL, .deps,
         # runtimeconfig, and x86 Hook/Host needed by the cross-bitness router.
-        $hostFiles = @('NVIDIA OSC Adapter.exe','NVIDIA OSC Adapter.dll',
-            'NVIDIA OSC Adapter.deps.json','NVIDIA OSC Adapter.runtimeconfig.json')
+        $hostFiles = @('OSC Adapter.exe','OSC Adapter.dll',
+            'OSC Adapter.deps.json','OSC Adapter.runtimeconfig.json')
         foreach ($arch in @('x64','x86')) {
             $rid = if ($arch -eq 'x64') { 'win-x64' } else { 'win-x86' }
             $sourceDir = Join-Path $oscHostRoot ("bin\\$arch\\Release\\net10.0-windows10.0.26100.0\\$rid")
@@ -139,20 +139,20 @@ if ($Stage -or $PlanStage) {
                 $files += @{ Source = (Join-Path $sourceDir $name); Relative = (Join-Path $destination $name) }
             }
         }
-        $files += @{ Source = (Join-Path $hookRoot 'bin\Win32\Release\NVIDIA OSC Adapter Hook.dll');
-            Relative = (Join-Path (Join-Path $activeAdapterRelative 'x86') 'NVIDIA OSC Adapter Hook.dll') }
+        $files += @{ Source = (Join-Path $hookRoot 'bin\Win32\Release\OSC Adapter Hook.dll');
+            Relative = (Join-Path (Join-Path $activeAdapterRelative 'x86') 'OSC Adapter Hook.dll') }
     }
     # index.js uses this extracted route after Defrag 1; include it alongside index.js.
     foreach ($name in @('ansel-client.js', 'game-filter-route.js', 'route-floor.js', 'performance-route.js', 'container-events-route.js')) {
-        $files += @{ Source = (Join-Path $repoRoot ('Project\Overlay On-Screen Control\NVIDIA NodeAPI\shims\' + $name)); Relative = ('Overlay On-Screen Control\NVIDIA NodeAPI\shims\' + $name) }
+        $files += @{ Source = (Join-Path $repoRoot ('Project\Overlay On-Screen Control\NEXT ShadowPlay\shims\' + $name)); Relative = ('Overlay On-Screen Control\NEXT ShadowPlay\shims\' + $name) }
     }
-    $files += @{ Source = (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NVIDIA NodeAPI\osc\Module\GameFilter\Ansel\ansel-game-filter.js'); Relative = 'Overlay On-Screen Control\NVIDIA NodeAPI\osc\Module\GameFilter\Ansel\ansel-game-filter.js' }
+    $files += @{ Source = (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\GameFilter\Ansel\ansel-game-filter.js'); Relative = 'Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\GameFilter\Ansel\ansel-game-filter.js' }
     # The generated Module manifest pins this JS SHA-256. The pair must stage
     # together or the deployed Module integrity check will reject the new JS.
-    $files += @{ Source = (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NVIDIA NodeAPI\osc\Module\module-manifest.json'); Relative = 'Overlay On-Screen Control\NVIDIA NodeAPI\osc\Module\module-manifest.json' }
-    $files += @{ Source = (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NVIDIA NodeAPI\osc\Module\Settings\GPUProfiles\gpu-profiles-route.js'); Relative = 'Overlay On-Screen Control\NVIDIA NodeAPI\osc\Module\Settings\GPUProfiles\gpu-profiles-route.js' }
-    $files += @{ Source = (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NVIDIA NodeAPI\index.js'); Relative = 'Overlay On-Screen Control\NVIDIA NodeAPI\index.js' }
-    $files += @{ Source = (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NVIDIA NodeAPI\osc\index.html'); Relative = 'Overlay On-Screen Control\NVIDIA NodeAPI\osc\index.html' }
+    $files += @{ Source = (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\module-manifest.json'); Relative = 'Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\module-manifest.json' }
+    $files += @{ Source = (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\Settings\GPUProfiles\gpu-profiles-route.js'); Relative = 'Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\Settings\GPUProfiles\gpu-profiles-route.js' }
+    $files += @{ Source = (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NEXT ShadowPlay\index.js'); Relative = 'Overlay On-Screen Control\NEXT ShadowPlay\index.js' }
+    $files += @{ Source = (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NEXT ShadowPlay\osc\index.html'); Relative = 'Overlay On-Screen Control\NEXT ShadowPlay\osc\index.html' }
     # Prevent publishing mixed-version Host/Native binaries when another agent
     # commits during this build. Git HEAD can change while the worktree is dirty.
     $headNow = [string](& git -C $repoRoot rev-parse HEAD)

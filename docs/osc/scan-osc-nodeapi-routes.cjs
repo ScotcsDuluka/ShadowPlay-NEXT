@@ -2,7 +2,7 @@
 // Static, read-only scan of Express route literals. Does not execute the app.
 // Route count is source declarations; routing order or runtime success is NOT established.
 const fs = require('fs'), path = require('path');
-const project = path.resolve(__dirname, '../../Project/Overlay On-Screen Control/NVIDIA NodeAPI');
+const project = path.resolve(__dirname, '../../Project/Overlay On-Screen Control/NEXT ShadowPlay');
 const dest = __dirname;
 const candidates = [
   ...fs.readdirSync(project).filter(n => n.endsWith('.js')).map(n=>path.join(project,n)),

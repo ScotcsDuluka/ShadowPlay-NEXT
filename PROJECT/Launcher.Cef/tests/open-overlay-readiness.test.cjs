@@ -1,10 +1,10 @@
 'use strict';
 // Bounded offline tests for the OPEN OVERLAY boot-timing contract:
-// user-visible command state when OSC/NvContainer are NOT ready, the
+// user-visible command state when OSC/NEXT Container are NOT ready, the
 // disabled-overlay render, ok:false/timeout handling and the
 // one-command-per-click invariant. No network: window.cefQuery is a fake,
 // LAUNCHER_OPEN_OVERLAY never reaches a real :59011/:59013 service and no
-// OSC/NvContainer process is started. Mirror of the
+// OSC/NEXT Container process is started. Mirror of the
 // command-center-ui.test.cjs harness style plus a manually advanced clock
 // so the 35s OPEN window is testable without real waiting.
 //

@@ -1,0 +1,28 @@
+{
+ "CPUName": "Intel Core Ultra 9",
+ "OSName": "Windows 11",
+ "OSVersion": "10.0.26300",
+ "BrowserVersion": "128.0.0.0",
+ "OSBuildNumber": "26300",
+ "PhysicalMemoryCapacity": "34359738368",
+ "Platform": "Windows",
+ "ProcessorArchitecture": "x64",
+ "SystemName": "HARNESS",
+ "VendorName": "Duluka",
+ "DeviceType": "Desktop",
+ "ConfidenceInBrowser": true,
+ "IsBrowserForged": false,
+ "ProductVersion": "1.0",
+ "ProductName": "ShadowPlay NEXT",
+ "Make": "Duluka",
+ "Model": "NEXT",
+ "UserDefaultUILanguage": "th-TH",
+ "UserSpecifiedDeviceName": "HARNESS",
+ "DeviceId": "harness-device",
+ "deviceId": "harness-device",
+ "GPU": [
+  {
+   "LongGPUName": "Harness GPU"
+  }
+ ]
+}

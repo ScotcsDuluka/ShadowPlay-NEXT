@@ -2,10 +2,10 @@
 // Cross-plane string inventory only: no services started or mutations performed.
 const fs = require('fs'), path=require('path');
 const project = path.resolve(__dirname,'../../Project');
-const nodeRoot=path.join(project,'Overlay On-Screen Control','NVIDIA NodeAPI');
+const nodeRoot=path.join(project,'Overlay On-Screen Control','NEXT ShadowPlay');
 function source(relative){return fs.readFileSync(path.join(project,relative),'utf8');}
 function uniq(content,regex){return [...new Set([...content.matchAll(regex)].map(x=>x[1]||x[0]))].sort();}
-const floor=uniq(source('Overlay On-Screen Control/NVIDIA NodeAPI/shims/route-floor.js'),
+const floor=uniq(source('Overlay On-Screen Control/NEXT ShadowPlay/shims/route-floor.js'),
   /['"`](\/(?:Duluka|ShadowPlay|NvCamera|OBS|Notifier|SDK|v1\/)[a-zA-Z0-9\/_\.\-]+)['"`]/g);
 const container=uniq(source('NVIDIA Container/Components/Diagnostics/ContainerTestApi.cs'),
   /["](\/v1\/[a-zA-Z0-9\/_\.\-]+)["]/g);

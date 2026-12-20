@@ -2,9 +2,9 @@
   "solution": {
     "path": "NVIDIA ShadowPlay.sln",
     "projects": [
-      "Overlay On-Screen Control\\NVIDIA NodeAPI\\NVIDIA Web Helper\\NVIDIA Web Helper.vbproj",
-      "NVIDIA Container\\NvContainer.csproj",
-      "NVIDIA Container\\NVIDIA ShadowPlay Helper\\nvsphelper.csproj",
+      "Overlay On-Screen Control\\NEXT ShadowPlay\\NVIDIA Web Helper\\NVIDIA Web Helper.vbproj",
+      "OLD Project\\NVIDIA Container\\NvContainer.csproj",
+      "OLD Project\\NVIDIA Container\\NVIDIA ShadowPlay Helper\\nvsphelper.csproj",
       "NVIDIA Capture\\EngineCapture\\Duluka Capture\\Core\\DulukaEngine\\DulukaEngine.vbproj",
       "NVIDIA Capture\\EngineCapture\\Duluka Capture\\Audio\\DulukaEngine.Audio\\DulukaEngine.Audio.csproj",
       "NVIDIA Capture\\EngineCapture\\Duluka Capture\\Audio\\DulukaEngine.Audio.Wasapi\\DulukaEngine.Audio.Wasapi.csproj",
@@ -16,7 +16,7 @@
       "NVIDIA Capture\\EngineCapture\\Duluka Capture\\Video\\Contracts\\DulukaEngine.Video\\DulukaEngine.Video.vbproj",
       "NVIDIA Capture\\EngineCapture\\Duluka Capture\\Video\\DXGI Desktop Duplication\\DulukaEngine.Video.DXGI\\DulukaEngine.Video.DXGI.vbproj",
       "NVIDIA Capture\\EngineCapture\\Duluka Capture\\Video\\Windows Graphics Capture\\WgcCapture\\WgcCapture.csproj",
-      "NVIDIA Graphics\\NvGraphics.App\\NvGraphics.csproj"
+      "OLD Project\\NVIDIA Graphics\\NvGraphics.App\\NvGraphics.csproj"
     ]
   }
 }

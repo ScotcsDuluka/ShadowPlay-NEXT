@@ -4,13 +4,13 @@
 param([switch]$SkipBuild)
 $ErrorActionPreference='Stop'
 $repo=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$ansel=Join-Path $repo 'Project\NVIDIA Adapter\Ansel Adapter\ReShade Ansel'
-$oscRoot=Join-Path $repo 'Project\NVIDIA Adapter\OSC Adapter'
+$ansel=Join-Path $repo 'Project\NEXT Adapter\Ansel Adapter\ReShade Ansel'
+$oscRoot=Join-Path $repo 'Project\NEXT Adapter\OSC Adapter'
 $tests=Join-Path $repo 'Project\NVIDIA Container\Tests'
 $sourceExe=Join-Path $ansel 'tests\bin\x64\Release\D3D11 Ansel Live Fixture.exe'
 $shader=Join-Path $ansel 'tests\fixtures\AnselE2E.fx'
-$anselDll=Join-Path $ansel 'bin\x64\Release\NVIDIA Ansel Adapter.dll'
-$hook=Join-Path $oscRoot 'Duluka Hook\bin\x64\Release\NVIDIA OSC Adapter Hook.dll'
+$anselDll=Join-Path $ansel 'bin\x64\Release\Ansel Adapter.dll'
+$hook=Join-Path $oscRoot 'Duluka Hook\bin\x64\Release\OSC Adapter Hook.dll'
 $vendor=Join-Path $repo 'Build\Dx9Validation\ReShade\ReShade64.dll'
 $hostDir=Join-Path $oscRoot 'bin\x64\Release\net10.0-windows10.0.26100.0\win-x64'
 $nodeCommand=Get-Command node -ErrorAction Stop
@@ -20,24 +20,24 @@ $project=Join-Path $tests 'GameWatcherFixtureE2E.Tests.csproj'
 if(-not $SkipBuild) {
     $ms='C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe'
     foreach($file in @(
-        (Join-Path $ansel 'NVIDIA Ansel Adapter.vcxproj'),
-        (Join-Path $oscRoot 'Duluka Hook\NVIDIA OSC Adapter.vcxproj'),
-        (Join-Path $oscRoot 'NVIDIA OSC Adapter Host.csproj'),
+        (Join-Path $ansel 'Ansel Adapter.vcxproj'),
+        (Join-Path $oscRoot 'Duluka Hook\OSC Adapter.vcxproj'),
+        (Join-Path $oscRoot 'OSC Adapter Host.csproj'),
         (Join-Path $ansel 'tests\D3D11 Ansel Live Fixture.vcxproj')
     )) {
         & $ms $file /p:Configuration=Release /p:Platform=x64 /m:1 /nr:false /v:minimal /nologo
         if($LASTEXITCODE -ne 0){throw "Fixture dependency build failed: $file"}
     }
 }
-$hostNames=@('NVIDIA OSC Adapter.exe','NVIDIA OSC Adapter.dll',
-    'NVIDIA OSC Adapter.deps.json','NVIDIA OSC Adapter.runtimeconfig.json')
+$hostNames=@('OSC Adapter.exe','OSC Adapter.dll',
+    'OSC Adapter.deps.json','OSC Adapter.runtimeconfig.json')
 foreach($path in @($sourceExe,$shader,$anselDll,$hook,$vendor,$nodeExe,$nodeTest,$project)) {
     if(-not(Test-Path -LiteralPath $path -PathType Leaf)){throw "Missing fixture dependency: $path"}
 }
 $active=@(
-    (Join-Path $repo 'Build\NVIDIA ShadowPlay\NVIDIA Adapter\CrossIntegrity\NVIDIA Ansel Adapter.dll'),
-    (Join-Path $repo 'Build\NVIDIA ShadowPlay\NVIDIA Adapter\CrossIntegrity\NVIDIA OSC Adapter Hook.dll'),
-    (Join-Path $repo 'Build\NVIDIA ShadowPlay\Overlay On-Screen Control\NVIDIA NodeAPI\index.js')
+    (Join-Path $repo 'Build\NVIDIA ShadowPlay\NEXT Adapter\CrossIntegrity\Ansel Adapter.dll'),
+    (Join-Path $repo 'Build\NVIDIA ShadowPlay\NEXT Adapter\CrossIntegrity\OSC Adapter Hook.dll'),
+    (Join-Path $repo 'Build\NVIDIA ShadowPlay\Overlay On-Screen Control\NEXT ShadowPlay\index.js')
 )
 $old=@($active|ForEach-Object{(Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash})
 $stamp=(Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N').Substring(0,8)
@@ -45,8 +45,8 @@ $dir=Join-Path $repo ('build_test\SPN_AnselD3D11_E2E\Watcher-'+$stamp)
 $shaders=Join-Path $dir 'Shaders'
 [IO.Directory]::CreateDirectory($shaders)|Out-Null
 Copy-Item -LiteralPath $sourceExe -Destination (Join-Path $dir 'SPN-TestOwned-D3D11.exe')
-Copy-Item -LiteralPath $anselDll -Destination (Join-Path $dir 'NVIDIA Ansel Adapter.dll')
-Copy-Item -LiteralPath $hook -Destination (Join-Path $dir 'NVIDIA OSC Adapter Hook.dll')
+Copy-Item -LiteralPath $anselDll -Destination (Join-Path $dir 'Ansel Adapter.dll')
+Copy-Item -LiteralPath $hook -Destination (Join-Path $dir 'OSC Adapter Hook.dll')
 Copy-Item -LiteralPath $vendor -Destination (Join-Path $dir 'dxgi.dll')
 Copy-Item -LiteralPath $shader -Destination (Join-Path $shaders 'AnselE2E.fx')
 foreach($name in $hostNames) {

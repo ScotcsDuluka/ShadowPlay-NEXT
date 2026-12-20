@@ -30,5 +30,5 @@ foreach($file in @('FFmpeg\ffmpeg.exe','FFmpeg\ffprobe.exe','DulukaQsvNative.dll
 $container=@('NvContainer.exe','NvContainer.dll','NvContainer.deps.json','NvContainer.runtimeconfig.json',
  'NvGraphics.Contracts.dll','NvGraphics.dll','Microsoft.Windows.SDK.NET.dll','WinRT.Runtime.dll','System.Management.dll')
 foreach($name in $container){if(-not(Test-Path -LiteralPath (Join-Path $ContainerStage $name) -PathType Leaf)){throw ('container_stage_missing '+$name)}}
-$node=@(Get-CaptureNodeBundleFiles -NodeStage $NodeStage -RuntimeIndex (Join-Path $root 'build\NVIDIA ShadowPlay\Overlay On-Screen Control\NVIDIA NodeAPI\index.js'))
+$node=@(Get-CaptureNodeBundleFiles -NodeStage $NodeStage -RuntimeIndex (Join-Path $root 'build\NVIDIA ShadowPlay\Overlay On-Screen Control\NEXT ShadowPlay\index.js'))
 Write-Output ('CAPTURE_DEPLOY_PLAN_PASS files='+($files.Count+$container.Count+$node.Count)+' capture='+$files.Count+' container='+$container.Count+' node='+$node.Count+' ffmpeg_in_capture_manifest=true production_modified=false')

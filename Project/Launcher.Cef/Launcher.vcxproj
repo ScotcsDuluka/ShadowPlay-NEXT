@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <!--
   Launcher.vcxproj - Launcher CEF lane host body.
   Produces Launcher.dll: CefApp/CefClient, the cefQuery message-router
@@ -6,7 +6,7 @@
   contract port), the loopback UI static server and the state-push
   pipeline. It links the CEF 73 wrapper built for the OSC host. The root
   Launcher.exe (Bootstrap project) loads this DLL from NvLauncher\Cef\;
-  both hosts load the one CEF runtime staged beside NVIDIA OSC.exe.
+  both hosts load the one CEF runtime staged beside NEXT OSC.exe.
 -->
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <!-- BL-1 C++ lane: _Bl1CppStamp (root Directory.Build.targets) regenerates
@@ -75,7 +75,7 @@
       <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">EnableFastChecks</BasicRuntimeChecks>
     </ClCompile>
     <Link>
-      <AdditionalLibraryDirectories>"$(ProjectDir)..\Overlay On-Screen Control\NVIDIA OSC\obj\wrapper73";"$(CefSdk)Release";%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>"$(ProjectDir)..\Overlay On-Screen Control\NEXT OSC\obj\wrapper73";"$(CefSdk)Release";%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies Condition="'$(ShadowPlayBuildProfile)' != 'CBT1'">libcef_dll_wrapper73.lib;libcef.lib;comctl32.lib;rpcrt4.lib;shlwapi.lib;ws2_32.lib;user32.lib;gdi32.lib;dwmapi.lib;ole32.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalDependencies Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'">&quot;$(Cbt1CefWrapperLib)&quot;;libcef.lib;comctl32.lib;rpcrt4.lib;shlwapi.lib;ws2_32.lib;user32.lib;gdi32.lib;dwmapi.lib;ole32.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
@@ -118,6 +118,6 @@
        explicit import gives the native hosts the same version contract. -->
   <Import Project="$(MSBuildProjectDirectory)\..\..\Build\Build-Config\bl1-cpp.targets"
           Condition="'$(ShadowPlayBuildProfile)' != 'CBT1' And Exists('$(MSBuildProjectDirectory)\..\..\Build\Build-Config\bl1-cpp.targets')" />
-  <Import Project="$(MSBuildProjectDirectory)\..\..\Build\Build-DEV\Config-Build\Build-DEV\cbt1-cpp.targets"
+  <Import Project="$(MSBuildProjectDirectory)\..\..\Build\!Build-Manager\cpp.targets"
           Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'" />
 </Project>

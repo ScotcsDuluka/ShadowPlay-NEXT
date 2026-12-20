@@ -1,0 +1,14 @@
+{
+ "resolutions": [
+  "In-game",
+  "2160p 4K",
+  "1440p",
+  "1080p",
+  "720p"
+ ],
+ "codecs": [
+  "H264",
+  "HEVC"
+ ],
+ "defaultCodec": "H264"
+}

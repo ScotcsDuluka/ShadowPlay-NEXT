@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <!--
   Launcher Bootstrap.vcxproj - Launcher CEF lane thin bootstrap.
   Produces Launcher.exe (the product-root double-click entry, replacing
@@ -7,7 +7,7 @@
   subprocess relaunches of this exe (renderer/gpu/utility) re-enter the
   same export and are handled by CefExecuteProcess. The body DLL sits in
   NvLauncher\Cef; both Launcher and OSC load the CEF 73 runtime staged beside
-  NVIDIA OSC.exe.
+  NEXT OSC.exe.
 -->
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <!-- BL-1 C++ lane: _Bl1CppStamp (root Directory.Build.targets) regenerates
@@ -92,6 +92,6 @@
        explicit import gives the native hosts the same version contract. -->
   <Import Project="$(MSBuildProjectDirectory)\..\..\Build\Build-Config\bl1-cpp.targets"
           Condition="'$(ShadowPlayBuildProfile)' != 'CBT1' And Exists('$(MSBuildProjectDirectory)\..\..\Build\Build-Config\bl1-cpp.targets')" />
-  <Import Project="$(MSBuildProjectDirectory)\..\..\Build\Build-DEV\Config-Build\Build-DEV\cbt1-cpp.targets"
+  <Import Project="$(MSBuildProjectDirectory)\..\..\Build\!Build-Manager\cpp.targets"
           Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'" />
 </Project>

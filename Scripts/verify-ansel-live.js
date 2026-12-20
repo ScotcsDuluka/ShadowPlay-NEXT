@@ -5,9 +5,9 @@ const assert = require('assert');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const express = require('../Project/Overlay On-Screen Control/NVIDIA NodeAPI/node_modules/express');
-const { AnselClient } = require('../Project/Overlay On-Screen Control/NVIDIA NodeAPI/shims/ansel-client');
-const mount = require('../Project/Overlay On-Screen Control/NVIDIA NodeAPI/shims/game-filter-route');
+const express = require('../Project/Overlay On-Screen Control/NEXT ShadowPlay/node_modules/express');
+const { AnselClient } = require('../Project/Overlay On-Screen Control/NEXT ShadowPlay/shims/ansel-client');
+const mount = require('../Project/Overlay On-Screen Control/NEXT ShadowPlay/shims/game-filter-route');
 
 async function main() {
   const pid = Number(process.argv[2]);

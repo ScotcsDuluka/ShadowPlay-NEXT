@@ -49,7 +49,7 @@
       var req = { command: command };
       var settled = false;
       var queryId = null;
-      // OPEN OVERLAY may legitimately wait for NvContainer-owned services to
+      // OPEN OVERLAY may legitimately wait for NEXT Container-owned services to
       // start (two bounded 15s readiness windows); all other RPCs should be
       // quick and must not leave controls waiting forever.
       var timeoutMs = command === 'LAUNCHER_OPEN_OVERLAY' ? 35000 : 8000;
@@ -130,7 +130,16 @@
   }
 
   on($('launcherLanguage'), 'change', function () {
-    publishLanguage(i18n.setLanguage(this.value));
+    var select = this;
+    var old = i18n.getLanguage();
+    var chosen = select.value;
+    select.disabled = true;
+    publishLanguage(chosen).then(function () {
+      i18n.setLanguage(chosen);
+    }, function (error) {
+      select.value = old;
+      warnLanguage(error);
+    }).then(function () { select.disabled = false; });
   });
 
   function activateByKeyboard(node, fn) {
@@ -280,6 +289,13 @@
     }
 
     syncToggle(el.tglOverlay, s.overlayEnabled);
+    var picker = document.getElementById('overlayUi');
+    if (picker && !picker.dataset.saving) {
+      picker.value = s.overlayUi === 'next' ? 'next' : 'legacy';
+      picker.disabled = s.overlayEnabled !== false;
+      document.getElementById('overlayUiHint').textContent = picker.disabled ?
+        'Turn off the overlay to switch.' : 'Applies when you turn the overlay on.';
+    }
     syncMode(!!s.engineOverlay);
   }
 
@@ -319,12 +335,15 @@
     if (latestState) render(latestState);
   };
 
+  function warnLanguage(error) {
+    if (window.console && console.warn)
+      console.warn('[launcher-language]', error);
+  }
   function publishLanguage(lang) {
-    rpc('LAUNCHER_SET_LANGUAGE', { language: lang }).then(function (result) {
-      if (!result || result.ok !== true) throw new Error('language was not synchronized');
-    }).catch(function (error) {
-      if (window.console && console.warn)
-        console.warn('[launcher-language] Could not synchronize OSC language', error);
+    return rpc('LAUNCHER_SET_LANGUAGE', { language: lang }).then(function (result) {
+      if (!result || result.ok !== true) throw new Error('Launcher language was not saved');
+      if (result.published !== true) warnLanguage('Saved, but OSC language publication failed');
+      return result;
     });
   }
 
@@ -345,10 +364,27 @@
     });
   }
   pull();
-  publishLanguage(i18n.getLanguage());
+  var languageSelect = $('launcherLanguage');
+  if (languageSelect) languageSelect.disabled = true;
+  rpc('LAUNCHER_GET_LANGUAGE').then(function (result) {
+    if (result && result.language) i18n.setLanguage(result.language);
+    return publishLanguage(i18n.getLanguage());
+  }).catch(warnLanguage).then(function () {
+    if (languageSelect) languageSelect.disabled = false;
+  });
 
   // ── Toggles (user action only — config.json is the source of truth) ─
   // Both Launcher views use this command; legacy markup is an optional view.
+  on(document.getElementById('overlayUi'), 'change', function () {
+    var picker = this;
+    picker.disabled = true;
+    picker.dataset.saving = '1';
+    rpc('LAUNCHER_SET_OVERLAY_UI', {value: picker.value}).then(function (result) {
+      if (!result || !result.ok) throw new Error('Overlay UI was not saved');
+      announce('settingSaved', false);
+    }).catch(function (error) { reportFailure('saveFailed', error); })
+      .then(function () { delete picker.dataset.saving; pull(); });
+  });
   function setOverlayEnabled(on) {
     if (el.tglOverlay) {
       el.tglOverlay.dataset.userHold = '1';
@@ -373,36 +409,6 @@
   activateByKeyboard(el.tglOverlay, function () {
     this.click();
   });
-
-  // Overlay Mode: click the switch or either label.
-  function setMode(cef) {
-    if (!el.tglEngine) return;
-    el.tglEngine.dataset.userHold = '1';
-    el.tglEngine.dataset.pending = String(cef);
-    applyMode(cef);
-    rpc('LAUNCHER_SET_ENGINE_OVERLAY', { value: cef }).then(function (result) {
-      if (!result || result.ok === false) throw new Error('mode was not saved');
-      announce(cef ? 'cefStarting' : 'winformSelected', false);
-    }).catch(function (error) {
-      el.tglEngine.dataset.userHold = '';
-      reportFailure('changeEngineFailed', error);
-      pull();
-    });
-  }
-  on(el.tglEngine, 'click', function () {
-    setMode(!this.classList.contains('cef'));
-  });
-  on(el.lblWinform, 'click', function () {
-    if (!el.tglEngine.classList.contains('cef')) return;  // already WINFORM
-    setMode(false);
-  });
-  activateByKeyboard(el.lblWinform, function () { this.click(); });
-  on(el.lblCef, 'click', function () {
-    if (el.tglEngine.classList.contains('cef')) return;  // already CEF
-    setMode(true);
-  });
-  activateByKeyboard(el.lblCef, function () { this.click(); });
-  activateByKeyboard(el.tglEngine, function () { this.click(); });
 
   // Command Center sidebar: local view changes only, never service RPC.
   // Capture/Graphics are informational until native route contracts exist.

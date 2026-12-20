@@ -1,5 +1,5 @@
 # Optional, test-owned foreground driver for DX9/ReShade validation from a remote shell.
-# It targets ONLY "NVIDIA OSC Adapter D3D9 Smoke Test" fixture windows.
+# It targets ONLY "OSC Adapter D3D9 Smoke Test" fixture windows.
 # No keypresses, registry changes, game DLL injection, or production process stops.
 param(
     [ValidateSet('x86','x64')][string]$Architecture = 'x64',

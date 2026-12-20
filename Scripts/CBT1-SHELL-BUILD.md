@@ -4,7 +4,7 @@
 Run on AORUS-DESKTOP in PowerShell. Choose a new direct child of the D: validation root:
 
 ~~~powershell
-$dest = Join-Path 'D:\ShadowPlay-NEXT\Build-Validation' ('CBT1-Shell-' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss',[Globalization.CultureInfo]::InvariantCulture))
+$dest = Join-Path 'A:\ShadowPlay-NEXT\Production\Build\Build-Validation' ('CBT1-Shell-' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss',[Globalization.CultureInfo]::InvariantCulture))
 .\Scripts\build-dev.ps1 -Module Shell -Dest $dest
 ~~~
 

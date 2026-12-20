@@ -13,22 +13,22 @@ if (-not $activeHost.StartsWith($runtime + '\', [StringComparison]::OrdinalIgnor
 $folder = Split-Path -Parent $activeHost
 if (-not (Test-Path -LiteralPath $activeHost -PathType Leaf)) { throw "Configured adapter host missing: $activeHost" }
 Write-Output "ACTIVE_ADAPTER_HOST=$activeHost"
-$sourceNode = Join-Path $repo 'Project\Overlay On-Screen Control\NVIDIA NodeAPI'
-$runtimeNode = Join-Path $runtime 'Overlay On-Screen Control\NVIDIA NodeAPI'
-$anselRoot = Join-Path $repo 'Project\NVIDIA Adapter\Ansel Adapter\ReShade Ansel'
-$hookRoot = Join-Path $repo 'Project\NVIDIA Adapter\OSC Adapter\Duluka Hook'
-$hostSource = Join-Path $repo 'Project\NVIDIA Adapter\OSC Adapter\bin'
+$sourceNode = Join-Path $repo 'Project\Overlay On-Screen Control\NEXT ShadowPlay'
+$runtimeNode = Join-Path $runtime 'Overlay On-Screen Control\NEXT ShadowPlay'
+$anselRoot = Join-Path $repo 'Project\NEXT Adapter\Ansel Adapter\ReShade Ansel'
+$hookRoot = Join-Path $repo 'Project\NEXT Adapter\OSC Adapter\Duluka Hook'
+$hostSource = Join-Path $repo 'Project\NEXT Adapter\OSC Adapter\bin'
 $hostFramework = 'net10.0-windows10.0.26100.0'
 $hostX64 = Join-Path $hostSource "x64\Release\$hostFramework\win-x64"
 $hostX86 = Join-Path $hostSource "x86\Release\$hostFramework\win-x86"
 $checks = @(
-    @{Name='ACTIVE_ANSEL_X64';Source=(Join-Path $anselRoot 'bin\x64\Release\NVIDIA Ansel Adapter.dll');Target=(Join-Path $folder 'NVIDIA Ansel Adapter.dll')},
-    @{Name='ACTIVE_HOOK_X64';Source=(Join-Path $hookRoot 'bin\x64\Release\NVIDIA OSC Adapter Hook.dll');Target=(Join-Path $folder 'NVIDIA OSC Adapter Hook.dll')},
-    @{Name='ACTIVE_HOST_EXE_X64';Source=(Join-Path $hostX64 'NVIDIA OSC Adapter.exe');Target=(Join-Path $folder 'NVIDIA OSC Adapter.exe')},
-    @{Name='ACTIVE_HOST_DLL_X64';Source=(Join-Path $hostX64 'NVIDIA OSC Adapter.dll');Target=(Join-Path $folder 'NVIDIA OSC Adapter.dll')},
-    @{Name='ACTIVE_HOST_EXE_X86';Source=(Join-Path $hostX86 'NVIDIA OSC Adapter.exe');Target=(Join-Path $folder 'x86\NVIDIA OSC Adapter.exe')},
-    @{Name='ACTIVE_HOST_DLL_X86';Source=(Join-Path $hostX86 'NVIDIA OSC Adapter.dll');Target=(Join-Path $folder 'x86\NVIDIA OSC Adapter.dll')},
-    @{Name='ACTIVE_HOOK_X86';Source=(Join-Path $hookRoot 'bin\Win32\Release\NVIDIA OSC Adapter Hook.dll');Target=(Join-Path $folder 'x86\NVIDIA OSC Adapter Hook.dll')},
+    @{Name='ACTIVE_ANSEL_X64';Source=(Join-Path $anselRoot 'bin\x64\Release\Ansel Adapter.dll');Target=(Join-Path $folder 'Ansel Adapter.dll')},
+    @{Name='ACTIVE_HOOK_X64';Source=(Join-Path $hookRoot 'bin\x64\Release\OSC Adapter Hook.dll');Target=(Join-Path $folder 'OSC Adapter Hook.dll')},
+    @{Name='ACTIVE_HOST_EXE_X64';Source=(Join-Path $hostX64 'OSC Adapter.exe');Target=(Join-Path $folder 'OSC Adapter.exe')},
+    @{Name='ACTIVE_HOST_DLL_X64';Source=(Join-Path $hostX64 'OSC Adapter.dll');Target=(Join-Path $folder 'OSC Adapter.dll')},
+    @{Name='ACTIVE_HOST_EXE_X86';Source=(Join-Path $hostX86 'OSC Adapter.exe');Target=(Join-Path $folder 'x86\OSC Adapter.exe')},
+    @{Name='ACTIVE_HOST_DLL_X86';Source=(Join-Path $hostX86 'OSC Adapter.dll');Target=(Join-Path $folder 'x86\OSC Adapter.dll')},
+    @{Name='ACTIVE_HOOK_X86';Source=(Join-Path $hookRoot 'bin\Win32\Release\OSC Adapter Hook.dll');Target=(Join-Path $folder 'x86\OSC Adapter Hook.dll')},
     @{Name='NODEAPI_INDEX';Source=(Join-Path $sourceNode 'index.js');Target=(Join-Path $runtimeNode 'index.js')},
     @{Name='NODEAPI_CONTAINER_EVENTS';Source=(Join-Path $sourceNode 'shims\container-events-route.js');Target=(Join-Path $runtimeNode 'shims\container-events-route.js')},
     @{Name='NODEAPI_GAMEFILTER_ROUTE';Source=(Join-Path $sourceNode 'shims\game-filter-route.js');Target=(Join-Path $runtimeNode 'shims\game-filter-route.js')},

@@ -55,23 +55,23 @@ function RetainedExports([string]$label, [string]$src, [string]$dst, [string]$ar
     if ($missing.Count -gt 0) { throw "Removed named exports from $label : $($missing -join ', ')" }
     Write-Output "PASS EXPORTS $label source=$($new.Count) runtime=$($old.Count) added=$($new.Count-$old.Count)"
 }
-$project = 'Project\NVIDIA Adapter'
-$runtime = 'Build\NVIDIA ShadowPlay\NVIDIA Adapter\CrossIntegrity'
+$project = 'Project\NEXT Adapter'
+$runtime = 'Build\NVIDIA ShadowPlay\NEXT Adapter\CrossIntegrity'
 $hook = "$project\OSC Adapter\Duluka Hook\bin"
-RetainedExports 'Ansel x64' "$project\Ansel Adapter\ReShade Ansel\bin\x64\Release\NVIDIA Ansel Adapter.dll" "$runtime\NVIDIA Ansel Adapter.dll" 'x64'
-RetainedExports 'Hook x64' "$hook\x64\Release\NVIDIA OSC Adapter Hook.dll" "$runtime\NVIDIA OSC Adapter Hook.dll" 'x64'
-RetainedExports 'Hook x86' "$hook\Win32\Release\NVIDIA OSC Adapter Hook.dll" "$runtime\x86\NVIDIA OSC Adapter Hook.dll" 'x86'
+RetainedExports 'Ansel x64' "$project\Ansel Adapter\ReShade Ansel\bin\x64\Release\Ansel Adapter.dll" "$runtime\Ansel Adapter.dll" 'x64'
+RetainedExports 'Hook x64' "$hook\x64\Release\OSC Adapter Hook.dll" "$runtime\OSC Adapter Hook.dll" 'x64'
+RetainedExports 'Hook x86' "$hook\Win32\Release\OSC Adapter Hook.dll" "$runtime\x86\OSC Adapter Hook.dll" 'x86'
 $tfm = 'net10.0-windows10.0.26100.0'
 $hostBuildRoot = "$project\OSC Adapter\bin"
 foreach ($arch in @('x64','x86')) {
     $rid = if ($arch -eq 'x64') { 'win-x64' } else { 'win-x86' }
     $oldFolder = if ($arch -eq 'x64') { $runtime } else { "$runtime\x86" }
     $newFolder = "$hostBuildRoot\$arch\Release\$tfm\$rid"
-    foreach ($filename in @('NVIDIA OSC Adapter.exe','NVIDIA OSC Adapter.dll')) {
+    foreach ($filename in @('OSC Adapter.exe','OSC Adapter.dll')) {
         ExpectArch "source $arch $filename" "$newFolder\$filename" $arch
         ExpectArch "runtime $arch $filename" "$oldFolder\$filename" $arch
     }
-    $bytes = [IO.File]::ReadAllBytes((PathOf "$newFolder\NVIDIA OSC Adapter.dll"))
+    $bytes = [IO.File]::ReadAllBytes((PathOf "$newFolder\OSC Adapter.dll"))
     if (-not ([Text.Encoding]::UTF8.GetString($bytes).Contains('--render-api'))) {
         throw "Host CLI marker absent for $arch"
     }

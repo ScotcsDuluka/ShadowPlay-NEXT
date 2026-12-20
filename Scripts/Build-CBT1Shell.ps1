@@ -4,16 +4,16 @@
 param([Parameter(Mandatory)][string]$Dest,[string]$SourceRoot=(Split-Path -Parent $PSScriptRoot))
 $ErrorActionPreference='Stop'
 $src=[IO.Path]::GetFullPath($SourceRoot).TrimEnd('\')
-$safe='D:\ShadowPlay-NEXT\Build-Validation'
+$safe='A:\ShadowPlay-NEXT\Production\Build\Build-Validation'
 $dst=[IO.Path]::GetFullPath($Dest).TrimEnd('\')
 if(-not $dst.StartsWith($safe+'\',[StringComparison]::OrdinalIgnoreCase)){throw "Output must be below $safe"}
 if(Test-Path -LiteralPath $dst){throw 'Output already exists; select a new folder'}
-foreach($x in 'D:\','D:\ShadowPlay-NEXT',$safe,(Split-Path -Parent $dst)){
+foreach($x in 'A:\','A:\ShadowPlay-NEXT',$safe,(Split-Path -Parent $dst)){
  if((Test-Path -LiteralPath $x) -and ((Get-Item -LiteralPath $x -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Reparse point refused: $x"}
 }
 if((Split-Path -Parent $dst) -ne $safe){throw 'Use a direct child of Build-Validation'}
 if((Get-PSDrive -Name D).Free -lt 10GB){throw 'At least 10 GiB free on D: required'}
-$cef=$env:CEF_ROOT;if(-not $cef){$cef='C:\My Project\cef-sdk\cef73'}
+$cef=$env:CEF_ROOT;if(-not $cef){$cef='D:\SDK\CEF\cef-sdk\cef73'}
 $wrap=Join-Path (Split-Path -Parent $cef) 'cef73-wrapper-build\libcef_dll_wrapper\Release\libcef_dll_wrapper.lib'
 foreach($f in @((Join-Path $cef 'Release\libcef.lib'),$wrap)){if(-not (Test-Path -LiteralPath $f)){throw "Local CEF input missing: $f"}}
 $vs=Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Microsoft Visual Studio\Installer\vswhere.exe'
@@ -25,7 +25,7 @@ $tmp=Join-Path $dst 'Temp'; $cache=Join-Path $dst 'NuGet';$offline=Join-Path $ds
 foreach($dir in $copy,$log,$drop,$tmp,$cache,$offline){[IO.Directory]::CreateDirectory($dir)>$null}
 $env:TEMP=$tmp;$env:TMP=$tmp;$env:DOTNET_CLI_HOME=Join-Path $dst 'DotnetHome'
 $env:NUGET_PACKAGES=$cache;$env:DOTNET_CLI_TELEMETRY_OPTOUT='1';$env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1';$env:NUGET_XMLDOC_MODE='skip'
-$groups=@('PROJECT\Launcher.Cef','PROJECT\Overlay On-Screen Control\NVIDIA OSC','PROJECT\Overlay On-Screen Control\NVIDIA NodeAPI\NVIDIA Web Helper','PROJECT\NVIDIA Container','PROJECT\NVIDIA Graphics\NvGraphics.App','PROJECT\NVIDIA Graphics\NvGraphics.Contracts','Common')
+$groups=@('PROJECT\Launcher.Cef','PROJECT\Overlay On-Screen Control\NEXT OSC','PROJECT\Overlay On-Screen Control\NEXT ShadowPlay\NVIDIA Web Helper','PROJECT\OLD Project\NVIDIA Container','PROJECT\OLD Project\NVIDIA Graphics\NvGraphics.App','PROJECT\OLD Project\NVIDIA Graphics\NvGraphics.Contracts','Common')
 foreach($rel in $groups){
  $a=Join-Path $src $rel;$b=Join-Path $copy $rel
  if(-not (Test-Path -LiteralPath $a -PathType Container)){throw "Missing source: $rel"}
@@ -36,7 +36,7 @@ foreach($rel in $groups){
 . (Join-Path $PSScriptRoot 'CBT1.BuildPaths.ps1')
 $paths=Get-Cbt1BuildPaths $src
 $shared=@(
- (Join-Path $src 'PROJECT\NVIDIA Adapter\OSC Adapter\Duluka Hook\include\osc_frame_bridge.h'),
+ (Join-Path $src 'PROJECT\NEXT Adapter\OSC Adapter\Duluka Hook\include\osc_frame_bridge.h'),
  (Join-Path $src 'Directory.Build.props'),
  (Join-Path $src 'Directory.Build.targets'),
  $paths.manifest,$paths.msbuildStampProps,$paths.nativeCppTargets)
@@ -54,9 +54,9 @@ $cfg=Join-Path $dst 'NuGet.Config'
 $projects=@(
  @('launcher','PROJECT\Launcher.Cef\Launcher.vcxproj','x64','native','Launcher.dll'),
  @('bootstrap','PROJECT\Launcher.Cef\Launcher Bootstrap.vcxproj','x64','native','Launcher.exe'),
- @('osc','PROJECT\Overlay On-Screen Control\NVIDIA OSC\NVIDIA OSC.vcxproj','x64','native','NVIDIA OSC.exe'),
- @('container','PROJECT\NVIDIA Container\NvContainer.csproj','AnyCPU','managed','NvContainer.dll'),
- @('web-helper','PROJECT\Overlay On-Screen Control\NVIDIA NodeAPI\NVIDIA Web Helper\NVIDIA Web Helper.vbproj','x64','managed','NVIDIA Web Helper.dll')
+ @('osc','PROJECT\Overlay On-Screen Control\NEXT OSC\NEXT OSC.vcxproj','x64','native','NEXT OSC.exe'),
+ @('container','PROJECT\OLD Project\NVIDIA Container\NvContainer.csproj','AnyCPU','managed','NvContainer.dll'),
+ @('web-helper','PROJECT\Overlay On-Screen Control\NEXT ShadowPlay\NVIDIA Web Helper\NVIDIA Web Helper.vbproj','x64','managed','NVIDIA Web Helper.dll')
 )
 $results=@()
 foreach($job in $projects){
@@ -90,7 +90,7 @@ foreach($job in $projects){
 $testsExit=$null
 if(@($results|Where-Object ExitCode -ne 0).Count -eq 0){
  $stage=Join-Path $copy 'Build\Build-DEV\ShadowPlay NEXT [CBT1]'
- $cefStage=Join-Path $stage 'NVIDIA Launcher\Cef'
+ $cefStage=Join-Path $stage 'NEXT Launcher'
  $uiStage=Join-Path $cefStage 'Resources\launcher'
  [IO.Directory]::CreateDirectory($uiStage)>$null
  Copy-Item -LiteralPath (Join-Path $drop 'launcher\Launcher.dll') -Destination $cefStage

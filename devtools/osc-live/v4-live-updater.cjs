@@ -3,7 +3,7 @@
 // Replaces only six static requests through Chrome DevTools Fetch; no
 // second NodeAPI/injector instance and no changes to the production Build.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto');
-const root=__dirname,media=path.resolve(root,'../../Project/Overlay On-Screen Control/NVIDIA NodeAPI/osc'),mode=process.argv.includes('--smoke')?'smoke':'live';
+const root=__dirname,media=path.resolve(root,'../../Project/Overlay On-Screen Control/NEXT ShadowPlay/osc'),mode=process.argv.includes('--smoke')?'smoke':'live';
 const stopFile=path.join(root,'STOP_PREVIEW'),statusFile=path.join(root,'preview-status.json');
 const stateBackup=path.join(root,'preview-localstorage-backup.json'),reportPath=path.join(root,'preview-checks.json');
 const screenshotPath=path.join(root,'preview-actual-cef.png');

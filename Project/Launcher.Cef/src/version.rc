@@ -1,4 +1,4 @@
-﻿// version.rc - Launcher CEF lane version stamping (Launcher.exe at the
+// version.rc - Launcher CEF lane version stamping (Launcher.exe at the
 // root slot / Launcher.dll in the NvOverlay\Cef shared runtime slot).
 // Version convention follows the sibling CEF lane
 // (3.41.<build counter>.61; Overlay\build.txt currently 3792).
@@ -14,12 +14,14 @@ IDI_ICON1 ICON "..\\Assets\\NV.ico"
 // Only the CBT1 resource compiler gets SHADOWPLAY_CBT1 from vcxproj.
 // Leave historical Launcher resource identity untouched in other profiles.
 #ifdef SHADOWPLAY_CBT1
-#define LAUNCHER_RC_COMPANY "Duluka Studio"
+#define LAUNCHER_RC_COMPANY "Duluka Studios"
 #define LAUNCHER_RC_PRODUCT "ShadowPlay NEXT"
-#define LAUNCHER_RC_COPYRIGHT "Copyright (C) 2026 Duluka Studio"
+#define LAUNCHER_RC_DESCRIPTION "ShadowPlay NEXT Launcher"
+#define LAUNCHER_RC_COPYRIGHT "Copyright (C) 2026 Duluka Studios"
 #else
 #define LAUNCHER_RC_COMPANY "ShadowPlay rebuild"
 #define LAUNCHER_RC_PRODUCT "NVIDIA ShadowPlay"
+#define LAUNCHER_RC_DESCRIPTION "NVIDIA ShadowPlay Launcher (CEF host)"
 #define LAUNCHER_RC_COPYRIGHT "ShadowPlay rebuild project (reference: NVIDIA GFE 3.28 owner layout)"
 #endif
 
@@ -53,7 +55,7 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName", LAUNCHER_RC_COMPANY
-            VALUE "FileDescription", "NVIDIA ShadowPlay Launcher (CEF host)"
+            VALUE "FileDescription", LAUNCHER_RC_DESCRIPTION
             VALUE "FileVersion", LAUNCHER_FILEVERSION_STR
             VALUE "InternalName", "Launcher"
             VALUE "LegalCopyright", LAUNCHER_RC_COPYRIGHT

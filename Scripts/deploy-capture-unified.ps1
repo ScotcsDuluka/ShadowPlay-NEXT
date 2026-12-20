@@ -60,7 +60,7 @@ foreach($name in @('NvContainer.exe','NvContainer.dll','NvContainer.deps.json','
     'NvGraphics.Contracts.dll','NvGraphics.dll','Microsoft.Windows.SDK.NET.dll','WinRT.Runtime.dll','System.Management.dll')) {
     PlanFile (ChildPath $ContainerStage $name) ('NVIDIA Container\'+$name)
 }
-$nodeRoot='Overlay On-Screen Control\NVIDIA NodeAPI'
+$nodeRoot='Overlay On-Screen Control\NEXT ShadowPlay'
 $nodeFiles=@(Get-CaptureNodeBundleFiles -NodeStage $NodeStage -RuntimeIndex (ChildPath $productRoot ($nodeRoot+'\index.js')))
 $nodeManifest=Get-Content -LiteralPath (Join-Path $NodeStage 'capture-node-manifest.json') -Raw | ConvertFrom-Json
 if($ContainerRecordControl) {
@@ -82,7 +82,7 @@ if($ConfigCandidate) {
 AssertIdle
 $processes=@(Get-CimInstance Win32_Process|Where-Object{$_.ExecutablePath -and $_.ExecutablePath.StartsWith($productRoot+'\',[StringComparison]::OrdinalIgnoreCase)}|Select-Object Name,ProcessId,ExecutablePath)
 $targetPaths=@('NVIDIA Container\NvContainer.exe','NVIDIA Capture\NvCapture.exe',
-    'Overlay On-Screen Control\NVIDIA NodeAPI\NVIDIA Web Helper.exe','Overlay On-Screen Control\NVIDIA NodeAPI\NvNode.exe')|ForEach-Object{ChildPath $productRoot $_}
+    'Overlay On-Screen Control\NEXT ShadowPlay\NVIDIA Web Helper.exe','Overlay On-Screen Control\NEXT ShadowPlay\NvNode.exe')|ForEach-Object{ChildPath $productRoot $_}
 $targets=@($processes|Where-Object{$_.ExecutablePath -in $targetPaths})
 foreach($path in $targetPaths) { if(@($targets|Where-Object{$_.ExecutablePath -eq $path}).Count -gt 1){throw 'Multiple runtime owners at one path; deployment refused.'} }
 $preserved=@($processes|Where-Object{$_.ExecutablePath -notin $targetPaths})
