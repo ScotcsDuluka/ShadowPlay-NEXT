@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
+const http = require('node:http');
 const registerContainerEvents = require('../../Backend/shims/container-events-route.js');
 const { normalizeContainerHotkeyEvent } = require('../../Backend/shims/container-hotkey-event.js');
 const gpuRuntimeValidation = require('../../Backend/gpuRuntimeValidation.js');
@@ -73,7 +74,7 @@ function harness(options = {}) {
   }
 
   return {
-    emitted, nativeCalls, runtimeState, begin, sendRaw,
+    emitted, nativeCalls, runtimeState, handler: routes[0].handler, begin, sendRaw,
     send: (events, remoteAddress) => sendRaw(JSON.stringify({ events }), remoteAddress)
   };
 }
@@ -284,6 +285,61 @@ test('forwards valid GPU and GameWatcher data unchanged through their real valid
   expectDelivery(await h.send(events), 200, events.length);
   assert.deepEqual(h.emitted, events);
   assert.deepEqual(h.nativeCalls, []);
+});
+
+test('accepts a simulated verified GPU event through an isolated loopback HTTP endpoint', async () => {
+  const h = harness();
+  const event = {
+    name: '/Duluka/v1/GpuRuntimeState',
+    data: {
+      schemaVersion: 1,
+      eventId: 'test-process-4242',
+      state: 'Verified',
+      exePath: 'C:\\TestHarness\\Synthetic.exe',
+      reason: 'Synthetic 3D counters mapped to a test adapter.',
+      pid: 4242,
+      windowDurationMs: 750,
+      windowStartUtc: new Date().toISOString(),
+      engineTypes: ['3d'],
+      adapters: [{ adapterId: 'VEN_10DE&DEV_1B06&SUBSYS_85F11043' }]
+    }
+  };
+  const server = http.createServer((req, res) => {
+    h.handler(req, res);
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+
+  try {
+    const response = await new Promise((resolve, reject) => {
+      const request = http.request({
+        host: '127.0.0.1',
+        port: server.address().port,
+        path: '/Backend/v.1.0/ContainerEvents',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      }, res => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', chunk => { body += chunk; });
+        res.on('end', () => resolve({ statusCode: res.statusCode, body: JSON.parse(body) }));
+      });
+      request.once('error', reject);
+      request.end(JSON.stringify({ events: [event] }));
+    });
+
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.body, {
+      delivered: 1, nativeToggleAttempts: 0, nativeToggleFailures: 0
+    });
+    assert.deepEqual(h.emitted, [event]);
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+    });
+  }
 });
 
 test('rejects invalid schemas and stale GPU/GameWatcher snapshots before emission', async () => {

@@ -3,10 +3,12 @@ use super::super::paths::{reject_link, Paths};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
+    ffi::c_void,
     fs::{self, OpenOptions},
     io::{self, Write},
     os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
+    ptr, slice,
     sync::Mutex,
 };
 
@@ -15,6 +17,7 @@ fn err(code: u16, msg: &str) -> Reply {
     (code, json!({"error":msg}))
 }
 static STORE: Mutex<()> = Mutex::new(());
+static ICONS: Mutex<BTreeMap<String, Option<String>>> = Mutex::new(BTreeMap::new());
 const STATES: [&str; 6] = [
     "NotConfigured",
     "Configured",
@@ -31,6 +34,17 @@ extern "system" {
     fn IsWindowVisible(w: isize) -> i32;
     fn GetWindow(w: isize, cmd: u32) -> isize;
     fn GetWindowTextW(w: isize, s: *mut u16, n: i32) -> i32;
+    fn PrivateExtractIconsW(
+        file: *const u16,
+        icon_index: i32,
+        width: i32,
+        height: i32,
+        icons: *mut isize,
+        resource_ids: *mut u32,
+        icon_count: u32,
+        flags: u32,
+    ) -> u32;
+    fn DestroyIcon(icon: isize) -> i32;
 }
 #[link(name = "kernel32")]
 extern "system" {
@@ -38,6 +52,237 @@ extern "system" {
     fn QueryFullProcessImageNameW(h: isize, flags: u32, s: *mut u16, n: *mut u32) -> i32;
     fn CloseHandle(h: isize) -> i32;
     fn K32EnumProcesses(ids: *mut u32, size: u32, used: *mut u32) -> i32;
+    fn GlobalSize(memory: isize) -> usize;
+    fn GlobalLock(memory: isize) -> *mut c_void;
+    fn GlobalUnlock(memory: isize) -> i32;
+}
+
+#[link(name = "gdiplus")]
+extern "system" {
+    fn GdiplusStartup(
+        token: *mut usize,
+        input: *const GdiplusStartupInput,
+        output: *mut c_void,
+    ) -> i32;
+    fn GdiplusShutdown(token: usize);
+    fn GdipCreateBitmapFromHICON(icon: isize, bitmap: *mut *mut c_void) -> i32;
+    fn GdipSaveImageToStream(
+        image: *mut c_void,
+        stream: *mut c_void,
+        encoder: *const Guid,
+        params: *mut c_void,
+    ) -> i32;
+    fn GdipDisposeImage(image: *mut c_void) -> i32;
+}
+
+#[link(name = "ole32")]
+extern "system" {
+    fn CreateStreamOnHGlobal(
+        memory: isize,
+        delete_on_release: i32,
+        stream: *mut *mut c_void,
+    ) -> i32;
+    fn GetHGlobalFromStream(stream: *mut c_void, memory: *mut isize) -> i32;
+}
+
+#[repr(C)]
+struct GdiplusStartupInput {
+    version: u32,
+    debug_callback: *mut c_void,
+    suppress_background_thread: i32,
+    suppress_external_codecs: i32,
+}
+
+#[repr(C)]
+struct Guid {
+    data1: u32,
+    data2: u16,
+    data3: u16,
+    data4: [u8; 8],
+}
+
+#[repr(C)]
+struct UnknownVtable {
+    query_interface: usize,
+    add_ref: usize,
+    release: unsafe extern "system" fn(*mut c_void) -> u32,
+}
+
+struct Icon(isize);
+impl Drop for Icon {
+    fn drop(&mut self) {
+        unsafe {
+            DestroyIcon(self.0);
+        }
+    }
+}
+
+struct GpToken(usize);
+impl Drop for GpToken {
+    fn drop(&mut self) {
+        unsafe {
+            GdiplusShutdown(self.0);
+        }
+    }
+}
+
+struct GpImage(*mut c_void);
+impl Drop for GpImage {
+    fn drop(&mut self) {
+        unsafe {
+            GdipDisposeImage(self.0);
+        }
+    }
+}
+
+struct ComStream(*mut c_void);
+impl Drop for ComStream {
+    fn drop(&mut self) {
+        unsafe {
+            let vtable = *(self.0 as *mut *const UnknownVtable);
+            ((*vtable).release)(self.0);
+        }
+    }
+}
+
+pub(super) fn icon_data_uri(path: &Path) -> Option<String> {
+    if !path.is_file() {
+        return None;
+    }
+    let key = path.to_string_lossy().to_lowercase();
+    if let Some(icon) = ICONS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&key)
+        .cloned()
+    {
+        return icon;
+    }
+    let icon = encode_executable_icon(path)
+        .map(|bytes| format!("data:image/png;base64,{}", base64(&bytes)));
+    ICONS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(key, icon.clone());
+    icon
+}
+
+fn encode_executable_icon(path: &Path) -> Option<Vec<u8>> {
+    let filename: Vec<u16> = path
+        .to_string_lossy()
+        .encode_utf16()
+        .chain(Some(0))
+        .collect();
+    let mut icon_handle = 0isize;
+    let count = unsafe {
+        PrivateExtractIconsW(
+            filename.as_ptr(),
+            0,
+            256,
+            256,
+            &mut icon_handle,
+            ptr::null_mut(),
+            1,
+            0,
+        )
+    };
+    if count == 0 || icon_handle == 0 {
+        return None;
+    }
+    let icon = Icon(icon_handle);
+
+    let input = GdiplusStartupInput {
+        version: 1,
+        debug_callback: ptr::null_mut(),
+        suppress_background_thread: 0,
+        suppress_external_codecs: 0,
+    };
+    let mut token = 0usize;
+    if unsafe { GdiplusStartup(&mut token, &input, ptr::null_mut()) } != 0 {
+        return None;
+    }
+    let _token = GpToken(token);
+    let mut image = ptr::null_mut();
+    if unsafe { GdipCreateBitmapFromHICON(icon.0, &mut image) } != 0 || image.is_null() {
+        return None;
+    }
+    let image = GpImage(image);
+    let mut stream = ptr::null_mut();
+    if unsafe { CreateStreamOnHGlobal(0, 1, &mut stream) } < 0 || stream.is_null() {
+        return None;
+    }
+    let stream = ComStream(stream);
+    let png_encoder = Guid {
+        data1: 0x557cf406,
+        data2: 0x1a04,
+        data3: 0x11d3,
+        data4: [0x9a, 0x73, 0x00, 0x00, 0xf8, 0x1e, 0xf3, 0x2e],
+    };
+    if unsafe { GdipSaveImageToStream(image.0, stream.0, &png_encoder, ptr::null_mut()) } != 0 {
+        return None;
+    }
+    let mut memory = 0isize;
+    if unsafe { GetHGlobalFromStream(stream.0, &mut memory) } < 0 || memory == 0 {
+        return None;
+    }
+    let capacity = unsafe { GlobalSize(memory) };
+    if capacity == 0 || capacity > 4 * 1024 * 1024 {
+        return None;
+    }
+    let data = unsafe { GlobalLock(memory) as *const u8 };
+    if data.is_null() {
+        return None;
+    }
+    let bytes = unsafe { slice::from_raw_parts(data, capacity) };
+    let output = png_length(bytes).map(|length| bytes[..length].to_vec());
+    unsafe {
+        GlobalUnlock(memory);
+    }
+    output
+}
+
+fn png_length(bytes: &[u8]) -> Option<usize> {
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return None;
+    }
+    let mut offset = 8usize;
+    loop {
+        let length_bytes = bytes.get(offset..offset + 4)?;
+        let chunk_length = u32::from_be_bytes(length_bytes.try_into().ok()?) as usize;
+        let kind = bytes.get(offset + 4..offset + 8)?;
+        let next = offset.checked_add(12)?.checked_add(chunk_length)?;
+        if next > bytes.len() {
+            return None;
+        }
+        if kind == b"IEND" {
+            return Some(next);
+        }
+        offset = next;
+    }
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut output = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    for chunk in bytes.chunks(3) {
+        let first = chunk[0] as u32;
+        let second = chunk.get(1).copied().unwrap_or_default() as u32;
+        let third = chunk.get(2).copied().unwrap_or_default() as u32;
+        let value = (first << 16) | (second << 8) | third;
+        output.push(TABLE[((value >> 18) & 63) as usize] as char);
+        output.push(TABLE[((value >> 12) & 63) as usize] as char);
+        output.push(if chunk.len() > 1 {
+            TABLE[((value >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        output.push(if chunk.len() > 2 {
+            TABLE[(value & 63) as usize] as char
+        } else {
+            '='
+        });
+    }
+    output
 }
 
 fn image(pid: u32) -> Option<String> {
@@ -131,7 +376,8 @@ fn view(p: &Value) -> Value {
         .unwrap_or("Unknown");
     json!({"name":p["Name"],"exePath":p["ExePath"],"selectedAdapterId":field(p,"SelectedAdapterId"),
  "lastAppliedAdapterId":field(p,"LastAppliedAdapterId"),"lastAppliedUtc":p["LastAppliedUtc"],
- "status":status,"statusMessage":field(p,"StatusMessage"),"isRunning":false,"iconDataUri":null})
+ "status":status,"statusMessage":field(p,"StatusMessage"),"isRunning":false,
+ "iconDataUri":icon_data_uri(Path::new(field(p, "ExePath")))})
 }
 fn invalid() -> io::Error {
     io::Error::new(
@@ -139,6 +385,37 @@ fn invalid() -> io::Error {
         "Invalid or unsupported profile store",
     )
 }
+fn persist(path: &Path, data: &Value) -> io::Result<()> {
+    let dir = path.parent().ok_or_else(invalid)?;
+    reject_link(dir)?;
+    fs::create_dir_all(dir)?;
+    let lock = path.with_extension("json.lock");
+    reject_link(&lock)?;
+    let _exclusive = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .share_mode(0)
+        .open(lock)?;
+    let bytes = serde_json::to_vec_pretty(data)?;
+    let tmp = dir.join(format!(
+        ".profiles.{}.{}.tmp",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    let mut file = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+    let written = file.write_all(&bytes).and_then(|_| file.sync_all());
+    drop(file);
+    if let Err(error) = written.and_then(|_| fs::rename(&tmp, path)) {
+        let _ = fs::remove_file(tmp);
+        return Err(error);
+    }
+    Ok(())
+}
+
 fn load(path: &Path, legacy: Option<&Path>) -> io::Result<Value> {
     reject_link(path)?;
     let source = if path.try_exists()? {
@@ -186,17 +463,6 @@ fn update(
     add: bool,
 ) -> io::Result<Reply> {
     let _guard = STORE.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = path.parent().ok_or_else(invalid)?;
-    reject_link(dir)?;
-    fs::create_dir_all(dir)?;
-    let lock = path.with_extension("json.lock");
-    reject_link(&lock)?;
-    let _exclusive = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .share_mode(0)
-        .open(lock)?;
     let mut data = load(path, legacy)?;
     let profiles = data["Profiles"].as_array_mut().ok_or_else(invalid)?;
     let target = exe.to_lowercase();
@@ -228,22 +494,7 @@ fn update(
     } else {
         json!({"saved":true,"profile":view(p)})
     };
-    let bytes = serde_json::to_vec_pretty(&data)?;
-    let tmp = dir.join(format!(
-        ".profiles.{}.{}.tmp",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos()
-    ));
-    let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
-    let written = f.write_all(&bytes).and_then(|_| f.sync_all());
-    drop(f);
-    if let Err(e) = written.and_then(|_| fs::rename(&tmp, path)) {
-        let _ = fs::remove_file(tmp);
-        return Err(e);
-    }
+    persist(path, &data)?;
     Ok((200, reply))
 }
 
@@ -293,7 +544,12 @@ fn handle(path: &Path, legacy: Option<&Path>, route: &str, body: &[u8]) -> io::R
     let profiles = data["Profiles"].as_array().ok_or_else(invalid)?;
     let result = match route {
         "profiles" => {
-            json!({"profiles":profiles.iter().map(|p|{let mut v=compact(p);v["iconDataUri"]=Value::Null;v}).collect::<Vec<_>>()})
+            json!({"profiles":profiles.iter().map(|p|{
+                let mut v=compact(p);
+                v["iconDataUri"]=icon_data_uri(Path::new(field(p, "ExePath")))
+                    .map(Value::String).unwrap_or(Value::Null);
+                v
+            }).collect::<Vec<_>>()})
         }
         "running-profile-paths" => {
             let ids = if profiles.is_empty() {
@@ -310,7 +566,10 @@ fn handle(path: &Path, legacy: Option<&Path>, route: &str, body: &[u8]) -> io::R
             }
             let mut apps: Vec<_> = items.into_values().collect();
             apps.sort_by_cached_key(|(_, n)| n.to_lowercase());
-            json!({"games":apps.into_iter().map(|(p,n)|json!({"exePath":p,"name":n,"iconDataUri":null})).collect::<Vec<_>>()})
+            json!({"games":apps.into_iter().map(|(p,n)|{
+                let icon = icon_data_uri(Path::new(&p));
+                json!({"exePath":p,"name":n,"iconDataUri":icon})
+            }).collect::<Vec<_>>()})
         }
         _ => return Ok(err(404, "Unknown GPU route.")),
     };
@@ -337,9 +596,121 @@ pub(super) fn request(route: &str, body: &[u8]) -> Reply {
         .unwrap_or_else(|e| err(500, &format!("GPU profiles: {e}")))
 }
 
+pub(super) fn manager_data() -> io::Result<(Vec<Value>, PathBuf)> {
+    let (path, legacy) = locations()?;
+    let profiles = {
+        let _guard = STORE.lock().unwrap_or_else(|e| e.into_inner());
+        let data = load(&path, legacy.as_deref())?;
+        data["Profiles"].as_array().ok_or_else(invalid)?.clone()
+    };
+    let paths = if !profiles.is_empty() {
+        running()?
+    } else {
+        Default::default()
+    };
+    let profiles = profiles
+        .iter()
+        .map(|profile| {
+            let mut profile = view(profile);
+            let exe_path = field(&profile, "exePath").to_lowercase();
+            profile["isRunning"] = json!(paths.contains(&exe_path));
+            profile
+        })
+        .collect();
+    let backup_dir = path.parent().ok_or_else(invalid)?.join("registry-backups");
+    Ok((profiles, backup_dir))
+}
+
+pub(super) fn profile_exists(exe_path: &str) -> io::Result<bool> {
+    let (path, legacy) = locations()?;
+    let _guard = STORE.lock().unwrap_or_else(|e| e.into_inner());
+    let data = load(&path, legacy.as_deref())?;
+    let target = exe_path.to_lowercase();
+    Ok(data["Profiles"]
+        .as_array()
+        .ok_or_else(invalid)?
+        .iter()
+        .any(|profile| key(profile) == target))
+}
+
+pub(super) fn profile_view(exe_path: &str) -> io::Result<Option<Value>> {
+    let (path, legacy) = locations()?;
+    let _guard = STORE.lock().unwrap_or_else(|e| e.into_inner());
+    let data = load(&path, legacy.as_deref())?;
+    let target = exe_path.to_lowercase();
+    Ok(data["Profiles"]
+        .as_array()
+        .ok_or_else(invalid)?
+        .iter()
+        .find(|profile| key(profile) == target)
+        .map(view))
+}
+
+pub(super) fn backup_directory() -> io::Result<PathBuf> {
+    let (path, _) = locations()?;
+    Ok(path.parent().ok_or_else(invalid)?.join("registry-backups"))
+}
+
+pub(super) fn update_profile_preference(
+    exe_path: &str,
+    adapter_id: Option<&str>,
+    applied_utc: Option<&str>,
+    status: u64,
+    status_message: &str,
+) -> io::Result<bool> {
+    let (path, legacy) = locations()?;
+    let _guard = STORE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut data = load(&path, legacy.as_deref())?;
+    let target = exe_path.to_lowercase();
+    let profile = data["Profiles"]
+        .as_array_mut()
+        .ok_or_else(invalid)?
+        .iter_mut()
+        .find(|profile| key(profile) == target);
+    let Some(profile) = profile else {
+        return Ok(false);
+    };
+    profile["Status"] = json!(status);
+    profile["StatusMessage"] = json!(status_message);
+    profile["LastAppliedAdapterId"] = adapter_id.map_or(Value::Null, |value| json!(value));
+    profile["LastAppliedUtc"] = applied_utc.map_or(Value::Null, |value| json!(value));
+    persist(&path, &data)?;
+    Ok(true)
+}
+
+pub(super) fn remove_profile(exe_path: &str) -> io::Result<bool> {
+    let (path, legacy) = locations()?;
+    let _guard = STORE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut data = load(&path, legacy.as_deref())?;
+    let target = exe_path.to_lowercase();
+    let profiles = data["Profiles"].as_array_mut().ok_or_else(invalid)?;
+    let before = profiles.len();
+    profiles.retain(|profile| key(profile) != target);
+    if before == profiles.len() {
+        return Ok(false);
+    }
+    persist(&path, &data)?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn icon_data_uri_is_png_and_base64_padding_is_correct() {
+        assert_eq!(base64(b"Man"), "TWFu");
+        assert_eq!(base64(b"Ma"), "TWE=");
+        assert_eq!(base64(b"M"), "TQ==");
+        let notepad = PathBuf::from(std::env::var_os("SystemRoot").unwrap())
+            .join("System32")
+            .join("notepad.exe");
+        if notepad.is_file() {
+            let icon =
+                icon_data_uri(&notepad).expect("Windows executable icon should be extractable");
+            assert!(icon.starts_with("data:image/png;base64,iVBORw0KGgo"));
+        }
+    }
+
     #[test]
     fn profiles_keep_legacy_and_reject_new_schema() {
         let dir = std::env::temp_dir().join(format!(

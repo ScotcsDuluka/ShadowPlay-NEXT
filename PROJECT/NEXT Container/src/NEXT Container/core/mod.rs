@@ -1,6 +1,6 @@
 pub mod config;
-pub mod paths;
 pub mod logging;
+pub mod paths;
 pub mod runtime;
 #[cfg(windows)]
 pub mod service;

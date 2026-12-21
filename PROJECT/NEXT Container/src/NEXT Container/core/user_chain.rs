@@ -2,29 +2,55 @@
 //! the hotkey helper. The LocalService container runs in Session 0 and must never
 //! start window-owning processes, so this runtime follows OSC.Enabled from the
 //! desktop session the same way the legacy C# watchdog did (NEXT Container.cs).
-use super::{logging, overlay::OverlayPower, paths::Paths,
-    supervisor::{Health, Supervisor, Tick}};
-use std::{ffi::c_void, io::{self, Read, Write}, net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream},
-    os::windows::process::CommandExt, path::{Path, PathBuf},
-    process::{Command, ExitStatus}, ptr, sync::Arc, thread, time::{Duration, Instant}};
+use super::{
+    logging,
+    overlay::OverlayPower,
+    paths::Paths,
+    supervisor::{Health, Supervisor, Tick},
+};
+use std::{
+    ffi::c_void,
+    io::{self, Read, Write},
+    net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream},
+    os::windows::process::CommandExt,
+    path::{Path, PathBuf},
+    process::{Command, ExitStatus},
+    ptr,
+    sync::Arc,
+    thread,
+    time::{Duration, Instant},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Worker { WebHelper, OscHost, HotkeyHelper }
+pub(crate) enum Worker {
+    WebHelper,
+    OscHost,
+    HotkeyHelper,
+}
 const ORDER: [Worker; 3] = [Worker::WebHelper, Worker::OscHost, Worker::HotkeyHelper];
 
 impl Worker {
     fn label(self) -> &'static str {
-        match self { Self::WebHelper => "Web Helper", Self::OscHost => "NEXT OSC", Self::HotkeyHelper => "NEXT SPHelper" }
+        match self {
+            Self::WebHelper => "Web Helper",
+            Self::OscHost => "NEXT OSC",
+            Self::HotkeyHelper => "NEXT SPHelper",
+        }
     }
     // Fixed owner slot under the app root; nothing from config or IPC reaches a child.
     fn path(self, root: &Path) -> PathBuf {
         let (folders, file) = match self {
-            Self::WebHelper => (["Overlay On-Screen Control", "NEXT WBHelper"], "NEXT WBHelper.exe"),
+            Self::WebHelper => (
+                ["Overlay On-Screen Control", "NEXT WBHelper"],
+                "NEXT WBHelper.exe",
+            ),
             Self::OscHost => (["Overlay On-Screen Control", "NEXT OSC73"], "NEXT OSC.exe"),
             Self::HotkeyHelper => (["NEXT Container", ""], "NEXT SPHelper.exe"),
         };
         let mut path = root.to_path_buf();
-        for folder in folders.into_iter().filter(|f| !f.is_empty()) { path.push(folder); }
+        for folder in folders.into_iter().filter(|f| !f.is_empty()) {
+            path.push(folder);
+        }
         path.join(file)
     }
 }
@@ -50,14 +76,27 @@ pub(crate) struct Chain {
 
 impl Chain {
     pub(crate) fn new() -> Self {
-        Self { workers: [Supervisor::new(), Supervisor::new(), Supervisor::new()], running: false, node_seen: false, power: None }
+        Self {
+            workers: [Supervisor::new(), Supervisor::new(), Supervisor::new()],
+            running: false,
+            node_seen: false,
+            power: None,
+        }
     }
 
     // The runtime supplies fixed launch commands and loopback probes only.
-    pub(crate) fn tick(&mut self, now: Instant, power: OverlayPower,
-        command: impl FnMut(Worker) -> Command, health: impl FnMut(Worker) -> Health) -> io::Result<Vec<Event>> {
+    pub(crate) fn tick(
+        &mut self,
+        now: Instant,
+        power: OverlayPower,
+        command: impl FnMut(Worker) -> Command,
+        health: impl FnMut(Worker) -> Health,
+    ) -> io::Result<Vec<Event>> {
         let mut events = Vec::new();
-        if self.power != Some(power) { self.power = Some(power); events.push(Event::Power(power)); }
+        if self.power != Some(power) {
+            self.power = Some(power);
+            events.push(Event::Power(power));
+        }
         if power != OverlayPower::On {
             // Unavailable is treated as off; stop in reverse order so the presenter goes first.
             if self.running {
@@ -75,9 +114,15 @@ impl Chain {
         let node = health(Worker::WebHelper);
         self.node_seen |= matches!(node, Health::Ready);
         for (index, worker) in ORDER.into_iter().enumerate() {
-            if worker != Worker::WebHelper && !self.node_seen { continue; }
+            if worker != Worker::WebHelper && !self.node_seen {
+                continue;
+            }
             let mut launch = command(worker);
-            let verdict = if worker == Worker::WebHelper { node } else { health(worker) };
+            let verdict = if worker == Worker::WebHelper {
+                node
+            } else {
+                health(worker)
+            };
             match self.workers[index].tick(now, verdict, &mut launch) {
                 Ok(Tick::Started(pid)) => events.push(Event::Started(worker, pid)),
                 Ok(Tick::Exited(status)) => events.push(Event::Exited(worker, status)),
@@ -106,28 +151,58 @@ const CONNECT_BUDGET: Duration = Duration::from_millis(500);
 pub(super) fn http_ready(addr: SocketAddr, path: &str, budget: Duration) -> Option<bool> {
     let mut socket = match TcpStream::connect_timeout(&addr, CONNECT_BUDGET.min(budget)) {
         Ok(socket) => socket,
-        Err(e) if matches!(e.kind(), io::ErrorKind::ConnectionRefused | io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock) => return Some(false),
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::ConnectionRefused
+                    | io::ErrorKind::TimedOut
+                    | io::ErrorKind::WouldBlock
+            ) =>
+        {
+            return Some(false)
+        }
         Err(_) => return None,
     };
     socket.set_write_timeout(Some(budget)).ok()?;
-    write!(socket, "GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n", addr.port()).ok()?;
+    write!(
+        socket,
+        "GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n",
+        addr.port()
+    )
+    .ok()?;
     let deadline = Instant::now() + budget;
     let (mut head, mut block, mut reset) = (Vec::new(), [0u8; 256], false);
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() { return None; }
+        if left.is_zero() {
+            return None;
+        }
         socket.set_read_timeout(Some(left)).ok()?;
         let n = match socket.read(&mut block) {
             Ok(n) => n,
             // A server that closes with request data still unread resets the
             // link; whatever reached us first is still its answer.
-            Err(e) if matches!(e.kind(), io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionAborted) => { reset = true; break; }
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionAborted
+                ) =>
+            {
+                reset = true;
+                break;
+            }
             Err(_) => return None,
         };
-        if n == 0 { break; }
+        if n == 0 {
+            break;
+        }
         head.extend_from_slice(&block[..n]);
-        if let Some(verdict) = std::str::from_utf8(&head).ok().and_then(status_verdict) { return Some(verdict); }
-        if head.len() > 1024 { return None; }
+        if let Some(verdict) = std::str::from_utf8(&head).ok().and_then(status_verdict) {
+            return Some(verdict);
+        }
+        if head.len() > 1024 {
+            return None;
+        }
     }
     match std::str::from_utf8(&head).ok().and_then(status_verdict) {
         Some(verdict) => Some(verdict),
@@ -138,13 +213,26 @@ pub(super) fn http_ready(addr: SocketAddr, path: &str, budget: Duration) -> Opti
 }
 
 fn status_verdict(head: &str) -> Option<bool> {
-    head.lines().next()?.split_whitespace().nth(1).map(|code| code == "200")
+    head.lines()
+        .next()?
+        .split_whitespace()
+        .nth(1)
+        .map(|code| code == "200")
 }
 
 fn port_open(port: u16) -> Health {
     match TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), CONNECT_BUDGET) {
         Ok(_) => Health::Ready,
-        Err(e) if matches!(e.kind(), io::ErrorKind::ConnectionRefused | io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock) => Health::Failed,
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::ConnectionRefused
+                    | io::ErrorKind::TimedOut
+                    | io::ErrorKind::WouldBlock
+            ) =>
+        {
+            Health::Failed
+        }
         Err(_) => Health::Unknown,
     }
 }
@@ -162,15 +250,38 @@ extern "system" {
     fn GetLastError() -> u32;
 }
 struct Handle(isize);
-impl Drop for Handle { fn drop(&mut self) { unsafe { CloseHandle(self.0); } } }
-pub(super) fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain(Some(0)).collect() }
+impl Drop for Handle {
+    fn drop(&mut self) {
+        unsafe {
+            CloseHandle(self.0);
+        }
+    }
+}
+pub(super) fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(Some(0)).collect()
+}
 
 #[repr(C)]
-struct BasicLimit { per_process: i64, per_job: i64, flags: u32, min_working: usize, max_working: usize,
-    active: u32, affinity: usize, priority: u32, scheduling: u32 }
+struct BasicLimit {
+    per_process: i64,
+    per_job: i64,
+    flags: u32,
+    min_working: usize,
+    max_working: usize,
+    active: u32,
+    affinity: usize,
+    priority: u32,
+    scheduling: u32,
+}
 #[repr(C)]
-struct ExtendedLimit { basic: BasicLimit, io: [u64; 6], process_mem: usize, job_mem: usize,
-    peak_process: usize, peak_job: usize }
+struct ExtendedLimit {
+    basic: BasicLimit,
+    io: [u64; 6],
+    process_mem: usize,
+    job_mem: usize,
+    peak_process: usize,
+    peak_job: usize,
+}
 
 // Children die with their owner, so a crashed or killed Container User never
 // leaves an unsupervised presenter holding the single-instance mutexes.
@@ -178,81 +289,150 @@ pub(super) struct Job(isize);
 impl Job {
     pub(super) fn kill_on_close() -> io::Result<Self> {
         let handle = unsafe { CreateJobObjectW(ptr::null(), ptr::null()) };
-        if handle == 0 { return Err(io::Error::last_os_error()); }
+        if handle == 0 {
+            return Err(io::Error::last_os_error());
+        }
         let job = Self(handle);
         let mut limits: ExtendedLimit = unsafe { std::mem::zeroed() };
         limits.basic.flags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB
-        if unsafe { SetInformationJobObject(job.0, 9, &limits as *const _ as *const c_void,
-            std::mem::size_of::<ExtendedLimit>() as u32) } == 0 { return Err(io::Error::last_os_error()); }
+        if unsafe {
+            SetInformationJobObject(
+                job.0,
+                9,
+                &limits as *const _ as *const c_void,
+                std::mem::size_of::<ExtendedLimit>() as u32,
+            )
+        } == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
         Ok(job)
     }
     // Only for a child this instance just launched; a missed assignment merely
     // loses the kill-on-close guarantee and is reported by the caller.
     pub(super) fn assign(&self, pid: u32) -> io::Result<()> {
         let process = unsafe { OpenProcess(0x0101, 0, pid) }; // SET_QUOTA | TERMINATE
-        if process == 0 { return Err(io::Error::last_os_error()); }
+        if process == 0 {
+            return Err(io::Error::last_os_error());
+        }
         let assigned = unsafe { AssignProcessToJobObject(self.0, process) } != 0;
         let error = io::Error::last_os_error();
-        unsafe { CloseHandle(process); }
-        if assigned { Ok(()) } else { Err(error) }
+        unsafe {
+            CloseHandle(process);
+        }
+        if assigned {
+            Ok(())
+        } else {
+            Err(error)
+        }
     }
 }
-impl Drop for Job { fn drop(&mut self) { unsafe { CloseHandle(self.0); } } }
+impl Drop for Job {
+    fn drop(&mut self) {
+        unsafe {
+            CloseHandle(self.0);
+        }
+    }
+}
 
 fn describe(event: Event, job: &Job) -> String {
     match event {
         Event::Power(power) => format!("OSC requested power: {}", power.label()),
         Event::Started(worker, pid) => match job.assign(pid) {
             Ok(()) => format!("started {} pid={pid}", worker.label()),
-            Err(e) => format!("started {} pid={pid}; kill-on-close not applied: {e}", worker.label()),
+            Err(e) => format!(
+                "started {} pid={pid}; kill-on-close not applied: {e}",
+                worker.label()
+            ),
         },
-        Event::Exited(worker, status) => format!("{} exited {}; relaunch deferred", worker.label(), match status.code() {
-            Some(code) => format!("code={code}"), None => "without an exit code".to_owned() }),
+        Event::Exited(worker, status) => format!(
+            "{} exited {}; relaunch deferred",
+            worker.label(),
+            match status.code() {
+                Some(code) => format!("code={code}"),
+                None => "without an exit code".to_owned(),
+            }
+        ),
         Event::Restart(worker) => format!("{} unhealthy; restart deferred", worker.label()),
         Event::Stopped(worker) => format!("stopped {}", worker.label()),
-        Event::LaunchFailed(worker, e) => format!("{} launch failed: {e}; retry deferred", worker.label()),
+        Event::LaunchFailed(worker, e) => {
+            format!("{} launch failed: {e}; retry deferred", worker.label())
+        }
     }
 }
 
 pub(crate) fn run() -> io::Result<()> {
     let mut session = 0u32;
     if unsafe { ProcessIdToSessionId(std::process::id(), &mut session) } == 0 || session == 0 {
-        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "Container User requires a desktop session"));
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "Container User requires a desktop session",
+        ));
     }
     let name = wide(r"Local\Duluka.ShadowPlay.Next.ContainerUser");
     let mutex = unsafe { CreateMutexW(ptr::null(), 0, name.as_ptr()) };
-    if mutex == 0 { return Err(io::Error::last_os_error()); }
+    if mutex == 0 {
+        return Err(io::Error::last_os_error());
+    }
     let _instance = Handle(mutex);
-    if unsafe { GetLastError() } == 183 { return Ok(()); } // ERROR_ALREADY_EXISTS
+    if unsafe { GetLastError() } == 183 {
+        return Ok(());
+    } // ERROR_ALREADY_EXISTS
 
     let paths = Paths::for_user(&std::env::current_exe()?)?;
     let config = super::config::Config::load(&paths)?;
     let job = Job::kill_on_close()?;
-    let log = |message: String| logging::write(&paths, config.logging, &format!("[user] {message}"));
-    log(format!("NEXT Container User {} started; session={session}", crate::VERSION))?;
+    let log =
+        |message: String| logging::write(&paths, config.logging, &format!("[user] {message}"));
+    log(format!(
+        "NEXT Container User {} started; session={session}",
+        crate::VERSION
+    ))?;
     // Loopback control API (127.0.0.1:59012). A taken port leaves the chain
     // running and is logged; the page then sees "unavailable" as before.
-    let (api_paths, api_logging) = (super::paths::Paths { root: paths.root.clone(), shared: paths.shared.clone(),
-        local: paths.local.clone() }, config.logging);
-    let api = TcpListener::bind(super::api::ADDRESS)
-        .and_then(|listener| super::api::ControlApi::start(listener, Arc::new(move |message| {
-            let _ = logging::write(&api_paths, api_logging, &format!("[api] {message}"));
-        })));
+    let (api_paths, api_logging) = (
+        super::paths::Paths {
+            root: paths.root.clone(),
+            shared: paths.shared.clone(),
+            local: paths.local.clone(),
+        },
+        config.logging,
+    );
+    let api = TcpListener::bind(super::api::ADDRESS).and_then(|listener| {
+        super::api::ControlApi::start(
+            listener,
+            Arc::new(move |message| {
+                let _ = logging::write(&api_paths, api_logging, &format!("[api] {message}"));
+            }),
+            Arc::new(super::api::publish_node_events),
+        )
+    });
     match &api {
         Ok(_) => log(format!("control API listening on {}", super::api::ADDRESS))?,
         Err(e) => log(format!("control API not started: {e}"))?,
     }
     let command = |worker: Worker| {
         let path = if worker == Worker::OscHost && OverlayPower::next_ui(&paths) {
-            paths.root.join("Overlay On-Screen Control").join("NEXT OSC128").join("NEXT OSC128.exe")
-        } else { worker.path(&paths.root) };
+            paths
+                .root
+                .join("Overlay On-Screen Control")
+                .join("NEXT OSC128")
+                .join("NEXT OSC128.exe")
+        } else {
+            worker.path(&paths.root)
+        };
         let mut command = Command::new(&path);
-        command.current_dir(path.parent().unwrap_or(&paths.root)).creation_flags(0x08000000);
+        command
+            .current_dir(path.parent().unwrap_or(&paths.root))
+            .creation_flags(0x08000000);
         command
     };
     let health = |worker: Worker| match worker {
         Worker::WebHelper => match http_ready(NODE_API, HEALTH_PATH, HEALTH_BUDGET) {
-            Some(true) => Health::Ready, Some(false) => Health::Failed, None => Health::Unknown },
+            Some(true) => Health::Ready,
+            Some(false) => Health::Failed,
+            None => Health::Unknown,
+        },
         Worker::OscHost => port_open(OSC_TOGGLE_PORT),
         Worker::HotkeyHelper => Health::Unknown,
     };
@@ -261,11 +441,24 @@ pub(crate) fn run() -> io::Result<()> {
     loop {
         thread::park_timeout(Duration::from_secs(1));
         // A failing log sink must never take the chain down with it.
-        match chain.tick(Instant::now(), OverlayPower::read(&paths), &mut command, &mut health) {
-            Ok(events) => { reported = None; for event in events { let _ = log(describe(event, &job)); } }
+        match chain.tick(
+            Instant::now(),
+            OverlayPower::read(&paths),
+            &mut command,
+            &mut health,
+        ) {
+            Ok(events) => {
+                reported = None;
+                for event in events {
+                    let _ = log(describe(event, &job));
+                }
+            }
             Err(e) => {
                 let text = e.to_string();
-                if reported.as_deref() != Some(text.as_str()) { reported = Some(text.clone()); let _ = log(format!("chain error: {text}")); }
+                if reported.as_deref() != Some(text.as_str()) {
+                    reported = Some(text.clone());
+                    let _ = log(format!("chain error: {text}"));
+                }
             }
         }
     }
@@ -277,18 +470,33 @@ mod tests {
     use std::{net::TcpListener, process::Child};
 
     fn fixture() -> Command {
-        let mut command = Command::new(PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32").join("ping.exe"));
-        command.args(["-n", "60", "127.0.0.1"]).stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null()).creation_flags(0x08000000);
+        let mut command = Command::new(
+            PathBuf::from(std::env::var_os("SystemRoot").unwrap())
+                .join("System32")
+                .join("ping.exe"),
+        );
+        command
+            .args(["-n", "60", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .creation_flags(0x08000000);
         command
     }
     fn exiting(code: &str) -> Command {
-        let mut command = Command::new(PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32").join("cmd.exe"));
-        command.args(["/D", "/C", "exit", code]).creation_flags(0x08000000);
+        let mut command = Command::new(
+            PathBuf::from(std::env::var_os("SystemRoot").unwrap())
+                .join("System32")
+                .join("cmd.exe"),
+        );
+        command
+            .args(["/D", "/C", "exit", code])
+            .creation_flags(0x08000000);
         command
     }
     #[link(name = "kernel32")]
-    extern "system" { fn WaitForSingleObject(handle: isize, ms: u32) -> u32; }
+    extern "system" {
+        fn WaitForSingleObject(handle: isize, ms: u32) -> u32;
+    }
     struct Signal(isize);
     impl Signal {
         fn open(pid: u32) -> Self {
@@ -296,60 +504,149 @@ mod tests {
             assert!(handle != 0);
             Self(handle)
         }
-        fn exited(&self) -> bool { unsafe { WaitForSingleObject(self.0, 5000) == 0 } }
+        fn exited(&self) -> bool {
+            unsafe { WaitForSingleObject(self.0, 5000) == 0 }
+        }
     }
-    impl Drop for Signal { fn drop(&mut self) { unsafe { CloseHandle(self.0); } } }
+    impl Drop for Signal {
+        fn drop(&mut self) {
+            unsafe {
+                CloseHandle(self.0);
+            }
+        }
+    }
 
     // NodeAPI answered; the presenter and helper may launch.
     fn node_ready(worker: Worker) -> Health {
-        if worker == Worker::WebHelper { Health::Ready } else { Health::Unknown }
+        if worker == Worker::WebHelper {
+            Health::Ready
+        } else {
+            Health::Unknown
+        }
     }
     fn started(events: &[Event]) -> Vec<u32> {
-        events.iter().filter_map(|e| if let Event::Started(_, pid) = e { Some(*pid) } else { None }).collect()
+        events
+            .iter()
+            .filter_map(|e| {
+                if let Event::Started(_, pid) = e {
+                    Some(*pid)
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
     fn labels(events: &[Event]) -> Vec<&'static str> {
-        events.iter().filter_map(|e| match e { Event::Started(w, _) | Event::Stopped(w) | Event::Exited(w, _) => Some(w.label()), _ => None }).collect()
+        events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Started(w, _) | Event::Stopped(w) | Event::Exited(w, _) => Some(w.label()),
+                _ => None,
+            })
+            .collect()
     }
 
     #[test]
     fn chain_follows_power_and_stops_in_reverse_order() {
         let (mut chain, now) = (Chain::new(), Instant::now());
-        let off = chain.tick(now, OverlayPower::Off, |_| fixture(), node_ready).unwrap();
+        let off = chain
+            .tick(now, OverlayPower::Off, |_| fixture(), node_ready)
+            .unwrap();
         assert!(matches!(off.as_slice(), [Event::Power(OverlayPower::Off)]));
-        let on = chain.tick(now, OverlayPower::On, |_| fixture(), node_ready).unwrap();
+        let on = chain
+            .tick(now, OverlayPower::On, |_| fixture(), node_ready)
+            .unwrap();
         assert_eq!(labels(&on), ["Web Helper", "NEXT OSC", "NEXT SPHelper"]);
         let signals: Vec<_> = started(&on).into_iter().map(Signal::open).collect();
         assert_eq!(signals.len(), 3);
-        let off = chain.tick(now, OverlayPower::Off, |_| fixture(), node_ready).unwrap();
+        let off = chain
+            .tick(now, OverlayPower::Off, |_| fixture(), node_ready)
+            .unwrap();
         assert_eq!(labels(&off), ["NEXT SPHelper", "NEXT OSC", "Web Helper"]);
-        assert!(signals.iter().all(Signal::exited), "owned children survived power off");
-        let idle = chain.tick(now, OverlayPower::Off, |_| fixture(), node_ready).unwrap();
-        assert!(idle.is_empty(), "stopping twice must not report workers: {idle:?}");
+        assert!(
+            signals.iter().all(Signal::exited),
+            "owned children survived power off"
+        );
+        let idle = chain
+            .tick(now, OverlayPower::Off, |_| fixture(), node_ready)
+            .unwrap();
+        assert!(
+            idle.is_empty(),
+            "stopping twice must not report workers: {idle:?}"
+        );
     }
 
     #[test]
     fn presenter_and_helper_wait_for_node_health() {
         let (mut chain, now) = (Chain::new(), Instant::now());
-        let waiting = chain.tick(now, OverlayPower::On, |_| fixture(), |_| Health::Unknown).unwrap();
-        assert_eq!(labels(&waiting), ["Web Helper"], "presenter launched before NodeAPI answered");
-        let later = chain.tick(now + Duration::from_secs(1), OverlayPower::On, |_| fixture(), node_ready).unwrap();
+        let waiting = chain
+            .tick(now, OverlayPower::On, |_| fixture(), |_| Health::Unknown)
+            .unwrap();
+        assert_eq!(
+            labels(&waiting),
+            ["Web Helper"],
+            "presenter launched before NodeAPI answered"
+        );
+        let later = chain
+            .tick(
+                now + Duration::from_secs(1),
+                OverlayPower::On,
+                |_| fixture(),
+                node_ready,
+            )
+            .unwrap();
         assert_eq!(labels(&later), ["NEXT OSC", "NEXT SPHelper"]);
         // A later NodeAPI outage keeps the running workers supervised.
-        let outage = chain.tick(now + Duration::from_secs(61), OverlayPower::On, |_| fixture(), |_| Health::Failed).unwrap();
-        assert!(outage.is_empty(), "an outage must not stop or restart anyone: {outage:?}");
-        chain.tick(now + Duration::from_secs(62), OverlayPower::Off, |_| fixture(), node_ready).unwrap();
+        let outage = chain
+            .tick(
+                now + Duration::from_secs(61),
+                OverlayPower::On,
+                |_| fixture(),
+                |_| Health::Failed,
+            )
+            .unwrap();
+        assert!(
+            outage.is_empty(),
+            "an outage must not stop or restart anyone: {outage:?}"
+        );
+        chain
+            .tick(
+                now + Duration::from_secs(62),
+                OverlayPower::Off,
+                |_| fixture(),
+                node_ready,
+            )
+            .unwrap();
         // Power off forgets the verdict: the next start waits for NodeAPI again.
-        let again = chain.tick(now + Duration::from_secs(63), OverlayPower::On, |_| fixture(), |_| Health::Unknown).unwrap();
+        let again = chain
+            .tick(
+                now + Duration::from_secs(63),
+                OverlayPower::On,
+                |_| fixture(),
+                |_| Health::Unknown,
+            )
+            .unwrap();
         assert_eq!(labels(&again), ["Web Helper"]);
-        chain.tick(now + Duration::from_secs(64), OverlayPower::Off, |_| fixture(), node_ready).unwrap();
+        chain
+            .tick(
+                now + Duration::from_secs(64),
+                OverlayPower::Off,
+                |_| fixture(),
+                node_ready,
+            )
+            .unwrap();
     }
 
     #[test]
     fn unavailable_power_stops_a_running_chain() {
         let (mut chain, now) = (Chain::new(), Instant::now());
-        let on = chain.tick(now, OverlayPower::On, |_| fixture(), node_ready).unwrap();
+        let on = chain
+            .tick(now, OverlayPower::On, |_| fixture(), node_ready)
+            .unwrap();
         let signals: Vec<_> = started(&on).into_iter().map(Signal::open).collect();
-        let gone = chain.tick(now, OverlayPower::Unavailable, |_| fixture(), node_ready).unwrap();
+        let gone = chain
+            .tick(now, OverlayPower::Unavailable, |_| fixture(), node_ready)
+            .unwrap();
         assert_eq!(labels(&gone), ["NEXT SPHelper", "NEXT OSC", "Web Helper"]);
         assert!(signals.iter().all(Signal::exited));
     }
@@ -357,46 +654,128 @@ mod tests {
     #[test]
     fn exit_is_reported_and_relaunch_waits_for_the_retry_delay() {
         let (mut chain, t0) = (Chain::new(), Instant::now());
-        let launch = |worker: Worker| if worker == Worker::OscHost { exiting("7") } else { fixture() };
-        let on = chain.tick(t0, OverlayPower::On, launch, node_ready).unwrap();
+        let launch = |worker: Worker| {
+            if worker == Worker::OscHost {
+                exiting("7")
+            } else {
+                fixture()
+            }
+        };
+        let on = chain
+            .tick(t0, OverlayPower::On, launch, node_ready)
+            .unwrap();
         assert_eq!(started(&on).len(), 3);
         let mut exited_at = None;
         for step in 1..200 {
             // The clock handed to the chain is synthetic; the fixture exits in real time.
             thread::sleep(Duration::from_millis(25));
-            let events = chain.tick(t0 + Duration::from_millis(step * 20), OverlayPower::On, launch, node_ready).unwrap();
-            if let Some(Event::Exited(worker, status)) = events.iter().find(|e| matches!(e, Event::Exited(_, _))) {
+            let events = chain
+                .tick(
+                    t0 + Duration::from_millis(step * 20),
+                    OverlayPower::On,
+                    launch,
+                    node_ready,
+                )
+                .unwrap();
+            if let Some(Event::Exited(worker, status)) =
+                events.iter().find(|e| matches!(e, Event::Exited(_, _)))
+            {
                 assert_eq!((*worker, status.code()), (Worker::OscHost, Some(7)));
                 exited_at = Some(step * 20);
                 break;
             }
         }
-        let exited_at = t0 + Duration::from_millis(exited_at.expect("fixture exit was never observed"));
-        let waiting = chain.tick(exited_at + Duration::from_secs(1), OverlayPower::On, launch, node_ready).unwrap();
-        assert!(started(&waiting).is_empty(), "relaunched before the retry delay");
-        let again = chain.tick(exited_at + RETRY_DELAY, OverlayPower::On, launch, node_ready).unwrap();
+        let exited_at =
+            t0 + Duration::from_millis(exited_at.expect("fixture exit was never observed"));
+        let waiting = chain
+            .tick(
+                exited_at + Duration::from_secs(1),
+                OverlayPower::On,
+                launch,
+                node_ready,
+            )
+            .unwrap();
+        assert!(
+            started(&waiting).is_empty(),
+            "relaunched before the retry delay"
+        );
+        let again = chain
+            .tick(
+                exited_at + RETRY_DELAY,
+                OverlayPower::On,
+                launch,
+                node_ready,
+            )
+            .unwrap();
         assert_eq!(labels(&again), ["NEXT OSC"]);
-        chain.tick(exited_at + RETRY_DELAY + Duration::from_secs(1), OverlayPower::Off, launch, node_ready).unwrap();
+        chain
+            .tick(
+                exited_at + RETRY_DELAY + Duration::from_secs(1),
+                OverlayPower::Off,
+                launch,
+                node_ready,
+            )
+            .unwrap();
     }
 
     #[test]
     fn a_missing_executable_does_not_stop_the_other_workers() {
         let (mut chain, now) = (Chain::new(), Instant::now());
-        let launch = |worker: Worker| if worker == Worker::HotkeyHelper {
-            Command::new(std::env::temp_dir().join("missing").join("NEXT SPHelper.exe"))
-        } else { fixture() };
-        let on = chain.tick(now, OverlayPower::On, launch, node_ready).unwrap();
+        let launch = |worker: Worker| {
+            if worker == Worker::HotkeyHelper {
+                Command::new(
+                    std::env::temp_dir()
+                        .join("missing")
+                        .join("NEXT SPHelper.exe"),
+                )
+            } else {
+                fixture()
+            }
+        };
+        let on = chain
+            .tick(now, OverlayPower::On, launch, node_ready)
+            .unwrap();
         assert_eq!(labels(&on), ["Web Helper", "NEXT OSC"]);
-        assert!(matches!(on.as_slice(), [Event::Power(OverlayPower::On), _, _, Event::LaunchFailed(Worker::HotkeyHelper, _)]), "{on:?}");
-        let next = chain.tick(now + Duration::from_secs(1), OverlayPower::On, launch, node_ready).unwrap();
-        assert!(next.is_empty(), "a failed launch must be throttled like an exit: {next:?}");
-        chain.tick(now + Duration::from_secs(2), OverlayPower::Off, launch, node_ready).unwrap();
+        assert!(
+            matches!(
+                on.as_slice(),
+                [
+                    Event::Power(OverlayPower::On),
+                    _,
+                    _,
+                    Event::LaunchFailed(Worker::HotkeyHelper, _)
+                ]
+            ),
+            "{on:?}"
+        );
+        let next = chain
+            .tick(
+                now + Duration::from_secs(1),
+                OverlayPower::On,
+                launch,
+                node_ready,
+            )
+            .unwrap();
+        assert!(
+            next.is_empty(),
+            "a failed launch must be throttled like an exit: {next:?}"
+        );
+        chain
+            .tick(
+                now + Duration::from_secs(2),
+                OverlayPower::Off,
+                launch,
+                node_ready,
+            )
+            .unwrap();
     }
 
     #[test]
     fn http_health_verdicts() {
         // The listener stays alive for the probe; only an answering server gets a thread.
-        fn listener(answer: Option<&'static str>) -> (SocketAddr, TcpListener, Option<thread::JoinHandle<()>>) {
+        fn listener(
+            answer: Option<&'static str>,
+        ) -> (SocketAddr, TcpListener, Option<thread::JoinHandle<()>>) {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let addr = listener.local_addr().unwrap();
             let worker = answer.map(|answer| {
@@ -407,7 +786,9 @@ mod tests {
                     let (mut received, mut block) = (Vec::new(), [0u8; 512]);
                     while !received.windows(4).any(|w| w == b"\r\n\r\n") {
                         let n = socket.read(&mut block).unwrap();
-                        if n == 0 { break; }
+                        if n == 0 {
+                            break;
+                        }
                         received.extend_from_slice(&block[..n]);
                     }
                     socket.write_all(answer.as_bytes()).unwrap();
@@ -418,22 +799,36 @@ mod tests {
             (addr, listener, worker)
         }
         let budget = Duration::from_millis(600);
-        let (ok, _keep, worker) = listener(Some("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"ok\":true}"));
+        let (ok, _keep, worker) = listener(Some(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"ok\":true}",
+        ));
         assert_eq!(http_ready(ok, "/Backend/v.1.0/health", budget), Some(true));
         worker.unwrap().join().unwrap();
         let (down, _keep, worker) = listener(Some("HTTP/1.1 503 Service Unavailable\r\n\r\n"));
-        assert_eq!(http_ready(down, "/Backend/v.1.0/health", budget), Some(false));
+        assert_eq!(
+            http_ready(down, "/Backend/v.1.0/health", budget),
+            Some(false)
+        );
         worker.unwrap().join().unwrap();
         // A listener that never answers is not proof of failure.
         let (silent, keep, worker) = listener(None);
         assert_eq!(http_ready(silent, "/Backend/v.1.0/health", budget), None);
         worker.map(|w| w.join().unwrap());
         drop(keep);
-        let closed = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-        assert_eq!(http_ready(closed, "/Backend/v.1.0/health", budget), Some(false));
+        let closed = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        assert_eq!(
+            http_ready(closed, "/Backend/v.1.0/health", budget),
+            Some(false)
+        );
         assert!(matches!(port_open(closed.port()), Health::Failed));
         let live = TcpListener::bind("127.0.0.1:0").unwrap();
-        assert!(matches!(port_open(live.local_addr().unwrap().port()), Health::Ready));
+        assert!(matches!(
+            port_open(live.local_addr().unwrap().port()),
+            Health::Ready
+        ));
     }
 
     #[test]
@@ -442,19 +837,34 @@ mod tests {
         let job = Job::kill_on_close().unwrap();
         job.assign(child.id()).unwrap();
         thread::sleep(Duration::from_millis(300));
-        assert!(child.try_wait().unwrap().is_none(), "fixture is not a live child");
+        assert!(
+            child.try_wait().unwrap().is_none(),
+            "fixture is not a live child"
+        );
         // A job termination carries no fixed exit code; only the timing is the contract.
         let closed = Instant::now();
         drop(job);
         let status = child.wait().unwrap();
-        assert!(closed.elapsed() < Duration::from_secs(10), "child outlived the job: {status:?}");
+        assert!(
+            closed.elapsed() < Duration::from_secs(10),
+            "child outlived the job: {status:?}"
+        );
     }
 
     #[test]
     fn worker_paths_are_fixed_owner_slots() {
         let root = Path::new(r"C:\App");
-        assert_eq!(Worker::WebHelper.path(root), PathBuf::from(r"C:\App\Overlay On-Screen Control\NEXT WBHelper\NEXT WBHelper.exe"));
-        assert_eq!(Worker::OscHost.path(root), PathBuf::from(r"C:\App\Overlay On-Screen Control\NEXT OSC73\NEXT OSC.exe"));
-        assert_eq!(Worker::HotkeyHelper.path(root), PathBuf::from(r"C:\App\NEXT Container\NEXT SPHelper.exe"));
+        assert_eq!(
+            Worker::WebHelper.path(root),
+            PathBuf::from(r"C:\App\Overlay On-Screen Control\NEXT WBHelper\NEXT WBHelper.exe")
+        );
+        assert_eq!(
+            Worker::OscHost.path(root),
+            PathBuf::from(r"C:\App\Overlay On-Screen Control\NEXT OSC73\NEXT OSC.exe")
+        );
+        assert_eq!(
+            Worker::HotkeyHelper.path(root),
+            PathBuf::from(r"C:\App\NEXT Container\NEXT SPHelper.exe")
+        );
     }
 }

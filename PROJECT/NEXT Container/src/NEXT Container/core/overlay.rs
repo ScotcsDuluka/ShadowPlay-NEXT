@@ -1,5 +1,8 @@
 use super::paths::{reject_link, Paths};
-use std::{fs::File, io::{self, Read}};
+use std::{
+    fs::File,
+    io::{self, Read},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum OverlayPower {
@@ -14,11 +17,14 @@ impl OverlayPower {
     }
 
     pub(crate) fn next_ui(paths: &Paths) -> bool {
-        Self::read_bytes(paths).ok().and_then(|bytes| {
-            let data = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes);
-            let value: serde_json::Value = serde_json::from_slice(data).ok()?;
-            Some(value.get("Overlay")?.get("OverlayUi")?.as_str()? == "next")
-        }).unwrap_or(false)
+        Self::read_bytes(paths)
+            .ok()
+            .and_then(|bytes| {
+                let data = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes);
+                let value: serde_json::Value = serde_json::from_slice(data).ok()?;
+                Some(value.get("Overlay")?.get("OverlayUi")?.as_str()? == "next")
+            })
+            .unwrap_or(false)
     }
 
     fn read_checked(paths: &Paths) -> io::Result<Self> {
@@ -44,7 +50,8 @@ impl OverlayPower {
 
     fn parse(bytes: &[u8]) -> Self {
         let bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes);
-        let enabled = serde_json::from_slice::<serde_json::Value>(bytes).ok()
+        let enabled = serde_json::from_slice::<serde_json::Value>(bytes)
+            .ok()
             .and_then(|v| v.get("OSC")?.get("Enabled")?.as_bool());
         match enabled {
             Some(true) => Self::On,
@@ -68,10 +75,22 @@ mod tests {
 
     #[test]
     fn only_launcher_boolean_is_authoritative() {
-        assert_eq!(OverlayPower::parse(br#"{"OSC":{"Enabled":true},"User":{"Enabled":false}}"#), OverlayPower::On);
-        assert_eq!(OverlayPower::parse(br#"{"OSC":{"Enabled":false},"Overlay":{"Enabled":true}}"#), OverlayPower::Off);
-        assert_eq!(OverlayPower::parse(br#"{"OSC":{"Enabled":"true"}}"#), OverlayPower::Unavailable);
-        assert_eq!(OverlayPower::parse(br#"{"Overlay":{"Enabled":true}}"#), OverlayPower::Unavailable);
+        assert_eq!(
+            OverlayPower::parse(br#"{"OSC":{"Enabled":true},"User":{"Enabled":false}}"#),
+            OverlayPower::On
+        );
+        assert_eq!(
+            OverlayPower::parse(br#"{"OSC":{"Enabled":false},"Overlay":{"Enabled":true}}"#),
+            OverlayPower::Off
+        );
+        assert_eq!(
+            OverlayPower::parse(br#"{"OSC":{"Enabled":"true"}}"#),
+            OverlayPower::Unavailable
+        );
+        assert_eq!(
+            OverlayPower::parse(br#"{"Overlay":{"Enabled":true}}"#),
+            OverlayPower::Unavailable
+        );
         assert_eq!(OverlayPower::parse(b"{"), OverlayPower::Unavailable);
     }
 }
