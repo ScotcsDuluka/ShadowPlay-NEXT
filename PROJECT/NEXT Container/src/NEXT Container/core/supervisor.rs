@@ -103,6 +103,14 @@ impl Supervisor {
         Ok(Tick::Started(pid))
     }
 
+    // Only explicit user power OFF cancels pending retry. Crash/watchdog and
+    // unavailable-config shutdown retain their existing backoff.
+    pub(crate) fn stop_for_power_off(&mut self) -> io::Result<()> {
+        self.stop()?;
+        self.retry_at = None;
+        Ok(())
+    }
+
     pub(crate) fn stop(&mut self) -> io::Result<()> {
         if let Some(owned) = &mut self.child {
             if owned.handle.try_wait()?.is_none() {

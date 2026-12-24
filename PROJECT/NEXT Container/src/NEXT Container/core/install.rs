@@ -1,12 +1,14 @@
 use super::paths::{reject_link, Paths};
 use serde_json::{json, Value};
+use base64::Engine;
 use std::{
     env,
     ffi::c_void,
     fs,
     io::{self, Read, Write},
-    os::windows::ffi::OsStrExt,
-    path::Path,
+    os::windows::{ffi::OsStrExt, process::CommandExt},
+    path::{Path, PathBuf},
+    process::Command,
     ptr, thread,
     time::{Duration, Instant},
 };
@@ -89,6 +91,8 @@ unsafe extern "system" {
     fn CloseHandle(handle: isize) -> i32;
     fn LocalFree(p: H) -> H;
     fn WaitNamedPipeW(name: *const u16, timeout: u32) -> i32;
+    fn CreateMutexW(attr: *const c_void, owner: i32, name: *const u16) -> isize;
+    fn GetLastError() -> u32;
 }
 #[link(name = "shell32")]
 unsafe extern "system" {
@@ -110,6 +114,83 @@ unsafe extern "system" {
     fn BCryptGenRandom(alg: H, buf: *mut u8, len: u32, flags: u32) -> i32;
 }
 
+#[link(name = "version")]
+unsafe extern "system" {
+    fn GetFileVersionInfoSizeW(path: *const u16, handle: *mut u32) -> u32;
+    fn GetFileVersionInfoW(path: *const u16, handle: u32, len: u32, data: H) -> i32;
+    fn VerQueryValueW(data: *const c_void, key: *const u16, value: *mut H, len: *mut u32) -> i32;
+}
+fn validate_product(exe: &Path, original: &str, product: &str) -> io::Result<()> {
+    reject_link(exe)?;
+    if !exe.is_file() { return Err(msg("An installed package executable is missing; ownership cannot be verified.")); }
+    let name = wide_path(exe);
+    let mut ignored = 0;
+    let len = unsafe { GetFileVersionInfoSizeW(name.as_ptr(), &mut ignored) };
+    if len == 0 || len > 1_048_576 { return Err(msg("Package version metadata is missing or invalid.")); }
+    let mut data = vec![0usize; (len as usize).div_ceil(std::mem::size_of::<usize>())];
+    ok(unsafe { GetFileVersionInfoW(name.as_ptr(), 0, len, data.as_mut_ptr().cast()) })?;
+    let read = |key: &str| -> Option<String> {
+        let mut p = ptr::null_mut(); let mut n = 0;
+        let success = unsafe { VerQueryValueW(data.as_ptr().cast(), wide(key).as_ptr(), &mut p, &mut n) };
+        if success == 0 || p.is_null() || n == 0 || n > 4096 { return None; }
+        let chars = unsafe { std::slice::from_raw_parts(p.cast::<u16>(), n as usize) };
+        Some(String::from_utf16_lossy(&chars[..chars.iter().position(|c| *c == 0).unwrap_or(chars.len())]))
+    };
+    let mut p = ptr::null_mut(); let mut n = 0;
+    if unsafe { VerQueryValueW(data.as_ptr().cast(), wide(r"\VarFileInfo\Translation").as_ptr(), &mut p, &mut n) } == 0 || p.is_null() || n < 4 || n > 4096 {
+        return Err(msg("Package publisher metadata cannot be verified."));
+    }
+    let pairs = unsafe { std::slice::from_raw_parts(p.cast::<u16>(), (n / 2) as usize) };
+    for pair in pairs.chunks_exact(2) {
+        let prefix = format!(r"\StringFileInfo\{:04x}{:04x}\", pair[0], pair[1]);
+        if read(&(prefix.clone()+"CompanyName")).as_deref() == Some("Duluka Studios")
+            && read(&(prefix.clone()+"ProductName")).as_deref() == Some(product)
+            && read(&(prefix+"OriginalFilename")).as_deref() == Some(original) {
+            return Ok(());
+        }
+    }
+    Err(msg("Executable does not match the NEXT package publisher and product metadata."))
+}
+fn validate_package(exe: &Path) -> io::Result<Paths> {
+    let paths = Paths::for_install_check(exe)?;
+    if !exe.file_name().is_some_and(|f| f.eq_ignore_ascii_case("NEXT Container.exe")) {
+        return Err(msg("Invalid Container module layout."));
+    }
+    validate_product(exe, "NEXT Container.exe", "ShadowPlay NEXT")?;
+    validate_product(&exe.with_file_name("NEXT Container User.exe"), "NEXT Container User.exe", "ShadowPlay NEXT")?;
+    validate_product(&paths.root.join("Launcher.exe"), "Launcher.exe", "NEXT Launcher")?;
+    Ok(paths)
+}
+fn installed_path(binary: &str, account: &str, kind: u32) -> io::Result<PathBuf> {
+    if !account.eq_ignore_ascii_case(LOCAL) || kind != 16 {
+        return Err(msg("Installed service has an unexpected account or service type."));
+    }
+    let value = binary.strip_suffix(" --service").ok_or_else(|| msg("Unexpected service arguments."))?;
+    let unquoted = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')).ok_or_else(|| msg("Installed service path is not an exact quoted executable."))?;
+    if unquoted.contains('"') { return Err(msg("Unexpected service command.")); }
+    let path = PathBuf::from(unquoted);
+    if !path.is_absolute() { return Err(msg("Installed service path must be absolute.")); }
+    Ok(path)
+}
+fn change_binary(svc: &Sc, binary: &str) -> io::Result<()> {
+    ok(unsafe { ChangeServiceConfigW(svc.0, u32::MAX, u32::MAX, u32::MAX, wide(binary).as_ptr(), ptr::null(), ptr::null_mut(), ptr::null(), ptr::null(), ptr::null(), ptr::null()) })
+}
+fn stop_service(svc: &Sc) -> io::Result<()> {
+    let mut s = ScmStatus::default();
+    ok(unsafe { ControlService(svc.0, 1, &mut s) })?;
+    wait_state(svc, STOPPED)
+}
+fn start_service(svc: &Sc) -> io::Result<()> {
+    ok(unsafe { StartServiceW(svc.0, 0, ptr::null()) })?;
+    wait_state(svc, RUNNING)?;
+    let deadline = Instant::now()+Duration::from_secs(5);
+    while !pipe_ready(200) {
+        if Instant::now()>=deadline {return Err(msg("NEXT Container Overlay Control did not become ready."));}
+        thread::sleep(Duration::from_millis(200));
+    }
+    Ok(())
+}
+fn exact_path(a: &Path,b: &Path)->bool { a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy()) }
 struct Sc(H);
 impl Drop for Sc {
     fn drop(&mut self) {
@@ -221,7 +302,7 @@ fn current_sid() -> io::Result<(String, bool)> {
     Ok((sid, elevated != 0))
 }
 
-fn query(svc: &Sc) -> io::Result<(u32, bool, String, String)> {
+fn query(svc: &Sc) -> io::Result<(u32, u32, String, String, u32)> {
     let mut st = ScmStatus::default();
     ok(unsafe { QueryServiceStatus(svc.0, &mut st) })?;
     let mut n = 0;
@@ -237,9 +318,10 @@ fn query(svc: &Sc) -> io::Result<(u32, bool, String, String)> {
     unsafe {
         Ok((
             st.state,
-            (*cfg).start == AUTO,
+            (*cfg).start,
             from_wide((*cfg).binary),
             from_wide((*cfg).account),
+            (*cfg).kind,
         ))
     }
 }
@@ -312,6 +394,14 @@ fn safe_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     }
     result
 }
+fn safe_create(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    reject_link(path)?;
+    let mut file=fs::OpenOptions::new().create_new(true).write(true).open(path)?;
+    let result=file.write_all(bytes).and_then(|_|file.sync_all());
+    drop(file);
+    if result.is_err(){let _=fs::remove_file(path);}
+    result
+}
 fn token_bytes() -> io::Result<String> {
     let mut bytes = [0u8; 32];
     if unsafe { BCryptGenRandom(ptr::null_mut(), bytes.as_mut_ptr(), 32, 2) } != 0 {
@@ -361,8 +451,28 @@ fn notify(text: &str, error: bool) {
         );
     }
 }
-fn elevate(exe: &Path, sid: &str) -> io::Result<()> {
-    let args = wide(&format!("--setup-elevated {sid}"));
+fn grant_service_read(exe: &Path) -> io::Result<()> {
+    // The SCM launches this image as LocalService. A binary in a user's
+    // Downloads folder may not inherit read/execute access for that account.
+    // Grant only the service identity access to this exact executable.
+    let system_root =
+        env::var_os("WINDIR").ok_or_else(|| msg("Windows system directory is unavailable."))?;
+    let icacls = Path::new(&system_root).join("System32").join("icacls.exe");
+    let status = Command::new(icacls)
+        .arg(exe)
+        .arg("/grant")
+        .arg("*S-1-5-19:(RX)")
+        .status()?;
+    if !status.success() {
+        return Err(msg(
+            "Windows could not grant LocalService read/execute access to NEXT Container.exe.",
+        ));
+    }
+    Ok(())
+}
+
+fn elevate(exe: &Path, sid: &str, quiet: bool) -> io::Result<()> {
+    let args = wide(&format!("--setup-elevated {sid}{}", if quiet {" --quiet"}else{""}));
     let value = unsafe {
         ShellExecuteW(
             ptr::null_mut(),
@@ -381,36 +491,138 @@ fn elevate(exe: &Path, sid: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// Provision the desktop owner via Task Scheduler rather than elevating the
+/// LocalService/session-0 runtime or injecting a token into another session.
+/// The task uses the already validated configured client SID, limited
+/// interactive token, fixed installed executable and its exact working path.
+fn user_startup(exe: &Path, sid: &str, ensure: bool) -> io::Result<bool> {
+    startup_task(exe,sid,if ensure {"ensure"}else{"query"},None,true)
+}
+fn startup_task(exe: &Path, sid: &str, mode: &str, previous: Option<&Path>, start: bool) -> io::Result<bool> {
+    let worker = exe.with_file_name("NEXT Container User.exe");
+    reject_link(&worker)?;
+    if !worker.is_file() {
+        return Err(msg("NEXT Container User.exe is missing from this build."));
+    }
+    let win = env::var_os("WINDIR").ok_or_else(|| msg("Windows system directory is unavailable."))?;
+    let powershell = Path::new(&win).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    let script = include_str!("user_startup.ps1");
+    let bytes: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+    let output = Command::new(powershell)
+        .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded])
+        .env("SPN_TASK_EXE", &worker)
+        .env("SPN_TASK_SID", sid)
+        .env("SPN_TASK_MODE", mode)
+        .env("SPN_TASK_PREVIOUS_EXE", previous.map(|p| p.with_file_name("NEXT Container User.exe")).unwrap_or_default())
+        .env("SPN_TASK_START",if start {"1"}else{"0"})
+        .creation_flags(0x08000000) // CREATE_NO_WINDOW
+        .output()?;
+    match output.status.code() {
+        Some(0) => Ok(true),
+        Some(3) if mode == "query" => Ok(false),
+        Some(5) => Err(io::Error::new(io::ErrorKind::PermissionDenied, String::from_utf8_lossy(&output.stderr).trim().to_owned())),
+        _ => {
+            let detail = String::from_utf8_lossy(&output.stderr);
+            Err(io::Error::other(format!("Container User startup task: {}", detail.trim())))
+        }
+    }
+}
+type InstalledService=(u32,u32,String,String,u32);
+fn migrate_service(svc:&Sc, info:&InstalledService, old:&Path, new:&Path, prior:&Paths, target:&Paths, sid:&str)->io::Result<()> {
+    if ![STOPPED,RUNNING].contains(&info.0) {return Err(msg("Wait for NEXT Container to finish changing state."));}
+    let old_token=read(&prior.control_token(),80)?.filter(|b|token_ok(b)).ok_or_else(||msg("Previous account token is invalid."))?;
+    let old_cfg=read(&prior.config(),1024*1024)?.ok_or_else(||msg("Previous account configuration is missing."))?;
+    let target_cfg=read_json(&target.config())?;
+    let target_sid=configured_client(&target_cfg)?;
+    if target_sid.is_some_and(|v|v!=sid) {return Err(msg("Target data belongs to another account."));}
+    // Preflight task ownership (only prior exact worker or new exact worker).
+    startup_task(new,sid,"query",Some(old),false)?;
+    let mut created:Vec<(PathBuf,Vec<u8>)>=Vec::new();
+    let result=(||{
+      if !exact_path(&prior.shared,&target.shared) {
+        fs::create_dir_all(&target.shared)?;reject_link(&target.shared)?;
+        let state=read(&target.config(),1024*1024)?;
+        let token=read(&target.control_token(),80)?;
+        match (state,token) {
+           (None,None)=>{
+             for (path,bytes) in [(target.config(),old_cfg),(target.control_token(),old_token)] {
+               safe_create(&path,&bytes)?;created.push((path,bytes));
+             }
+           },
+           (Some(_),Some(t)) if target_sid==Some(sid)&&token_ok(&t)=>{},
+           _=>return Err(msg("Target account provisioning is incomplete; repair it before migration.")),
+        }
+        if read(&target.launcher_config(),1024*1024)?.is_none() {
+           if let Some(value)=read_json(&prior.launcher_config())?.pointer("/OSC/Enabled").and_then(Value::as_bool) {
+              let bytes=serde_json::to_vec_pretty(&json!({"OSC":{"Enabled":value}})).map_err(io::Error::other)?;
+              let path=target.launcher_config();safe_create(&path,&bytes)?;created.push((path,bytes));
+           }
+        }
+      }
+      grant_service_read(new)?;
+      let now=query(svc)?;
+      if now.2!=info.2 || now.3!=info.3 || now.4!=info.4 || now.1!=info.1 {return Err(msg("Service identity changed during setup; refused."));}
+      if now.0!=info.0 {return Err(msg("Service state changed during setup; retry."));}
+      if info.0==RUNNING {stop_service(svc)?;}
+      let stopped=query(svc)?;
+      if stopped.0!=STOPPED || stopped.1!=info.1 || stopped.2!=info.2 || stopped.3!=info.3 || stopped.4!=info.4 {return Err(msg("Service changed while stopping; refused."));}
+      change_binary(svc,&format!("\"{}\" --service",new.display()))?;
+      if info.1!=4 { start_service(svc)?; }
+      startup_task(new,sid,"ensure",Some(old),info.1!=4)?;
+      Ok(())
+    })();
+    if let Err(err)=result {
+       // Restore only the exact original/new verified service identity. Never
+       // touch a different path/account/type if another installer won the race.
+       let rollback=(||{
+         let now=query(svc)?;
+         if now.3!=info.3 || now.4!=info.4 || now.1!=info.1 {return Err(msg("Service ownership changed during migration."));}
+         if owns(&now.2,&now.3,new) {
+            if now.0==RUNNING {stop_service(svc)?;}
+            change_binary(svc,&info.2)?;
+         } else if now.2!=info.2 {return Err(msg("Service path changed during migration."));}
+         if info.0==RUNNING && query(svc)?.0==STOPPED {start_service(svc)?;}
+         Ok(())
+       })();
+       // If service ownership cannot be restored, retain candidate config for
+       // manual recovery rather than deleting data a running service may use.
+       if let Err(recovery)=rollback {return Err(io::Error::other(format!("Migration failed: {err}; rollback failed: {recovery}")));}
+       for (file,bytes) in created.into_iter().rev() {
+          if read(&file,1024*1024)?.as_deref()==Some(bytes.as_slice()) {let _=fs::remove_file(file);}
+       }
+       return Err(io::Error::other(format!("Migration did not complete: {err}")));
+    }
+    Ok(())
+}
 fn setup() -> io::Result<Option<&'static str>> {
     if env::var_os("SHADOWPLAY_NEXT_DATA").is_some() {
         return Err(msg("Run the installed build outside a test data override."));
     }
     let exe = env::current_exe()?;
     reject_link(&exe)?;
-    let paths = Paths::for_install_check(&exe)?;
+    let paths = validate_package(&exe)?;
     reject_link(&paths.shared)?;
-    if !exe
-        .file_name()
-        .is_some_and(|f| f.eq_ignore_ascii_case("NEXT Container.exe"))
-        || !paths.root.join("Launcher.exe").is_file()
-    {
-        return Err(msg(
-            "Run NEXT Container.exe from NEXT Container inside the extracted build.",
-        ));
-    }
     let (sid, admin) = current_sid()?;
-    let mut args = env::args().skip(1);
-    if let Some(arg) = args.next() {
-        if arg != "--setup-elevated"
-            || args.next().as_deref() != Some(&sid)
-            || args.next().is_some()
-            || !admin
-        {
-            return Err(msg(
-                "Run setup as the same Windows account that uses Launcher.",
-            ));
-        }
+    let args: Vec<String> = env::args().skip(1).collect();
+    let automatic = args.first().is_some_and(|a| a == "--auto-setup")
+        || args.get(2).is_some_and(|a| a == "--quiet");
+    match args.as_slice() {
+        [] => {},
+        [a] if a=="--auto-setup" => {},
+        [a, owner] if a=="--setup-elevated" && owner==&sid && admin => {},
+        [a, owner, q] if a=="--setup-elevated" && owner==&sid && q=="--quiet" && admin => {},
+        _ => return Err(msg("Run setup as the same Windows account that uses Launcher.")),
     }
+    // Global session-local setup exclusion, independent of package root.
+    // Release before prompting so the elevated child can acquire it.
+    let setup_name=wide(r"Global\Duluka.ShadowPlay.Next.ContainerSetup");
+    let mutex = unsafe { CreateMutexW(ptr::null(), 0, setup_name.as_ptr()) };
+    let last_error=unsafe{GetLastError()};
+    if mutex == 0 { return Err(io::Error::from_raw_os_error(last_error as i32)); }
+    let already = last_error == 183;
+    let guard=Token(mutex as H);
+    if already { return Ok(None); }
     // Non-admin opens query rights only. A complete installation never prompts for UAC.
     let scm =
         handle(unsafe { OpenSCManagerW(ptr::null(), ptr::null(), if admin { 3 } else { 1 }) })?;
@@ -422,10 +634,23 @@ fn setup() -> io::Result<Option<&'static str>> {
         Err(e) => return Err(e),
     };
     let info = svc.as_ref().map(query).transpose()?;
-    if info.as_ref().is_some_and(|i| !owns(&i.2, &i.3, &exe)) {
-        return Err(msg(
-            "A different build or account owns NEXT Container. Nothing was replaced.",
-        ));
+    if let Some(ref i)=info {
+        let old=installed_path(&i.2,&i.3,i.4)?;
+        if !exact_path(&old,&exe) {
+            let prior=validate_package(&old)?;
+            let prior_cfg=read_json(&prior.config())?;
+            if configured_client(&prior_cfg)? != Some(&sid) || !read(&prior.control_token(),80)?.is_some_and(|b| token_ok(&b)) {
+                return Err(msg("Previous installation is not owned by this Windows account."));
+            }
+            if !admin {
+                drop(guard);
+                elevate(&exe,&sid,automatic)?;
+                return Ok(None);
+            }
+            migrate_service(svc.as_ref().unwrap(), i, &old, &exe, &prior, &paths, &sid)?;
+            return Ok(Some("NEXT Container and its user startup now point to this package."));
+        }
+        if i.1==4 { return Ok(None); } // explicit Disabled startup type is preserved.
     }
     let mut cfg = read_json(&paths.config())?;
     let current = configured_client(&cfg)?;
@@ -443,18 +668,32 @@ fn setup() -> io::Result<Option<&'static str>> {
     let pipe = info.as_ref().is_some_and(|i| i.0 == RUNNING) && pipe_ready(300);
     let work = plan(
         info.as_ref().map(|i| i.0),
-        info.as_ref().is_some_and(|i| i.1),
+        info.is_some(),
         same && valid,
         pipe,
         enabled,
     )?;
+    let startup_ready = user_startup(&exe, &sid, false)?;
     if work == Work::Skip {
-        return Ok(None);
+        if startup_ready {
+            return Ok(None);
+        }
+        match user_startup(&exe, &sid, true) {
+            Ok(_) => return Ok(Some("NEXT Container User startup repaired. The existing service was not restarted.")),
+            Err(err) if !admin && err.kind() == io::ErrorKind::PermissionDenied => {
+                drop(guard);
+                elevate(&exe, &sid, automatic)?;
+                return Ok(None);
+            }
+            Err(err) => return Err(err),
+        }
     }
     if !admin {
-        elevate(&exe, &sid)?;
+        drop(guard);
+        elevate(&exe, &sid, automatic)?;
         return Ok(None);
     }
+    grant_service_read(&exe)?;
 
     if !same || !valid {
         fs::create_dir_all(&paths.shared)?;
@@ -496,23 +735,6 @@ fn setup() -> io::Result<Option<&'static str>> {
             })?
         }
     };
-    if info.as_ref().is_some_and(|i| !i.1) {
-        ok(unsafe {
-            ChangeServiceConfigW(
-                svc.0,
-                u32::MAX,
-                AUTO,
-                u32::MAX,
-                ptr::null(),
-                ptr::null(),
-                ptr::null_mut(),
-                ptr::null(),
-                ptr::null(),
-                ptr::null(),
-                ptr::null(),
-            )
-        })?;
-    }
     if work == Work::Restart {
         let mut s = ScmStatus::default();
         ok(unsafe { ControlService(svc.0, 1, &mut s) })?;
@@ -529,15 +751,16 @@ fn setup() -> io::Result<Option<&'static str>> {
         }
         thread::sleep(Duration::from_millis(200));
     }
+    user_startup(&exe, &sid, true)?;
     Ok(Some(
-        "NEXT Container is running. Overlay Control is ready and Windows startup is enabled.",
+        "NEXT Container is running. Overlay Control and Container User sign-in startup are ready.",
     ))
 }
 
 pub(super) fn run() -> io::Result<()> {
     match setup() {
         Ok(Some(text)) => {
-            notify(text, false);
+            if !env::args().any(|a|a=="--auto-setup"||a=="--quiet") { notify(text, false); }
             Ok(())
         }
         Ok(None) => Ok(()),
@@ -551,6 +774,27 @@ pub(super) fn run() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn relocation_accepts_only_quoted_localservice_own_process() {
+        let expected=PathBuf::from(r"C:\Extracted\NEXT Container\NEXT Container.exe");
+        let valid=r#""C:\Extracted\NEXT Container\NEXT Container.exe" --service"#;
+        assert_eq!(installed_path(valid,LOCAL,16).unwrap(),expected);
+        assert!(installed_path(valid,"LocalSystem",16).is_err());
+        assert!(installed_path(valid,LOCAL,32).is_err());
+        assert!(installed_path(r"C:\Extracted\NEXT Container\NEXT Container.exe --service",LOCAL,16).is_err());
+        assert!(installed_path(r#""C:\Extracted\NEXT Container\NEXT Container.exe" --service extra"#,LOCAL,16).is_err());
+        assert!(installed_path(r#""relative.exe" --service"#,LOCAL,16).is_err());
+    }
+    #[test]
+    fn migration_create_never_overwrites_existing_file() {
+        let dir=env::temp_dir().join(format!("next-migration-test-{}",std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let p=dir.join("settings.json");
+        safe_create(&p,b"existing").unwrap();
+        assert!(safe_create(&p,b"attempt").is_err());
+        assert_eq!(fs::read(&p).unwrap(),b"existing");
+        fs::remove_file(&p).unwrap();fs::remove_dir(&dir).unwrap();
+    }
     #[test]
     fn setup_plan_is_idempotent_and_does_not_stop_an_active_overlay() {
         assert_eq!(

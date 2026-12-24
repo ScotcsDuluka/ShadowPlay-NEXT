@@ -1,0 +1,63 @@
+/* Native OSC roots replace the legacy command targets after Angular boots. */
+body:not(.osc-ready) :is(.osc-action,.osc-select,.osc-symbol,.osc-module,.osc-toggle){visibility:hidden;position:absolute;pointer-events:none}
+.osc-ready :is(.nav-menu,.titlebar-actions,.control-row)>:is(button,select),
+.osc-ready :is(.wordmark,.control-row,.launcher-empty)>svg {display:none!important}
+body.osc-ready{font-family:NVIDIA,MiSansThai,sans-serif}
+.osc-ready .page-heading,.osc-ready .page-intro{font-family:inherit}
+.osc-ready .osc-action{display:block;position:relative}
+.osc-ready .osc-action button{margin:0;padding:0 14px;height:52px;min-width:0;width:100%;color:#fff}
+.osc-ready .osc-action button:hover{background:#ffffff14}
+.osc-ready .osc-action .mat-icon{width:24px;height:24px;flex:none;margin:0}
+.osc-ready .osc-action .mat-icon svg{margin:0;width:100%;height:100%}
+.osc-ready .osc-nav{margin-bottom:4px}
+.osc-ready .osc-nav.current{background:#ffffff14;border-radius:4px!important}
+.osc-ready .osc-nav.current:before{content:"";position:absolute;background:#76b900;left:0;top:11px;bottom:11px;width:3px}
+.osc-ready .osc-nav.current mat-icon,.osc-ready .wordmark mat-icon,.osc-ready .on .control-row:first-child mat-icon{color:#76b900}
+.osc-ready .osc-window button{width:40px;height:40px;padding:0}
+.osc-ready .osc-window .mat-icon{margin:0}
+.osc-ready .osc-close button:hover{background:#a82727}
+.osc-ready .osc-account button{height:40px}
+.osc-ready .osc-symbol,.osc-ready .osc-module{flex:none}
+.osc-ready .wordmark mat-icon{margin-right:12px}
+.osc-ready .osc-module{margin-right:16px;color:#bbb}
+.osc-ready .quick-module-description{margin-left:40px}
+.osc-ready .osc-open button{background:#76b900;height:42px}
+.osc-ready .osc-open button *{color:#101010!important}
+.osc-ready .osc-open button:hover{background:#91ce26}
+.osc-ready .osc-open,.osc-ready .overlayUi{width:192px;max-width:46%}
+.osc-ready .launcherLanguage{width:150px;margin:0 14px}
+.osc-ready .osc-select{display:block}
+.osc-ready .osc-select button{min-height:40px;width:100%;background-color:#393939}
+.osc-ready .osc-toggle{margin-right:6px}
+.osc-ready .mat-slide-toggle-label{margin:0}
+.osc-ready .launcher-empty .osc-symbol{height:42px;width:42px;margin-bottom:16px;color:#bbb}
+.osc-ready .launcher-empty .osc-symbol svg{width:100%;height:100%;margin:0}
+.osc-ready .control-row>div{margin-left:20px}
+.osc-ready .mat-icon svg{border-radius:0}
+.osc-ready .mat-slide-toggle-thumb,.osc-ready .mat-slide-toggle-thumb-container{border-radius:50%!important}
+.osc-ready .mat-slide-toggle-bar{border-radius:12px!important}
+.osc-ready .osc-action :is(span,div),.osc-ready .osc-select button,.osc-ready .cdk-overlay-container button{font-family:NVIDIA,MiSansThai,sans-serif}
+@media(max-width:740px){
+ .osc-ready .osc-account .nv-url-titles,.osc-ready .wordmark .osc-symbol,.osc-ready .control-row>.osc-symbol{display:none!important}
+ .osc-ready .osc-account button,.osc-ready .osc-nav button{padding:0 6px}
+ .osc-ready .osc-account .mat-icon,.osc-ready .osc-nav .mat-icon{margin:0}
+ .osc-ready .osc-nav{flex:1;margin:0}
+ .osc-ready .launcherLanguage{width:108px;margin:0 2px}
+ .osc-ready .control-row>div{margin-left:0}
+ .osc-ready .osc-nav button{height:42px}
+}
+body.quick-mode,#quickMain,.launcher-feedback,.quick-layout{background:#181818}
+.osc-ready .osc-action .nv-item-icon{flex:none!important;align-self:center!important;margin-top:0!important;padding:0!important}
+.osc-ready .osc-action .nv-item-icon.svg-icon-right-margin{margin-right:14px!important}
+.osc-ready .osc-action .mat-icon svg{flex:none;margin:0}
+.osc-ready .current .nv-item-icon,.osc-ready .current .mat-icon{color:#76b900!important}
+.osc-ready .osc-select .mat-icon{flex:none}
+.osc-ready .osc-window .nv-item-icon{margin:0!important}
+.osc-ready .osc-window .nv-url-width{justify-content:center!important}
+.osc-ready .osc-action button:focus-visible,.osc-ready .osc-select button:focus-visible{outline:2px solid #76b900;outline-offset:-2px}
+.osc-ready .osc-open button:focus-visible{outline-color:#fff}
+.osc-ready .osc-select .nv-dropdown{min-width:0}
+.osc-ready .osc-toggle:focus-within{outline:2px solid #76b900;outline-offset:6px}
+.osc-ready .osc-nav .nv-url-titles{min-width:0}
+@media(max-width:740px){.osc-ready .osc-action .nv-item-icon.svg-icon-right-margin{margin-right:5px!important}.osc-ready .osc-account .nv-item-icon.svg-icon-right-margin{margin-right:0!important}}
+

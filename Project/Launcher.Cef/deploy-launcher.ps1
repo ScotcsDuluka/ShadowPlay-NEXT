@@ -11,12 +11,13 @@ $ErrorActionPreference = 'Stop'
 if ($Clean) { throw '-Clean is intentionally unsupported: never erase live profile or shared CEF files.' }
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $project = $PSScriptRoot
-$buildRoot = if ($Dest) { [IO.Path]::GetFullPath($Dest) } else { Join-Path $repo 'Build\NVIDIA ShadowPlay' }
+$buildRoot = if ($Dest) { [IO.Path]::GetFullPath($Dest) } else { Join-Path $repo 'Build\Build-DEV' }
 $launcherExe = Join-Path $buildRoot 'Launcher.exe'
 $launcherDll = Join-Path $buildRoot 'NEXT Launcher\Launcher.dll'
 $uiDest = Join-Path $buildRoot 'NEXT Launcher\Resources\launcher'
-$cefDll = Join-Path $buildRoot 'Overlay On-Screen Control\NEXT OSC\libcef.dll'
-if (!(Test-Path -LiteralPath $cefDll)) { throw "Shared CEF runtime missing; refusing unsafe deployment: $cefDll" }
+$cefDll = Join-Path $buildRoot 'Runtime\CEF128\libcef.dll'
+if (!(Test-Path -LiteralPath $cefDll)) { throw "Shared CEF128 runtime missing; refusing unsafe deployment: $cefDll" }
+if ((Get-Item -LiteralPath $cefDll).VersionInfo.FileMajorPart -ne 128) { throw 'Launcher requires a CEF128 runtime' }
 
 if (!$NoBuild) {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
@@ -25,8 +26,9 @@ if (!$NoBuild) {
     if (!$vs) { throw 'Visual Studio C++ workload unavailable' }
     $msbuild = Join-Path $vs 'MSBuild\Current\Bin\MSBuild.exe'
     $cefRoot = $env:CEF_ROOT
-    if (!$cefRoot) { throw 'Set CEF_ROOT to installed CEF 73 SDK for Launcher-only build' }
+    if (!$cefRoot) { throw 'Set CEF_ROOT to installed CEF 128 SDK for Launcher-only build' }
     if (!(Test-Path (Join-Path $cefRoot 'Release\libcef.lib'))) { throw 'CEF_ROOT Release\libcef.lib missing' }
+    if ((Get-Item -LiteralPath (Join-Path $cefRoot 'Release\libcef.dll')).VersionInfo.FileMajorPart -ne 128) { throw 'CEF_ROOT must be CEF128' }
     foreach ($name in @('Launcher.vcxproj','Launcher Bootstrap.vcxproj')) {
         $proj = Join-Path $project $name
         & $msbuild $proj /t:Build /p:Configuration=Release /p:Platform=x64 "/p:CEF_ROOT=$cefRoot" /m:1 /nr:false /v:minimal /nologo
@@ -50,7 +52,13 @@ foreach ($name in @('install-appearance-module.ps1','uninstall-appearance-module
         Target = (Join-Path $buildRoot ('NEXT Launcher\Modules\'+$name))
     })
 }
-$uiSource = Join-Path $project 'ui'
+# Always generate the active native WWW package; never stage the old UI.
+$uiSource = Join-Path $repo ('Build\Build-Validation\Launcher-Desktop-'+[guid]::NewGuid().ToString('N'))
+$node = Get-Command node -ErrorAction Stop
+& $node.Source (Join-Path $project 'package-desktop-native-review.cjs') $uiSource
+if ($LASTEXITCODE -ne 0) { throw 'Native WWW Launcher package generation failed' }
+$media=Join-Path $project 'ui\media'
+if (Test-Path -LiteralPath $media -PathType Container) { Copy-Item -LiteralPath $media -Destination (Join-Path $uiSource 'media') -Recurse -ErrorAction Stop }
 Get-ChildItem -LiteralPath $uiSource -Recurse -File | ForEach-Object {
     $rel = $_.FullName.Substring($uiSource.Length).TrimStart('\')
     $items.Add([pscustomobject]@{
@@ -61,9 +69,9 @@ Get-ChildItem -LiteralPath $uiSource -Recurse -File | ForEach-Object {
 foreach ($item in $items) {
     if (!(Test-Path -LiteralPath $item.Source)) { throw "Launcher source missing: $($item.Source)" }
 }
-$normalRoot = [IO.Path]::GetFullPath((Join-Path $repo 'Build\NVIDIA ShadowPlay'))
+$normalRoot = [IO.Path]::GetFullPath((Join-Path $repo 'Build\Build-DEV'))
 if ($RestartLauncher -and ![string]::Equals($buildRoot.TrimEnd('\'),$normalRoot.TrimEnd('\'),[StringComparison]::OrdinalIgnoreCase)) {
-    throw 'Automatic restart is allowed only for the canonical Build product root.'
+    throw 'Automatic restart is allowed only for the canonical Build-DEV root.'
 }
 
 function Get-TargetLaunchers {

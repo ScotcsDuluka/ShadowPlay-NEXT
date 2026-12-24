@@ -14,6 +14,11 @@ public:
         slot = 0;
         return clicks;
     }
+    std::array<int, 3> releaseAll() {
+        const auto released = clicks_;
+        clicks_.fill(0);
+        return released;
+    }
 private:
     std::array<int, 3> clicks_{};
 };

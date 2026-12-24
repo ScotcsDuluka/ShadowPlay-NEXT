@@ -1,48 +1,58 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>ShadowPlay Launcher</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>NEXT Launcher</title>
 <link rel="stylesheet" href="reference-main-menu/style.css"><link rel="stylesheet" href="reference-main-menu/role.css">
 <link rel="stylesheet" href="reference-main-menu/page.css"><link rel="stylesheet" href="main-menu-host.css">
 </head><body class="quick-mode">
 <div class="custom-cursor" id="cursor" aria-hidden="true"></div><div class="cursor-dot" id="cursorDot" aria-hidden="true"></div>
 <canvas id="particles-canvas" aria-hidden="true"></canvas>
 <nav id="titlebar" class="main-nav" aria-label="Window">
+ <div class="wordmark"><svg aria-hidden="true" viewBox="0 0 32 24" fill="currentColor"><path d="M0 22 9 2h6l4 10 5-10h7l-9 20h-6L12 12 7 22z"/></svg>NEXT Launcher</div>
  <div class="nav-menu" aria-label="Launcher navigation">
-  <button type="button" id="quickNavPower" class="active" aria-current="page" data-i18n="quickPowerTab">ShadowPlay</button>
-  <button type="button" id="quickNavCore" data-i18n="quickCoreTab">Core modules</button>
-  <button type="button" id="quickNavAddons" data-i18n="quickAddonTab">Add-ons</button>
+  <button type="button" id="quickNavPower" class="active" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h18v13H3zM8 21h8m-4-4v4M6 7h6v5H6z"/></svg><span data-i18n="quickPowerTab">NEXT Launcher</span></button>
+  <button type="button" id="quickNavCore"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span data-i18n="quickCoreTab">Core modules</span></button>
+  <button type="button" id="quickNavAddons"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2 2 7l10 5 10-5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span data-i18n="quickAddonTab">Add-ons</span></button>
  </div>
  <div class="titlebar-actions">
-  <button type="button" id="btnAccount" class="hero-badge" data-i18n="accountPortal" data-i18n-title="accountPortalHint">ACCOUNT ↗</button>
+  <button type="button" id="btnAccount" class="account" data-i18n="accountPortal" data-i18n-title="accountPortalHint">ACCOUNT ↗</button>
   <select id="launcherLanguage" aria-label="Launcher language" data-i18n-aria-label="languageSelect"><option value="en-US">English</option><option value="th-TH">ไทย</option></select>
   <button id="btnMin" class="window-action" type="button" aria-label="Minimize" data-i18n-aria-label="minimize">−</button>
   <button id="btnClose" class="window-action" type="button" aria-label="Close" data-i18n-aria-label="close">×</button>
  </div>
 </nav>
-<div class="quick-layout" id="quickLayout"><main id="quickMain" class="animated-gradient-bg">
-<section class="quick-page active" id="quickPagePower" aria-label="ShadowPlay">
- <div class="hero-section"><div class="hero-container">
-  <h1 class="hero-title" data-i18n="quickPowerHeading">Control ShadowPlay</h1>
-  <h2 class="animated-text-gradient" data-i18n="quickPowerIntro">Turn ShadowPlay on or off in one place.</h2>
-  <div class="obt3-banner quick-power-card">
-   <span class="obt3-corner c1" aria-hidden="true"></span><span class="obt3-corner c2" aria-hidden="true"></span><span class="obt3-corner c3" aria-hidden="true"></span><span class="obt3-corner c4" aria-hidden="true"></span>
-   <div class="obt3-runway" aria-hidden="true"><span></span></div>
-   <div class="obt3-inner">
-    <div class="obt3-head"><span class="obt3-tag" data-i18n="quickPowerLabel">SHADOWPLAY STATUS</span><h2 class="obt3-title" id="quickPowerState" data-i18n="connecting">CONNECTING</h2></div>
-    <p id="quickPowerNote" class="obt3-sub" data-i18n="quickPowerExplain">Controls the selected overlay system.</p>
-    <button type="button" class="obt3-dl" id="quickPowerToggle" disabled data-i18n="quickPowerOn">TURN ON</button>
-    <div style="margin:16px 0"><div class="setting-line"><div><h2>Overlay UI</h2><p id="overlayUiHint">Turn off the overlay to switch.</p></div><select id="overlayUi" aria-label="Overlay UI" aria-describedby="overlayUiHint" disabled style="background:#202020;color:#fff;border:1px solid #666;padding:8px 16px;font:inherit"><option value="legacy">Legacy</option><option value="next">NEXT</option></select></div></div>
-    <div class="obt3-meta"><span id="quickEngineStatus" data-i18n="quickRuntimeUnknown">Checking local services…</span><button type="button" class="btn-secondary" id="quickOpenOverlay" data-i18n="openOverlay">OPEN OVERLAY</button></div>
-   </div>
+<div class="quick-layout" id="quickLayout"><main id="quickMain" class="launcher-main">
+<section class="quick-page active" id="quickPagePower" aria-label="NEXT Launcher">
+ <div class="page-body"><div class="power-content">
+  <h1 class="page-heading" data-i18n="quickPowerHeading">NEXT Launcher</h1>
+  <h2 class="page-intro" data-i18n="quickPowerIntro">Manage your overlay and local services in one place.</h2>
+  <div class="quick-power-card">
+    <div class="control-row">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>
+      <div><h2 id="quickPowerState" data-i18n="connecting">Connecting</h2>
+        <p id="quickPowerNote" data-i18n="quickRuntimeUnknown"></p></div>
+      <button type="button" id="quickPowerToggle" disabled aria-describedby="quickPowerState" data-i18n="quickPowerOn">TURN ON</button>
+    </div>
+    <div class="control-row">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h18v13H3zM8 21h8m-4-4v4M6 7h6v5H6z"/></svg>
+      <div><h2 id="pickerTitle" data-i18n="pickerTitle">Overlay UI</h2>
+        <p id="overlayUiHint" data-i18n="pickerLocked">Turn off the overlay to switch.</p></div>
+      <select id="overlayUi" aria-labelledby="pickerTitle" aria-describedby="overlayUiHint" disabled><option value="legacy">Legacy</option><option value="next">NEXT</option></select>
+    </div>
+    <div class="control-row">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>
+      <div><h2 data-i18n="serviceTitle">Overlay service</h2>
+        <p id="quickEngineStatus" data-i18n="quickRuntimeUnknown"></p></div>
+      <button type="button" id="quickOpenOverlay" data-i18n="openOverlay">Open overlay</button>
+    </div>
   </div>
   <p class="launcher-note" data-i18n="quickPowerCaution">Power status comes from saved settings; it does not guarantee recording or injection is ready.</p>
  </div></div>
 </section>
 <section class="quick-page" id="quickPageCore" aria-label="Core modules"><div class="launcher-section">
- <div class="section-header"><h1 class="section-title" data-i18n="quickCoreTab">Core modules</h1><p class="section-subtitle" data-i18n="quickCoreIntro">Built-in components powering ShadowPlay NEXT.</p></div>
+ <div class="page-header"><h1 class="page-heading" data-i18n="quickCoreTab">Core modules</h1><p class="page-intro" data-i18n="quickCoreIntro">Built-in components powering NEXT.</p></div>
  <p class="launcher-note" data-i18n="quickServerCatalogPending">Module details are bundled; server catalog is not connected yet.</p>
  <div class="quick-module-grid" id="quickCoreGrid" data-catalog-source="bundled-fallback" data-runtime-source="local-launcher">
-          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Container">
+          <article class="quick-module" data-lifecycle="suite-managed" data-module="Container">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">▣</span>
               <div class="quick-module-copy">
@@ -53,7 +63,7 @@
             </div>
             <p class="quick-module-description" data-i18n="quickDescContainer">NEXT Container</p>
           </article>
-          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Overlay">
+          <article class="quick-module" data-lifecycle="suite-managed" data-module="Overlay">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">▤</span>
               <div class="quick-module-copy">
@@ -64,7 +74,7 @@
             </div>
             <p class="quick-module-description" data-i18n="quickDescOverlay">On-Screen Control</p>
           </article>
-          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="NodeApi">
+          <article class="quick-module" data-lifecycle="suite-managed" data-module="NodeApi">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">⌘</span>
               <div class="quick-module-copy">
@@ -75,7 +85,7 @@
             </div>
             <p class="quick-module-description" data-i18n="quickDescNodeApi">NEXT ShadowPlay</p>
           </article>
-          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Capture">
+          <article class="quick-module" data-lifecycle="suite-managed" data-module="Capture">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">◉</span>
               <div class="quick-module-copy">
@@ -86,7 +96,7 @@
             </div>
             <p class="quick-module-description" data-i18n="quickDescCapture">NVIDIA Capture</p>
           </article>
-          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Graphics">
+          <article class="quick-module" data-lifecycle="suite-managed" data-module="Graphics">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">▧</span>
               <div class="quick-module-copy">
@@ -97,7 +107,7 @@
             </div>
             <p class="quick-module-description" data-i18n="quickDescGraphics">NVIDIA Graphics</p>
           </article>
-          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Helper">
+          <article class="quick-module" data-lifecycle="suite-managed" data-module="Helper">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">⌨</span>
               <div class="quick-module-copy">
@@ -108,7 +118,7 @@
             </div>
             <p class="quick-module-description" data-i18n="quickDescHelper">ShadowPlay Helper</p>
           </article>
-          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Adapter">
+          <article class="quick-module" data-lifecycle="suite-managed" data-module="Adapter">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">⌁</span>
               <div class="quick-module-copy">
@@ -119,7 +129,7 @@
             </div>
             <p class="quick-module-description" data-i18n="quickDescAdapter">OSC Adapter</p>
           </article>
-          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Hook">
+          <article class="quick-module" data-lifecycle="suite-managed" data-module="Hook">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">⚙</span>
               <div class="quick-module-copy">
@@ -130,7 +140,7 @@
             </div>
             <p class="quick-module-description" data-i18n="quickDescHook">Duluka Hook</p>
           </article>
-          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Ansel">
+          <article class="quick-module" data-lifecycle="suite-managed" data-module="Ansel">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">✧</span>
               <div class="quick-module-copy">
@@ -141,7 +151,7 @@
             </div>
             <p class="quick-module-description" data-i18n="quickDescAnsel">Ansel Adapter</p>
           </article>
-          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Ffmpeg">
+          <article class="quick-module" data-lifecycle="suite-managed" data-module="Ffmpeg">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">▦</span>
               <div class="quick-module-copy">
@@ -152,7 +162,7 @@
             </div>
             <p class="quick-module-description" data-i18n="quickDescFfmpeg">FFmpeg</p>
           </article>
-          <article class="quick-module feature-card" data-lifecycle="suite-managed" data-module="Config">
+          <article class="quick-module" data-lifecycle="suite-managed" data-module="Config">
             <div class="quick-module-head">
               <span class="quick-module-icon" aria-hidden="true">▥</span>
               <div class="quick-module-copy">
@@ -166,15 +176,15 @@
  </div><p class="launcher-note" data-i18n="quickStatusNotice">Core status is a local runtime snapshot.</p></div>
 </section>
 <section class="quick-page" id="quickPageAddons" aria-label="Add-ons"><div class="launcher-section">
- <div class="section-header"><h1 class="section-title" data-i18n="quickAddonTab">Add-ons</h1><p class="section-subtitle" data-i18n="quickAddonIntro">Optional components, media dependencies and launcher themes.</p></div>
- <div class="feature-card launcher-empty"><h2 data-i18n="quickAddonEmpty">No add-on modules installed</h2><p data-i18n="quickAddonEmptyDetail">Only core modules are listed for now. Optional modules will appear here when supported.</p></div>
+ <div class="page-header"><h1 class="page-heading" data-i18n="quickAddonTab">Add-ons</h1><p class="page-intro" data-i18n="quickAddonIntro">Optional components, media dependencies and launcher themes.</p></div>
+ <div class="launcher-empty"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2 2 7l10 5 10-5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><h2 data-i18n="quickAddonEmpty">No add-on modules installed</h2><p data-i18n="quickAddonEmptyDetail">Only core modules are listed for now. Optional modules will appear here when supported.</p></div>
  <p class="launcher-note" data-i18n="quickAddonLifecycle">Add-ons are independent, optional modules. Future supported add-ons can be enabled, disabled and removed individually.</p></div>
 </section></main></div>
   <div class="workspace">
     <aside class="sidebar">
       <div class="sidebar-top">
         <span class="section-cap" data-i18n="workspace">WORKSPACE</span>
-        <div class="sidebar-product">SHADOWPLAY<span> / NEXT</span></div>
+        <div class="sidebar-product">NEXT<span> / LAUNCHER</span></div>
       </div>
       <div class="sidebar-nav" role="navigation" aria-label="Command Center">
         <button type="button" class="side-link active" id="navOverview" aria-current="page" data-i18n-aria-label="navOverview"><span class="nav-glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></span><span data-i18n="navOverview">Overview</span><span class="nav-arrow" aria-hidden="true">›</span></button>
@@ -357,7 +367,7 @@
           <div class="settings-grid">
             <div class="settings-card">
               <span class="mini-index" data-i18n="overlayInGame">Overlay In-game</span>
-              <div class="setting-line"><div><h2>NVIDIA ShadowPlay</h2><p data-i18n="featureDescription">Turn the selected overlay engine on or off.</p></div><span class="toggle" id="tglOverlay" role="switch" aria-label="Overlay enabled" data-i18n-aria-label="overlayEnabled" aria-checked="false" tabindex="0"></span></div>
+              <div class="setting-line"><div><h2>NEXT Overlay</h2><p data-i18n="featureDescription">Turn the selected overlay engine on or off.</p></div><span class="toggle" id="tglOverlay" role="switch" aria-label="Overlay enabled" data-i18n-aria-label="overlayEnabled" aria-checked="false" tabindex="0"></span></div>
 
             </div>
           </div>

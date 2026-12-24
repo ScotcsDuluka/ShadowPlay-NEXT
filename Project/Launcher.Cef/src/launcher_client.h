@@ -31,7 +31,7 @@ class LauncherClient : public CefClient,
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
 
   bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
-                                CefProcessId source_process,
+                                CefRefPtr<CefFrame> frame, CefProcessId source_process,
                                 CefRefPtr<CefProcessMessage> message) override;
 
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
@@ -59,7 +59,7 @@ class LauncherClient : public CefClient,
   CefRefPtr<LauncherQueryHandler> query_handler_;
 
   IMPLEMENT_REFCOUNTING(LauncherClient);
-  DISALLOW_COPY_AND_ASSIGN(LauncherClient);
+  LauncherClient(const LauncherClient&) = delete; void operator=(const LauncherClient&) = delete;
 };
 
 #endif  // LAUNCHER_CLIENT_H_

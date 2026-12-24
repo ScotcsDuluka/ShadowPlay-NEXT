@@ -9,7 +9,7 @@ use std::{
 // Session 0 service shares only ProgramData with the desktop user. The default
 // ACLs there let each side read the other's files and only their creator write,
 // so every file has one writer: the service log and the user-side log are
-// different files. The Launcher, the OSC host and the NodeAPI shims use the same
+// different files. The Launcher, OSC host and NEXT Overlay Backend use the same
 // roots (settings under %APPDATA%, caches and logs under %LOCALAPPDATA%).
 // SHADOWPLAY_NEXT_DATA=<dir> replaces the system roots with <dir>\ProgramData and
 // <dir>\Local (tests and sandboxes).

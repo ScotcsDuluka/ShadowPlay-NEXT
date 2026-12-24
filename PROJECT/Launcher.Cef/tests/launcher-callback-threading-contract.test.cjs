@@ -164,7 +164,12 @@ function drain() { return new Promise(resolve => setImmediate(resolve)); }
 
 test('late onSuccess AFTER timeout+cancel is fully inert: no re-resolve, no re-render, no new command', async () => {
   const h = harness({ silentCommands: ['LAUNCHER_OPEN_OVERLAY'] });
-  await drain(); // GET_STATE + SET_LANGUAGE answered normally
+  // The fake timer queue is separate from the Promise microtasks.
+  h.advance(0); // GET_STATE and GET_LANGUAGE responses
+  await drain(); // GET_LANGUAGE schedules SET_LANGUAGE
+  h.advance(0);
+  await drain();
+  assert.equal(h.pending.size, 0, 'startup queries completed before timeout test');
   h.elements.btnOpenOverlay.click();
   h.advance(35000);
   await drain();

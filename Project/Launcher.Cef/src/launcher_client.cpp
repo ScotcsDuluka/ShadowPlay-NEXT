@@ -31,7 +31,7 @@ class FnTask : public CefTask {
   IMPLEMENT_REFCOUNTING(FnTask);
 };
 
-void PostUiTask(const std::function<void()>& fn, int64 delay_ms = 0) {
+void PostUiTask(const std::function<void()>& fn, int64_t delay_ms = 0) {
   CefRefPtr<FnTask> task(new FnTask(fn));
   if (delay_ms > 0) {
     CefPostDelayedTask(TID_UI, task.get(), delay_ms);
@@ -76,15 +76,16 @@ LauncherClient::LauncherClient(const LauncherLaunchParams* params,
 LauncherClient::~LauncherClient() {}
 
 bool LauncherClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
-                                              CefProcessId source_process,
+                                              CefRefPtr<CefFrame> frame, CefProcessId source_process,
                                               CefRefPtr<CefProcessMessage> message) {
-  return router_->OnProcessMessageReceived(browser, source_process, message);
+  return router_->OnProcessMessageReceived(browser, frame, source_process, message);
 }
 
 void LauncherClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
   CEF_REQUIRE_UI_THREAD();
   browser_ = browser;
   active_client_ = this;
+  launcherwin::AttachBrowserWindow(browser->GetHost()->GetWindowHandle());
   launcherutil::LogLine("browser object created");
   if (params_->native_intro)
     launcherintro::Start(host_wnd_, browser->GetHost()->GetWindowHandle(),
@@ -110,7 +111,7 @@ void LauncherClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   CEF_REQUIRE_UI_THREAD();
   router_->OnBeforeClose(browser);
   if (browser_.get() && browser_->IsSame(browser)) {
-    browser_ = NULL;
+    browser_ = nullptr;
   }
   if (active_client_ == this) active_client_ = NULL;
   launcherutil::LogLine("browser closed - quitting message loop");

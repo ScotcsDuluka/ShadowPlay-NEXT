@@ -79,7 +79,7 @@ test('top navigation retains window and Launcher controls without the old sideba
                     'launcherLanguage','btnMin','btnClose']) {
     assert.match(titlebar,new RegExp('id="'+id+'"'));
   }
-  assert.match(html,/<h1\b[^>]*data-i18n="quickPowerHeading"[^>]*>Control ShadowPlay<\/h1>/);
+  assert.match(html,/<h1\b[^>]*data-i18n="quickPowerHeading"[^>]*>NEXT Launcher<\/h1>/);
 });
 
 test('navigation only changes views and leaves native controls intact',()=>{

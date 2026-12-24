@@ -1,0 +1,33 @@
+{
+  "revision": 56,
+  "schemaVersion": 1,
+  "values": {
+    "hotkeys": {
+      "DVRToggle": [],
+      "FPS": [],
+      "MicToggle": [],
+      "ModsUI": [],
+      "OpenShare": [
+        18,
+        90
+      ],
+      "RecordSave": [],
+      "RecordToggle": [],
+      "Screenshot": []
+    },
+    "locale": "en_US",
+    "notifierAppearance": {
+      "animation": "slide",
+      "colors": {
+        "normal": null,
+        "off": null,
+        "on": null,
+        "primary": null,
+        "secondary": null,
+        "text": null
+      },
+      "slots": 1
+    },
+    "theme": "dark"
+  }
+}

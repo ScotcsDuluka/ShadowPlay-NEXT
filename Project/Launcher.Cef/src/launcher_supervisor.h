@@ -4,7 +4,7 @@
 //     session) started if missing; the NEXT Container service is installed
 //     separately and never started from here;
 //   - ENGINE OVERLAY chain (config Overlay.EngineOverlayMode=true):
-//     NEXT Container User owns the Node API on :59011 and NEXT OSC on :59013;
+//     NEXT Container User owns NEXT Overlay Backend on :59015 and NEXT OSC on :59013;
 //   - 1s status poll (Overlay API / Notifier API / NVIDIA API dots +
 //     Flags\Ready) pushed to the page;
 //   - config toggles Overlay.UseOverlayEnabled / Overlay.EngineOverlayMode
@@ -35,7 +35,8 @@ struct LauncherModuleStates {
   LauncherModuleState capture{true};
   LauncherModuleState graphics{true};
   LauncherModuleState overlay{true};
-  LauncherModuleState node_api{true};
+  LauncherModuleState node_api{true}; // actual NEXT Backend
+  LauncherModuleState overlay_helper{true};
   LauncherModuleState container{true};
   LauncherModuleState adapter{true};
   LauncherModuleState hook;
@@ -51,10 +52,10 @@ struct LauncherState {
   bool overlay_ready = false; // Flags\Ready marker exists
   bool notifier = false;      // "NVIDIA Notifier" running
   bool container = false;     // "NEXT Container User" (per-user owner) running
-  bool web_helper = false;    // "NEXT WBHelper" running
+  bool web_helper = false;    // NEXT Overlay Backend and Helper are healthy
   bool cef_overlay = false;   // "NVIDIA Share" running (any lane)
   bool overlay_enabled = false;  // config Overlay.UseOverlayEnabled
-  bool engine_overlay = false;   // config Overlay.EngineOverlayMode
+  bool engine_overlay = true;    // sole CEF128 lane
   LauncherModuleStates modules;
 
   std::string ToJson() const;

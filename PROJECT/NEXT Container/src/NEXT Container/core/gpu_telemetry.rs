@@ -1543,7 +1543,7 @@ mod tests {
                 .unwrap();
         });
 
-        super::super::post_node_events(address, event).unwrap();
+        super::super::post_overlay_events(address, event).unwrap();
         endpoint.join().unwrap();
     }
 

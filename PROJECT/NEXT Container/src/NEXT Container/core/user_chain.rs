@@ -1,7 +1,7 @@
-//! Per-user owner of the OSC chain: Web Helper (NodeAPI :59011), the OSC host and
-//! the hotkey helper. The LocalService container runs in Session 0 and must never
-//! start window-owning processes, so this runtime follows OSC.Enabled from the
-//! desktop session the same way the legacy C# watchdog did (NEXT Container.cs).
+//! Per-user owner of the independent NEXT Overlay chain: Backend (:59015),
+//! Helper (:59014), the OSC host and the hotkey helper.
+//! The LocalService container runs in Session 0 and must never start window-owning
+//! processes, so this runtime follows OSC.Enabled from the desktop session.
 use super::{
     logging,
     overlay::OverlayPower,
@@ -23,29 +23,55 @@ use std::{
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Worker {
-    WebHelper,
+    NextOverlayBackend,
+    NextOverlayHelper,
     OscHost,
     HotkeyHelper,
 }
-const ORDER: [Worker; 3] = [Worker::WebHelper, Worker::OscHost, Worker::HotkeyHelper];
+const ORDER: [Worker; 4] = [
+    Worker::NextOverlayBackend,
+    Worker::NextOverlayHelper,
+    Worker::OscHost,
+    Worker::HotkeyHelper,
+];
 
 impl Worker {
     fn label(self) -> &'static str {
         match self {
-            Self::WebHelper => "Web Helper",
-            Self::OscHost => "NEXT OSC",
+            Self::NextOverlayBackend => "NEXT Overlay Backend",
+            Self::NextOverlayHelper => "NEXT Overlay Helper",
+            Self::OscHost => "NEXT OSC128",
             Self::HotkeyHelper => "NEXT SPHelper",
         }
     }
     // Fixed owner slot under the app root; nothing from config or IPC reaches a child.
     fn path(self, root: &Path) -> PathBuf {
-        let (folders, file) = match self {
-            Self::WebHelper => (
-                ["Overlay On-Screen Control", "NEXT WBHelper"],
-                "NEXT WBHelper.exe",
+        let (folders, file): ([&str; 5], &str) = match self {
+            Self::NextOverlayBackend => (
+                [
+                    "Overlay On-Screen Control",
+                    "OSC",
+                    "NEXT Overlay",
+                    "Backend",
+                    "NEXT Backend",
+                ],
+                "NEXT Backend.exe",
             ),
-            Self::OscHost => (["Overlay On-Screen Control", "NEXT OSC73"], "NEXT OSC.exe"),
-            Self::HotkeyHelper => (["NEXT Container", ""], "NEXT SPHelper.exe"),
+            Self::NextOverlayHelper => (
+                [
+                    "Overlay On-Screen Control",
+                    "OSC",
+                    "NEXT Overlay",
+                    "NEXT Helper",
+                    "",
+                ],
+                "NEXT Helper.exe",
+            ),
+            Self::OscHost => (
+                ["Overlay On-Screen Control", "NEXT OSC128", "", "", ""],
+                "NEXT OSC128.exe",
+            ),
+            Self::HotkeyHelper => (["NEXT Container", "", "", "", ""], "NEXT SPHelper.exe"),
         };
         let mut path = root.to_path_buf();
         for folder in folders.into_iter().filter(|f| !f.is_empty()) {
@@ -66,20 +92,26 @@ pub(crate) enum Event {
 }
 
 pub(crate) struct Chain {
-    workers: [Supervisor; 3],
+    workers: [Supervisor; 4],
     running: bool,
-    // Set once NodeAPI answered health; the presenter and helper wait for it so
-    // the page never boots against a closed port.
-    node_seen: bool,
+    // Keep the UI host behind the independent Backend and Helper.
+    backend_seen: bool,
+    helper_seen: bool,
     power: Option<OverlayPower>,
 }
 
 impl Chain {
     pub(crate) fn new() -> Self {
         Self {
-            workers: [Supervisor::new(), Supervisor::new(), Supervisor::new()],
+            workers: [
+                Supervisor::new(),
+                Supervisor::new(),
+                Supervisor::new(),
+                Supervisor::new(),
+            ],
             running: false,
-            node_seen: false,
+            backend_seen: false,
+            helper_seen: false,
             power: None,
         }
     }
@@ -93,35 +125,54 @@ impl Chain {
         health: impl FnMut(Worker) -> Health,
     ) -> io::Result<Vec<Event>> {
         let mut events = Vec::new();
-        if self.power != Some(power) {
+        let power_changed = self.power != Some(power);
+        if power_changed {
             self.power = Some(power);
             events.push(Event::Power(power));
         }
         if power != OverlayPower::On {
             // Unavailable is treated as off; stop in reverse order so the presenter goes first.
-            if self.running {
+            if self.running || (power_changed && power == OverlayPower::Off) {
                 for (index, worker) in ORDER.into_iter().enumerate().rev() {
-                    self.workers[index].stop()?;
-                    events.push(Event::Stopped(worker));
+                    if power == OverlayPower::Off {
+                        self.workers[index].stop_for_power_off()?;
+                    } else {
+                        self.workers[index].stop()?;
+                    }
+                    if self.running {
+                        events.push(Event::Stopped(worker));
+                    }
                 }
                 self.running = false;
-                self.node_seen = false;
+                self.backend_seen = false;
+                self.helper_seen = false;
             }
             return Ok(events);
         }
         self.running = true;
         let (mut command, mut health) = (command, health);
-        let node = health(Worker::WebHelper);
-        self.node_seen |= matches!(node, Health::Ready);
+        let backend = health(Worker::NextOverlayBackend);
+        self.backend_seen |= matches!(backend, Health::Ready);
+        let helper = if self.backend_seen {
+            health(Worker::NextOverlayHelper)
+        } else {
+            Health::Unknown
+        };
+        self.helper_seen |= matches!(helper, Health::Ready);
         for (index, worker) in ORDER.into_iter().enumerate() {
-            if worker != Worker::WebHelper && !self.node_seen {
+            if matches!(worker, Worker::NextOverlayHelper | Worker::HotkeyHelper)
+                && !self.backend_seen
+            {
+                continue;
+            }
+            if matches!(worker, Worker::OscHost | Worker::HotkeyHelper) && !self.helper_seen {
                 continue;
             }
             let mut launch = command(worker);
-            let verdict = if worker == Worker::WebHelper {
-                node
-            } else {
-                health(worker)
+            let verdict = match worker {
+                Worker::NextOverlayBackend => backend,
+                Worker::NextOverlayHelper => helper,
+                _ => health(worker),
             };
             match self.workers[index].tick(now, verdict, &mut launch) {
                 Ok(Tick::Started(pid)) => events.push(Event::Started(worker, pid)),
@@ -137,18 +188,32 @@ impl Chain {
     }
 }
 
-const NODE_API: SocketAddr = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 59011));
+const NEXT_OVERLAY_BACKEND: SocketAddr =
+    SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 59015));
+const NEXT_OVERLAY_HELPER: SocketAddr =
+    SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 59014));
 // OSC.json "toggle" of the staged layout. Liveness only: under CBT1 the port
 // answers 409 to toggle requests and still proves the host is alive.
 const OSC_TOGGLE_PORT: u16 = 59013;
-const HEALTH_PATH: &str = "/Backend/v.1.0/health";
-// Same budgets as the legacy watchdog: 3 s node health, short liveness connect.
+const NEXT_OVERLAY_HEALTH_PATH: &str = "/health";
+// The Overlay health contract is loopback-only and bounded.
 const HEALTH_BUDGET: Duration = Duration::from_secs(3);
+const STARTUP_HEALTH_BUDGET: Duration = Duration::from_millis(200);
+const STARTUP_POLL: Duration = Duration::from_millis(150);
+const IDLE_POLL: Duration = Duration::from_secs(1);
+const STARTUP_FAST_WINDOW: Duration = Duration::from_secs(15);
 const CONNECT_BUDGET: Duration = Duration::from_millis(500);
 
-// Some(true) = HTTP 200, Some(false) = the service answered otherwise or nobody
-// listens on loopback, None = no verdict within the budget (never a failure).
-pub(super) fn http_ready(addr: SocketAddr, path: &str, budget: Duration) -> Option<bool> {
+// A matching service identity is required; an unrelated listener returning
+// HTTP 200 must never satisfy the Backend/Helper dependency gate.
+const MAX_HEALTH_RESPONSE_BYTES: usize = 4096;
+
+pub(super) fn http_ready(
+    addr: SocketAddr,
+    path: &str,
+    expected_service: &str,
+    budget: Duration,
+) -> Option<bool> {
     let mut socket = match TcpStream::connect_timeout(&addr, CONNECT_BUDGET.min(budget)) {
         Ok(socket) => socket,
         Err(e)
@@ -170,8 +235,9 @@ pub(super) fn http_ready(addr: SocketAddr, path: &str, budget: Duration) -> Opti
         addr.port()
     )
     .ok()?;
+
     let deadline = Instant::now() + budget;
-    let (mut head, mut block, mut reset) = (Vec::new(), [0u8; 256], false);
+    let (mut response, mut block, mut reset) = (Vec::new(), [0u8; 512], false);
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
@@ -180,8 +246,7 @@ pub(super) fn http_ready(addr: SocketAddr, path: &str, budget: Duration) -> Opti
         socket.set_read_timeout(Some(left)).ok()?;
         let n = match socket.read(&mut block) {
             Ok(n) => n,
-            // A server that closes with request data still unread resets the
-            // link; whatever reached us first is still its answer.
+            // Preserve a complete response if the peer resets after writing it.
             Err(e)
                 if matches!(
                     e.kind(),
@@ -196,24 +261,34 @@ pub(super) fn http_ready(addr: SocketAddr, path: &str, budget: Duration) -> Opti
         if n == 0 {
             break;
         }
-        head.extend_from_slice(&block[..n]);
-        if let Some(verdict) = std::str::from_utf8(&head).ok().and_then(status_verdict) {
-            return Some(verdict);
-        }
-        if head.len() > 1024 {
-            return None;
+        response.extend_from_slice(&block[..n]);
+        if response.len() > MAX_HEALTH_RESPONSE_BYTES {
+            return Some(false);
         }
     }
-    match std::str::from_utf8(&head).ok().and_then(status_verdict) {
-        Some(verdict) => Some(verdict),
-        // The listener accepted the connection but sent no status line.
-        None if reset => Some(false),
-        None => None,
+
+    let response = match std::str::from_utf8(&response) {
+        Ok(response) => response,
+        Err(_) => return Some(false),
+    };
+    let Some((headers, body)) = response.split_once("\r\n\r\n") else {
+        return if reset { Some(false) } else { None };
+    };
+    if status_verdict(headers) != Some(true) {
+        return Some(false);
     }
+    let Ok(payload) = serde_json::from_str::<serde_json::Value>(body) else {
+        return Some(false);
+    };
+    Some(
+        payload.get("ok").and_then(serde_json::Value::as_bool) == Some(true)
+            && payload.get("service").and_then(serde_json::Value::as_str) == Some(expected_service),
+    )
 }
 
-fn status_verdict(head: &str) -> Option<bool> {
-    head.lines()
+fn status_verdict(headers: &str) -> Option<bool> {
+    headers
+        .lines()
         .next()?
         .split_whitespace()
         .nth(1)
@@ -404,7 +479,12 @@ pub(crate) fn run() -> io::Result<()> {
             Arc::new(move |message| {
                 let _ = logging::write(&api_paths, api_logging, &format!("[api] {message}"));
             }),
-            Arc::new(super::api::publish_node_events),
+            Arc::new(super::api::publish_overlay_events),
+            paths
+                .local
+                .as_ref()
+                .unwrap_or(&paths.shared)
+                .join("OBS.config.json"),
         )
     });
     match &api {
@@ -412,41 +492,63 @@ pub(crate) fn run() -> io::Result<()> {
         Err(e) => log(format!("control API not started: {e}"))?,
     }
     let command = |worker: Worker| {
-        let path = if worker == Worker::OscHost && OverlayPower::next_ui(&paths) {
-            paths
-                .root
-                .join("Overlay On-Screen Control")
-                .join("NEXT OSC128")
-                .join("NEXT OSC128.exe")
-        } else {
-            worker.path(&paths.root)
-        };
+        let path = worker.path(&paths.root);
         let mut command = Command::new(&path);
         command
             .current_dir(path.parent().unwrap_or(&paths.root))
             .creation_flags(0x08000000);
+        if matches!(
+            worker,
+            Worker::NextOverlayBackend | Worker::NextOverlayHelper
+        ) {
+            command.env("NEXT_OVERLAY_CONTROL_TOKEN_FILE", paths.control_token());
+        }
         command
     };
-    let health = |worker: Worker| match worker {
-        Worker::WebHelper => match http_ready(NODE_API, HEALTH_PATH, HEALTH_BUDGET) {
-            Some(true) => Health::Ready,
-            Some(false) => Health::Failed,
-            None => Health::Unknown,
-        },
-        Worker::OscHost => port_open(OSC_TOGGLE_PORT),
-        Worker::HotkeyHelper => Health::Unknown,
-    };
-    let (mut command, mut health) = (command, health);
     let (mut chain, mut reported) = (Chain::new(), None::<String>);
+    let mut fast_until = None::<Instant>;
     loop {
-        thread::park_timeout(Duration::from_secs(1));
+        // Read persisted power before any health work; startup has no initial
+        // sleep. Only a new enable receives the bounded fast readiness window.
+        let now = Instant::now();
+        let power = OverlayPower::read(&paths);
+        if power != OverlayPower::On {
+            fast_until = None;
+        } else if chain.power != Some(power) {
+            fast_until = Some(now + STARTUP_FAST_WINDOW);
+        }
+        let fast = fast_until.is_some_and(|deadline| now < deadline) && !chain.helper_seen;
+        let budget = if fast { STARTUP_HEALTH_BUDGET } else { HEALTH_BUDGET };
+        let health = |worker: Worker| match worker {
+            Worker::NextOverlayBackend => {
+                match http_ready(
+                    NEXT_OVERLAY_BACKEND,
+                    NEXT_OVERLAY_HEALTH_PATH,
+                    "NEXT Backend",
+                    budget,
+                ) {
+                    Some(true) => Health::Ready,
+                    Some(false) => Health::Failed,
+                    None => Health::Unknown,
+                }
+            }
+            Worker::NextOverlayHelper => {
+                match http_ready(
+                    NEXT_OVERLAY_HELPER,
+                    NEXT_OVERLAY_HEALTH_PATH,
+                    "NEXT Helper",
+                    budget,
+                ) {
+                    Some(true) => Health::Ready,
+                    Some(false) => Health::Failed,
+                    None => Health::Unknown,
+                }
+            }
+            Worker::OscHost => port_open(OSC_TOGGLE_PORT),
+            Worker::HotkeyHelper => Health::Unknown,
+        };
         // A failing log sink must never take the chain down with it.
-        match chain.tick(
-            Instant::now(),
-            OverlayPower::read(&paths),
-            &mut command,
-            &mut health,
-        ) {
+        match chain.tick(now, power, &command, health) {
             Ok(events) => {
                 reported = None;
                 for event in events {
@@ -461,6 +563,10 @@ pub(crate) fn run() -> io::Result<()> {
                 }
             }
         }
+        // Keep steady state unchanged: no permanent high-frequency polling.
+        let pending = power == OverlayPower::On && !chain.helper_seen
+            && fast_until.is_some_and(|deadline| Instant::now() < deadline);
+        thread::park_timeout(if pending { STARTUP_POLL } else { IDLE_POLL });
     }
 }
 
@@ -516,9 +622,29 @@ mod tests {
         }
     }
 
-    // NodeAPI answered; the presenter and helper may launch.
-    fn node_ready(worker: Worker) -> Health {
-        if worker == Worker::WebHelper {
+    // The Backend answered; downstream Overlay workers may launch.
+    fn backend_ready(worker: Worker) -> Health {
+        if worker == Worker::NextOverlayBackend {
+            Health::Ready
+        } else {
+            Health::Unknown
+        }
+    }
+    fn backend_and_helper_ready(worker: Worker) -> Health {
+        if matches!(
+            worker,
+            Worker::NextOverlayBackend | Worker::NextOverlayHelper
+        ) {
+            Health::Ready
+        } else {
+            Health::Unknown
+        }
+    }
+    fn chain_ready(worker: Worker) -> Health {
+        if matches!(
+            worker,
+            Worker::NextOverlayBackend | Worker::NextOverlayHelper
+        ) {
             Health::Ready
         } else {
             Health::Unknown
@@ -550,25 +676,41 @@ mod tests {
     fn chain_follows_power_and_stops_in_reverse_order() {
         let (mut chain, now) = (Chain::new(), Instant::now());
         let off = chain
-            .tick(now, OverlayPower::Off, |_| fixture(), node_ready)
+            .tick(now, OverlayPower::Off, |_| fixture(), backend_ready)
             .unwrap();
         assert!(matches!(off.as_slice(), [Event::Power(OverlayPower::Off)]));
         let on = chain
-            .tick(now, OverlayPower::On, |_| fixture(), node_ready)
+            .tick(now, OverlayPower::On, |_| fixture(), chain_ready)
             .unwrap();
-        assert_eq!(labels(&on), ["Web Helper", "NEXT OSC", "NEXT SPHelper"]);
+        assert_eq!(
+            labels(&on),
+            [
+                "NEXT Overlay Backend",
+                "NEXT Overlay Helper",
+                "NEXT OSC128",
+                "NEXT SPHelper"
+            ]
+        );
         let signals: Vec<_> = started(&on).into_iter().map(Signal::open).collect();
-        assert_eq!(signals.len(), 3);
+        assert_eq!(signals.len(), 4);
         let off = chain
-            .tick(now, OverlayPower::Off, |_| fixture(), node_ready)
+            .tick(now, OverlayPower::Off, |_| fixture(), chain_ready)
             .unwrap();
-        assert_eq!(labels(&off), ["NEXT SPHelper", "NEXT OSC", "Web Helper"]);
+        assert_eq!(
+            labels(&off),
+            [
+                "NEXT SPHelper",
+                "NEXT OSC128",
+                "NEXT Overlay Helper",
+                "NEXT Overlay Backend"
+            ]
+        );
         assert!(
             signals.iter().all(Signal::exited),
             "owned children survived power off"
         );
         let idle = chain
-            .tick(now, OverlayPower::Off, |_| fixture(), node_ready)
+            .tick(now, OverlayPower::Off, |_| fixture(), chain_ready)
             .unwrap();
         assert!(
             idle.is_empty(),
@@ -577,29 +719,55 @@ mod tests {
     }
 
     #[test]
-    fn presenter_and_helper_wait_for_node_health() {
+    fn rapid_explicit_off_on_clears_previous_spawn_backoff() {
+        let (mut chain, now) = (Chain::new(), Instant::now());
+        let first = chain
+            .tick(now, OverlayPower::On, |_| fixture(), chain_ready)
+            .unwrap();
+        assert_eq!(started(&first).len(), 4);
+        let signals: Vec<_> = started(&first).into_iter().map(Signal::open).collect();
+        chain
+            .tick(now + Duration::from_millis(100), OverlayPower::Off, |_| fixture(), chain_ready)
+            .unwrap();
+        assert!(signals.iter().all(Signal::exited));
+        let next = chain
+            .tick(now + Duration::from_millis(200), OverlayPower::On, |_| fixture(), chain_ready)
+            .unwrap();
+        assert_eq!(started(&next).len(), 4, "explicit re-enable must not wait 30 seconds");
+        chain
+            .tick(now + Duration::from_millis(300), OverlayPower::Off, |_| fixture(), chain_ready)
+            .unwrap();
+    }
+
+    #[test]
+    fn helper_and_presenter_wait_for_backend_health() {
         let (mut chain, now) = (Chain::new(), Instant::now());
         let waiting = chain
             .tick(now, OverlayPower::On, |_| fixture(), |_| Health::Unknown)
             .unwrap();
-        assert_eq!(
-            labels(&waiting),
-            ["Web Helper"],
-            "presenter launched before NodeAPI answered"
-        );
+        assert_eq!(labels(&waiting), ["NEXT Overlay Backend"]);
         let later = chain
             .tick(
                 now + Duration::from_secs(1),
                 OverlayPower::On,
                 |_| fixture(),
-                node_ready,
+                backend_ready,
             )
             .unwrap();
-        assert_eq!(labels(&later), ["NEXT OSC", "NEXT SPHelper"]);
-        // A later NodeAPI outage keeps the running workers supervised.
+        assert_eq!(labels(&later), ["NEXT Overlay Helper"]);
+        let helper = chain
+            .tick(
+                now + Duration::from_secs(2),
+                OverlayPower::On,
+                |_| fixture(),
+                backend_and_helper_ready,
+            )
+            .unwrap();
+        assert_eq!(labels(&helper), ["NEXT OSC128", "NEXT SPHelper"]);
+        // A later Backend outage keeps the running workers supervised.
         let outage = chain
             .tick(
-                now + Duration::from_secs(61),
+                now + Duration::from_secs(62),
                 OverlayPower::On,
                 |_| fixture(),
                 |_| Health::Failed,
@@ -614,10 +782,10 @@ mod tests {
                 now + Duration::from_secs(62),
                 OverlayPower::Off,
                 |_| fixture(),
-                node_ready,
+                chain_ready,
             )
             .unwrap();
-        // Power off forgets the verdict: the next start waits for NodeAPI again.
+        // Power off forgets the verdict: the next start begins with Backend.
         let again = chain
             .tick(
                 now + Duration::from_secs(63),
@@ -626,14 +794,40 @@ mod tests {
                 |_| Health::Unknown,
             )
             .unwrap();
-        assert_eq!(labels(&again), ["Web Helper"]);
+        assert_eq!(labels(&again), ["NEXT Overlay Backend"]);
         chain
             .tick(
                 now + Duration::from_secs(64),
                 OverlayPower::Off,
                 |_| fixture(),
-                node_ready,
+                chain_ready,
             )
+            .unwrap();
+    }
+
+    #[test]
+    fn transient_unavailable_does_not_cancel_retry_backoff() {
+        let (mut chain, now) = (Chain::new(), Instant::now());
+        let first = chain
+            .tick(now, OverlayPower::On, |_| fixture(), chain_ready)
+            .unwrap();
+        assert_eq!(started(&first).len(), 4);
+        chain
+            .tick(now + Duration::from_millis(100), OverlayPower::Unavailable, |_| fixture(), chain_ready)
+            .unwrap();
+        let again = chain
+            .tick(now + Duration::from_millis(200), OverlayPower::On, |_| fixture(), chain_ready)
+            .unwrap();
+        assert!(started(&again).is_empty(), "unavailable config must not clear the retry");
+        chain
+            .tick(now + Duration::from_millis(300), OverlayPower::Off, |_| fixture(), chain_ready)
+            .unwrap();
+        let explicit = chain
+            .tick(now + Duration::from_millis(400), OverlayPower::On, |_| fixture(), chain_ready)
+            .unwrap();
+        assert_eq!(started(&explicit).len(), 4);
+        chain
+            .tick(now + Duration::from_millis(500), OverlayPower::Off, |_| fixture(), chain_ready)
             .unwrap();
     }
 
@@ -641,13 +835,21 @@ mod tests {
     fn unavailable_power_stops_a_running_chain() {
         let (mut chain, now) = (Chain::new(), Instant::now());
         let on = chain
-            .tick(now, OverlayPower::On, |_| fixture(), node_ready)
+            .tick(now, OverlayPower::On, |_| fixture(), chain_ready)
             .unwrap();
         let signals: Vec<_> = started(&on).into_iter().map(Signal::open).collect();
         let gone = chain
-            .tick(now, OverlayPower::Unavailable, |_| fixture(), node_ready)
+            .tick(now, OverlayPower::Unavailable, |_| fixture(), chain_ready)
             .unwrap();
-        assert_eq!(labels(&gone), ["NEXT SPHelper", "NEXT OSC", "Web Helper"]);
+        assert_eq!(
+            labels(&gone),
+            [
+                "NEXT SPHelper",
+                "NEXT OSC128",
+                "NEXT Overlay Helper",
+                "NEXT Overlay Backend"
+            ]
+        );
         assert!(signals.iter().all(Signal::exited));
     }
 
@@ -662,9 +864,9 @@ mod tests {
             }
         };
         let on = chain
-            .tick(t0, OverlayPower::On, launch, node_ready)
+            .tick(t0, OverlayPower::On, launch, chain_ready)
             .unwrap();
-        assert_eq!(started(&on).len(), 3);
+        assert_eq!(started(&on).len(), 4);
         let mut exited_at = None;
         for step in 1..200 {
             // The clock handed to the chain is synthetic; the fixture exits in real time.
@@ -674,7 +876,7 @@ mod tests {
                     t0 + Duration::from_millis(step * 20),
                     OverlayPower::On,
                     launch,
-                    node_ready,
+                    chain_ready,
                 )
                 .unwrap();
             if let Some(Event::Exited(worker, status)) =
@@ -692,7 +894,7 @@ mod tests {
                 exited_at + Duration::from_secs(1),
                 OverlayPower::On,
                 launch,
-                node_ready,
+                chain_ready,
             )
             .unwrap();
         assert!(
@@ -704,16 +906,16 @@ mod tests {
                 exited_at + RETRY_DELAY,
                 OverlayPower::On,
                 launch,
-                node_ready,
+                chain_ready,
             )
             .unwrap();
-        assert_eq!(labels(&again), ["NEXT OSC"]);
+        assert_eq!(labels(&again), ["NEXT OSC128"]);
         chain
             .tick(
                 exited_at + RETRY_DELAY + Duration::from_secs(1),
                 OverlayPower::Off,
                 launch,
-                node_ready,
+                chain_ready,
             )
             .unwrap();
     }
@@ -733,16 +935,20 @@ mod tests {
             }
         };
         let on = chain
-            .tick(now, OverlayPower::On, launch, node_ready)
+            .tick(now, OverlayPower::On, launch, chain_ready)
             .unwrap();
-        assert_eq!(labels(&on), ["Web Helper", "NEXT OSC"]);
+        assert_eq!(
+            labels(&on),
+            ["NEXT Overlay Backend", "NEXT Overlay Helper", "NEXT OSC128"]
+        );
         assert!(
             matches!(
                 on.as_slice(),
                 [
                     Event::Power(OverlayPower::On),
-                    _,
-                    _,
+                    Event::Started(Worker::NextOverlayBackend, _),
+                    Event::Started(Worker::NextOverlayHelper, _),
+                    Event::Started(Worker::OscHost, _),
                     Event::LaunchFailed(Worker::HotkeyHelper, _)
                 ]
             ),
@@ -753,7 +959,7 @@ mod tests {
                 now + Duration::from_secs(1),
                 OverlayPower::On,
                 launch,
-                node_ready,
+                chain_ready,
             )
             .unwrap();
         assert!(
@@ -765,13 +971,13 @@ mod tests {
                 now + Duration::from_secs(2),
                 OverlayPower::Off,
                 launch,
-                node_ready,
+                chain_ready,
             )
             .unwrap();
     }
 
     #[test]
-    fn http_health_verdicts() {
+    fn http_health_verdicts_require_the_expected_service_identity() {
         // The listener stays alive for the probe; only an answering server gets a thread.
         fn listener(
             answer: Option<&'static str>,
@@ -799,20 +1005,61 @@ mod tests {
             (addr, listener, worker)
         }
         let budget = Duration::from_millis(600);
-        let (ok, _keep, worker) = listener(Some(
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"ok\":true}",
-        ));
-        assert_eq!(http_ready(ok, "/Backend/v.1.0/health", budget), Some(true));
-        worker.unwrap().join().unwrap();
-        let (down, _keep, worker) = listener(Some("HTTP/1.1 503 Service Unavailable\r\n\r\n"));
+        let backend_response = concat!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n",
+            "{\"ok\":true,\"service\":\"NEXT Backend\",\"schemaVersion\":1}"
+        );
+        let (backend, _keep, worker) = listener(Some(backend_response));
         assert_eq!(
-            http_ready(down, "/Backend/v.1.0/health", budget),
+            http_ready(backend, "/health", "NEXT Backend", budget),
+            Some(true)
+        );
+        worker.unwrap().join().unwrap();
+
+        let helper_response = concat!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n",
+            "{\"ok\":true,\"service\":\"NEXT Helper\",\"backend\":\"NEXT Backend\"}"
+        );
+        let (helper, _keep, worker) = listener(Some(helper_response));
+        assert_eq!(
+            http_ready(helper, "/health", "NEXT Helper", budget),
+            Some(true)
+        );
+        worker.unwrap().join().unwrap();
+
+        let wrong_identity = concat!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n",
+            "{\"ok\":true,\"service\":\"NEXT Helper\"}"
+        );
+        let (wrong, _keep, worker) = listener(Some(wrong_identity));
+        assert_eq!(
+            http_ready(wrong, "/health", "NEXT Backend", budget),
+            Some(false),
+            "a different NEXT service must not satisfy this worker's health gate"
+        );
+        worker.unwrap().join().unwrap();
+
+        let incomplete = concat!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n",
+            "{\"ok\":true}"
+        );
+        let (invalid, _keep, worker) = listener(Some(incomplete));
+        assert_eq!(
+            http_ready(invalid, "/health", "NEXT Backend", budget),
             Some(false)
         );
         worker.unwrap().join().unwrap();
+
+        let (down, _keep, worker) = listener(Some("HTTP/1.1 503 Service Unavailable\r\n\r\n"));
+        assert_eq!(
+            http_ready(down, "/health", "NEXT Backend", budget),
+            Some(false)
+        );
+        worker.unwrap().join().unwrap();
+
         // A listener that never answers is not proof of failure.
         let (silent, keep, worker) = listener(None);
-        assert_eq!(http_ready(silent, "/Backend/v.1.0/health", budget), None);
+        assert_eq!(http_ready(silent, "/health", "NEXT Backend", budget), None);
         worker.map(|w| w.join().unwrap());
         drop(keep);
         let closed = TcpListener::bind("127.0.0.1:0")
@@ -820,7 +1067,7 @@ mod tests {
             .local_addr()
             .unwrap();
         assert_eq!(
-            http_ready(closed, "/Backend/v.1.0/health", budget),
+            http_ready(closed, "/health", "NEXT Backend", budget),
             Some(false)
         );
         assert!(matches!(port_open(closed.port()), Health::Failed));
@@ -855,12 +1102,20 @@ mod tests {
     fn worker_paths_are_fixed_owner_slots() {
         let root = Path::new(r"C:\App");
         assert_eq!(
-            Worker::WebHelper.path(root),
-            PathBuf::from(r"C:\App\Overlay On-Screen Control\NEXT WBHelper\NEXT WBHelper.exe")
+            Worker::NextOverlayBackend.path(root),
+            PathBuf::from(
+                r"C:\App\Overlay On-Screen Control\OSC\NEXT Overlay\Backend\NEXT Backend\NEXT Backend.exe"
+            )
+        );
+        assert_eq!(
+            Worker::NextOverlayHelper.path(root),
+            PathBuf::from(
+                r"C:\App\Overlay On-Screen Control\OSC\NEXT Overlay\NEXT Helper\NEXT Helper.exe"
+            )
         );
         assert_eq!(
             Worker::OscHost.path(root),
-            PathBuf::from(r"C:\App\Overlay On-Screen Control\NEXT OSC73\NEXT OSC.exe")
+            PathBuf::from(r"C:\App\Overlay On-Screen Control\NEXT OSC128\NEXT OSC128.exe")
         );
         assert_eq!(
             Worker::HotkeyHelper.path(root),

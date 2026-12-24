@@ -4,9 +4,9 @@
   Produces Launcher.dll: CefApp/CefClient, the cefQuery message-router
   bridge (LAUNCHER_* command namespace), the process supervisor (Main.vb
   contract port), the loopback UI static server and the state-push
-  pipeline. It links the CEF 73 wrapper built for the OSC host. The root
-  Launcher.exe (Bootstrap project) loads this DLL from NvLauncher\Cef\;
-  both hosts load the one CEF runtime staged beside NEXT OSC.exe.
+  pipeline. It links the CEF 128 wrapper built for the OSC host. The root
+  Launcher.exe (Bootstrap project) loads this DLL from NEXT Launcher\;
+  the Launcher and NEXT OSC128 share Runtime\CEF128.
 -->
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <!-- BL-1 C++ lane: _Bl1CppStamp (root Directory.Build.targets) regenerates
@@ -48,18 +48,19 @@
     <CefSdk Condition="'$(CefSdk)'==''">$(CEF_ROOT)\</CefSdk>
     <!-- CBT1 links the already-built CEF wrapper from the SDK sibling folder.
          No 122MB library copy is required. Legacy builds keep their inputs. -->
-    <Cbt1CefWrapperLib Condition="'$(ShadowPlayBuildProfile)' == 'CBT1' And '$(Cbt1CefWrapperLib)' == ''">$(CEF_ROOT)\..\cef73-wrapper-build\libcef_dll_wrapper\Release\libcef_dll_wrapper.lib</Cbt1CefWrapperLib>
+    <Cbt1CefWrapperLib Condition="'$(ShadowPlayBuildProfile)' == 'CBT1' And '$(Cbt1CefWrapperLib)' == ''">$(CEF_ROOT)\..\128-wrapper-build\libcef_dll_wrapper\Release\libcef_dll_wrapper.lib</Cbt1CefWrapperLib>
     <OutDir>$(ProjectDir)bin\$(Platform)\$(Configuration)\</OutDir>
     <IntDir>$(ProjectDir)obj\$(Platform)\$(Configuration)\$(ProjectName)\</IntDir>
     <TargetName>Launcher</TargetName>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
+      <LanguageStandard>stdcpp20</LanguageStandard>
       <WarningLevel>Level4</WarningLevel>
       <TreatWarningAsError>false</TreatWarningAsError>
       <DisableSpecificWarnings>4100;4127;4244;4481;4512;4701;4702;4996</DisableSpecificWarnings>
       <AdditionalIncludeDirectories>$(CefSdk);$(ProjectDir)src</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>WIN32;_WIN32;_WINDOWS;UNICODE;_UNICODE;WINVER=0x0601;_WIN32_WINNT=0x601;NOMINMAX;WIN32_LEAN_AND_MEAN;_HAS_EXCEPTIONS=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;_WIN32;_WINDOWS;UNICODE;_UNICODE;WINVER=0x0A00;_WIN32_WINNT=0x0A00;NOMINMAX;WIN32_LEAN_AND_MEAN;_HAS_EXCEPTIONS=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ExceptionHandling>false</ExceptionHandling>
       <RuntimeTypeInfo>false</RuntimeTypeInfo>
       <FunctionLevelLinking>true</FunctionLevelLinking>
@@ -75,8 +76,8 @@
       <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">EnableFastChecks</BasicRuntimeChecks>
     </ClCompile>
     <Link>
-      <AdditionalLibraryDirectories>"$(ProjectDir)..\Overlay On-Screen Control\NEXT OSC\obj\wrapper73";"$(CefSdk)Release";%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies Condition="'$(ShadowPlayBuildProfile)' != 'CBT1'">libcef_dll_wrapper73.lib;libcef.lib;comctl32.lib;rpcrt4.lib;shlwapi.lib;ws2_32.lib;user32.lib;gdi32.lib;dwmapi.lib;ole32.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>"$(CEF_ROOT)\..\128-wrapper-build\libcef_dll_wrapper\Release";"$(CefSdk)Release";%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies Condition="'$(ShadowPlayBuildProfile)' != 'CBT1'">libcef_dll_wrapper.lib;libcef.lib;comctl32.lib;rpcrt4.lib;shlwapi.lib;ws2_32.lib;user32.lib;gdi32.lib;dwmapi.lib;ole32.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalDependencies Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'">&quot;$(Cbt1CefWrapperLib)&quot;;libcef.lib;comctl32.lib;rpcrt4.lib;shlwapi.lib;ws2_32.lib;user32.lib;gdi32.lib;dwmapi.lib;ole32.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>

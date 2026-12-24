@@ -1,0 +1,14 @@
+{
+  "Logging": {
+    "Enabled": true
+  },
+  "OSC": {
+    "Enabled": false
+  },
+  "Language": {
+    "Locale": "th-TH"
+  },
+  "Overlay": {
+    "OverlayUi": "next"
+  }
+}

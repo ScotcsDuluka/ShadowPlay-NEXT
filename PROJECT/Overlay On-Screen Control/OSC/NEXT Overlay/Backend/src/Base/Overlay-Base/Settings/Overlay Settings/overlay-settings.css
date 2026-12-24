@@ -1,0 +1,145 @@
+/* NEXT Overlay - native settings-shell styling for Overlay FPS render. */
+.next-overlay-settings-page {
+    position: absolute;
+    z-index: 1001;
+    top: 56px;
+    left: 0;
+    right: auto;
+    bottom: auto;
+    width: 512px;
+    max-width: 512px;
+    height: calc(100% - 56px);
+    max-height: calc(100% - 56px);
+    box-sizing: border-box;
+    overflow-x: hidden;
+    overflow-y: auto;
+    background: var(--sidebar-content-bg-color, #191919);
+    color: var(--hig-ui-text-primary-color, rgba(255,255,255,.9));
+    font-family: NVIDIA, "NVIDIA Sans", Arial, sans-serif;
+}
+.next-overlay-settings-content {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 512px;
+    padding: 16px 24px 32px;
+}
+.next-overlay-settings-section {
+    margin: 0 0 12px;
+    padding: 0;
+    color: var(--hig-ui-text-secondary-color, rgba(255,255,255,.7));
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+}
+.next-overlay-settings-row {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0;
+}
+.next-overlay-settings-heading {
+    margin: 0;
+    color: var(--hig-ui-text-primary-color, rgba(255,255,255,.9));
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+}
+.next-overlay-settings-description {
+    margin-top: 4px;
+    color: var(--hig-ui-text-secondary-color, rgba(255,255,255,.65));
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 16px;
+}
+.next-overlay-settings-value {
+    display: block;
+    margin-top: 20px;
+    color: var(--hig-ui-text-primary-color, rgba(255,255,255,.9));
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+.next-overlay-settings-slider {
+    display: block;
+    width: 100%;
+    height: 32px;
+    margin: 0;
+    padding: 0;
+    appearance: none;
+    -webkit-appearance: none;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    cursor: pointer;
+}
+.next-overlay-settings-slider::-webkit-slider-runnable-track {
+    height: 4px;
+    border: 0;
+    border-radius: 0;
+    background: linear-gradient(
+        to right,
+        var(--primary-contrast-1000, #76b900) 0%,
+        var(--primary-contrast-1000, #76b900) var(--next-overlay-slider-progress, 33.333%),
+        var(--primary-700, rgba(255,255,255,.28)) var(--next-overlay-slider-progress, 33.333%),
+        var(--primary-700, rgba(255,255,255,.28)) 100%
+    );
+}
+.next-overlay-settings-slider::-webkit-slider-thumb {
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+    appearance: none;
+    -webkit-appearance: none;
+    border: 2px solid var(--hig-ui-text-primary-color, #fff);
+    border-radius: 50%;
+    background: var(--primary-contrast-1000, #76b900);
+    box-shadow: 0 1px 3px rgba(0,0,0,.35);
+}
+.next-overlay-settings-slider:focus-visible {
+    outline: 2px solid var(--accent-500, #76b900);
+    outline-offset: 5px;
+}
+.next-overlay-settings-ticks {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 2px;
+    color: var(--hig-ui-text-secondary-color, rgba(255,255,255,.6));
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+}
+@media (max-width: 512px) {
+    .next-overlay-settings-content {
+        padding-right: 16px;
+        padding-left: 16px;
+    }
+}
+.next-overlay-settings-status {
+    min-height: 18px;
+    margin-top: 12px;
+    color: var(--hig-ui-text-secondary-color, rgba(255,255,255,.65));
+    font-size: 12px;
+    line-height: 18px;
+}
+.next-overlay-settings-status[data-state="error"] {
+    color: var(--system-red-500, #ff7777);
+}
+.next-overlay-settings-retry {
+    margin-top: 8px;
+    padding: 6px 12px;
+    border: 1px solid var(--primary-700, rgba(255,255,255,.28));
+    border-radius: 3px;
+    background: transparent;
+    color: var(--hig-ui-text-primary-color, rgba(255,255,255,.9));
+    font: inherit;
+    cursor: pointer;
+}
+.next-overlay-settings-retry[hidden] {
+    display: none;
+}
+.next-overlay-settings-slider:disabled {
+    cursor: wait;
+    opacity: .55;
+}

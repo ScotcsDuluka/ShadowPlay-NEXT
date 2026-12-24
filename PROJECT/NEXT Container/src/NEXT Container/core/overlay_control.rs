@@ -24,6 +24,10 @@ pub(super) const APPLICATIONS: &[&str] = &[
     "NvCameraUI",
     "OcToolUIToggle",
     "OverlayFocus",
+    "PMOCOverlayCycle",
+    "PMOCOverlayVisibility",
+    "PMOCLoggingToggle",
+    "PMOCResetAverageMetrics",
 ];
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum OpenShareIntent {
@@ -63,13 +67,31 @@ mod tests {
         assert!(!accepts("overlay.hotkey.OpenShare.false"));
     }
     #[test]
-    fn hotkeys_other_than_open_share_use_the_helper_contract() {
-        assert_eq!(hotkey_request("FPS"),Some("POST /?hk=FPS HTTP/1.1\r\nHost: 127.0.0.1:59011\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned()));
-        for bad in ["", "Open Share", "../x", "FPS\r\nX: y", "\u{e9}"] {
-            assert!(hotkey_request(bad).is_none(), "{bad:?}");
+    fn native_performance_shortcuts_are_distinct_non_toggle_commands() {
+        for action in ["PMOCOverlayCycle", "PMOCOverlayVisibility", "PMOCLoggingToggle", "PMOCResetAverageMetrics"] {
+            let command = format!("overlay.hotkey.{action}");
+            assert!(accepts(&command));
+            assert_eq!(open_share(&command), None);
+            assert!(hotkey_request(action, &"0".repeat(64)).is_some());
         }
-        assert!(hotkey_request(&"a".repeat(40)).is_some());
-        assert!(hotkey_request(&"a".repeat(41)).is_none());
+    }
+    #[test]
+    fn hotkeys_other_than_open_share_are_queued_with_the_control_token() {
+        let token = "0".repeat(64);
+        assert_eq!(
+            hotkey_request("FPS", &token),
+            Some(format!(
+                "POST /?hk=FPS HTTP/1.1\r\nHost: 127.0.0.1:59015\r\nX-SPN-Overlay-Control: {token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            ))
+        );
+        for bad in ["", "Open Share", "../x", "FPS\r\nX: y", "\u{e9}"] {
+            assert!(hotkey_request(bad, &token).is_none(), "{bad:?}");
+        }
+        let cursor = "0123456789abcdef-1";
+        assert!(hotkey_request_with_cursor("FPS",&token,Some(cursor)).unwrap().starts_with("POST /?hk=FPS&cursor=0123456789abcdef-1 HTTP/1.1"));
+        assert!(hotkey_request_with_cursor("FPS",&token,Some("bad")).is_none());
+        assert!(hotkey_request(&"a".repeat(40), &token).is_some());
+        assert!(hotkey_request(&"a".repeat(41), &token).is_none());
         assert_eq!(status("HTTP/1.1 200 OK\r\n\r\n"), Some("200"));
         assert_eq!(
             status("HTTP/1.0 503 Service Unavailable\r\n\r\n"),
@@ -78,10 +100,10 @@ mod tests {
         assert_eq!(status(""), None);
     }
     #[test]
-    fn hotkey_is_taken_only_on_a_200_from_the_node_service() {
+    fn hotkey_is_taken_only_when_the_backend_accepts_the_queue() {
         use std::io::{Read, Write};
         let control = BackendControl("0".repeat(64));
-        // A stand-in for the Node service: it notes the request and answers as told.
+        // A stand-in for NEXT Backend: it notes the request and answers as told.
         let answer = |reply: &'static str| {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             let port = listener.local_addr().unwrap().port();
@@ -95,14 +117,18 @@ mod tests {
                     .unwrap();
                 socket.write_all(reply.as_bytes()).unwrap();
             });
-            let taken = control.exchange(port, hotkey_request("FPS").unwrap());
+            let taken = control.exchange(port, hotkey_request("FPS", &control.0).unwrap());
             server.join().unwrap();
             (taken, seen.recv().unwrap())
         };
-        let (taken, request) =
-            answer("HTTP/1.1 200 OK\r\nContent-Length: 9\r\nConnection: close\r\n\r\nfired FPS");
-        assert_eq!(taken.as_deref().and_then(status), Some("200"));
-        assert!(request.starts_with("POST /?hk=FPS HTTP/1.1\r\nHost: 127.0.0.1:59011\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"),"{request}");
+        let (taken, request) = answer(
+            "HTTP/1.1 202 Accepted\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}",
+        );
+        assert_eq!(taken.as_deref().and_then(status), Some("202"));
+        assert!(request.starts_with(&format!(
+            "POST /?hk=FPS HTTP/1.1\r\nHost: 127.0.0.1:59015\r\nX-SPN-Overlay-Control: {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            control.0
+        )), "{request}");
         let (taken, _) = answer(
             "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         );
@@ -112,11 +138,11 @@ mod tests {
         let closed = free.local_addr().unwrap().port();
         drop(free);
         assert!(control
-            .exchange(closed, hotkey_request("FPS").unwrap())
+            .exchange(closed, hotkey_request("FPS", &control.0).unwrap())
             .is_none());
     }
 }
-const NODE: u16 = 59011;
+const BACKEND: u16 = 59015;
 pub(super) struct BackendControl(String);
 impl BackendControl {
     pub(super) fn from_paths(paths: &super::paths::Paths) -> Option<Self> {
@@ -138,16 +164,16 @@ impl BackendControl {
         .then(|| Self(data.to_owned()))
     }
     pub(super) fn apply(&self, intent: OpenShareIntent) -> bool {
-        self.apply_inner(intent).unwrap_or(false)
+        self.apply_inner(intent, None).unwrap_or(false)
     }
-    fn apply_inner(&self, intent: OpenShareIntent) -> Option<bool> {
+    fn apply_inner(&self, intent: OpenShareIntent, cursor: Option<&str>) -> Option<bool> {
         let raw = match intent {
             OpenShareIntent::Set(true) => "true",
             OpenShareIntent::Set(false) => "false",
             OpenShareIntent::Toggle => "\"toggle\"",
         };
-        let body = format!("{{\"mode\":{raw}}}");
-        let reply=self.exchange(NODE,format!("POST /Backend/v.1.0/OpenShare HTTP/1.0\r\nHost: 127.0.0.1:{NODE}\r\nConnection: close\r\nContent-Type: application/json\r\nX-SPN-Overlay-Control: {}\r\nContent-Length: {}\r\n\r\n{body}",self.0,body.len()))?;
+        let body = match cursor { Some(cursor) if super::hotkey_config::valid_cursor(cursor) && intent == OpenShareIntent::Toggle => format!("{{\"mode\":{raw},\"cursor\":\"{cursor}\"}}"), Some(_) => return None, None => format!("{{\"mode\":{raw}}}") };
+        let reply=self.exchange(BACKEND,format!("POST /Backend/v.1.0/OpenShare HTTP/1.0\r\nHost: 127.0.0.1:{BACKEND}\r\nConnection: close\r\nContent-Type: application/json\r\nX-SPN-Overlay-Control: {}\r\nContent-Length: {}\r\n\r\n{body}",self.0,body.len()))?;
         let (head, body) = reply.split_once("\r\n\r\n")?;
         let raw: serde_json::Value = serde_json::from_str(body).ok()?;
         let open = raw.get("open")?.as_bool()?;
@@ -160,14 +186,14 @@ impl BackendControl {
                 },
         )
     }
-    // A hotkey other than OpenShare reaches the page through the Node service's
-    // legacy helper contract (`POST /?hk=<Name>`); 200 means the page took it.
-    pub(super) fn hotkey(&self, action: &str) -> bool {
-        hotkey_request(action)
-            .and_then(|request| self.exchange(NODE, request))
-            .is_some_and(|reply| status(&reply) == Some("200"))
+    // The Backend enqueues a Crimson hotkey event; 202 means it accepted the event.
+    pub(super) fn hotkey(&self, action: &str, cursor: &str) -> bool {
+        if action == "OpenShare" { return self.apply_inner(OpenShareIntent::Toggle, Some(cursor)).unwrap_or(false); }
+        hotkey_request_with_cursor(action, &self.0, Some(cursor))
+            .and_then(|request| self.exchange(BACKEND, request))
+            .is_some_and(|reply| status(&reply) == Some("202"))
     }
-    // One bounded request to the Node service; None when nothing usable answered in time.
+    // One bounded request to NEXT Overlay Backend; None when it does not answer in time.
     fn exchange(&self, port: u16, request: String) -> Option<String> {
         use std::{
             io::{Read, Write},
@@ -204,15 +230,22 @@ impl BackendControl {
 fn status(reply: &str) -> Option<&str> {
     reply.lines().next()?.split_whitespace().nth(1)
 }
-// Only a name the Node route accepts (`[A-Za-z0-9_]+`), bounded like the pipe message.
-fn hotkey_request(action: &str) -> Option<String> {
+// A hotkey name and token are bounded before constructing an HTTP request.
+#[cfg(test)]
+fn hotkey_request(action: &str, token: &str) -> Option<String> { hotkey_request_with_cursor(action,token,None) }
+fn hotkey_request_with_cursor(action: &str, token: &str, cursor: Option<&str>) -> Option<String> {
     if action.is_empty()
         || action.len() > 40
         || !action
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        || token.len() != 64
+        || !token
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     {
         return None;
     }
-    Some(format!("POST /?hk={action} HTTP/1.1\r\nHost: 127.0.0.1:{NODE}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"))
+    let query = match cursor { Some(c) if super::hotkey_config::valid_cursor(c) => format!("&cursor={c}"), Some(_) => return None, None => String::new() };
+    Some(format!("POST /?hk={action}{query} HTTP/1.1\r\nHost: 127.0.0.1:{BACKEND}\r\nX-SPN-Overlay-Control: {token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"))
 }

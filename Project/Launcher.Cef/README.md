@@ -4,7 +4,7 @@
 
 **Account Portal integration (source update):** The visible Launcher includes an **Account** button backed by the trusted-frame `LAUNCHER_OPEN_ACCOUNT_PORTAL` native command. It opens a fixed HTTPS Duluka Account Portal URL using the operating system's **external browser**; the Launcher does not collect passwords or own login sessions. Account registration, CBT1 application policy, and login acceptance are owned by the separate Server repository and cannot be verified from this desktop checkout. The external link and its source regression do **not** prove remote account login or enrollment acceptance.
 
-**This section supersedes the historical UI and Config Module descriptions below.** The current visible quick Launcher has **ShadowPlay ON/OFF**, **Core Modules** (11 built-in, suite-managed and *read-only*), and **Add-ons** (zero installed). The Core cards show local inventory/runtime telemetry but provide **no user editing, layout controls, per-Core settings/background customization, or independent enable/disable/uninstall**. Module-specific options, where supported, remain owned by the corresponding modules—not the Core catalog UI.
+**This section supersedes the historical UI and Config Module descriptions below.** The current visible quick Launcher is branded **NEXT Launcher** and has an **Overlay ON/OFF** control, **Core Modules** (11 built-in, suite-managed and *read-only*), and **Add-ons** (zero installed). The Core cards show local inventory/runtime telemetry but provide **no user editing, layout controls, per-Core settings/background customization, or independent enable/disable/uninstall**. Module-specific options, where supported, remain owned by the corresponding modules—not the Core catalog UI.
 
 The Core catalog is currently a clearly labelled **bundled fallback**. A **Server-owned read-only catalog** is designed, but **no verified remote endpoint or authentication flow is connected**. Never label the fallback as a live Server response or invent remote version numbers. The existing appearance `.spmod` data-only installer remains in source/on disk but is **not loaded by the visible Core quick UI**. See [the latest owner contract](Modules/CORE-CATALOG-SERVER-CONTRACT.md) and [handoff with superseded historical sections](Modules/MODULE-CONFIG-HANDOFF-20261024.md).
 
@@ -203,16 +203,15 @@ executable prefixes (`Nv*`, `NVIDIA*`) as labels:
 
 | UI label | Product executable / role |
 |---|---|
-| CONTROLLER | `NEXT Container\NEXT Container.exe` — supervises product services |
-| PRESENTER | `Overlay On-Screen Control\NEXT OSC\NEXT OSC.exe` — renders the CEF overlay |
-| API SERVICE | Active local API lane; CEF uses `Overlay On-Screen Control\NEXT ShadowPlay\NVIDIA Web Helper.exe` on :59011, while the WinForm hub is a separate executable |
+| CONTROLLER | `NEXT Container\NEXT Container User.exe` — owns the desktop-session worker chain |
+| PRESENTER | NEXT OSC host — renders the CEF overlay |
+| API SERVICE | `NEXT Helper` on :59014 serves the Overlay UI; independent `NEXT Backend` on :59015 owns Overlay state and events |
 
-These image names are retained where configuration and process ownership
-depend on them. In particular, the bundled managed Web Helper and the
-genuine NVIDIA helper under `NvNode\` are different binaries despite sharing
-a display filename; the genuine NVIDIA files are not renamed or replaced.
+The Overlay runtime does not depend on NodeAPI or WebHelper on :59011. Those
+legacy services and the genuine NVIDIA helper under `NvNode\` remain separate;
+the genuine NVIDIA files are not renamed or replaced.
 
-The two feature-card controls are independent: **NVIDIA ShadowPlay** turns
+The two feature-card controls are independent: **Overlay ON/OFF** turns
 the selected overlay system and its service family on/off via
 `Overlay.UseOverlayEnabled`; **OVERLAY ENGINE** only selects WINFORM or CEF
 via `Overlay.EngineOverlayMode`. Selecting an engine never powers the
@@ -223,8 +222,8 @@ presenter while the system is enabled.
 |---|---|---|
 | `LAUNCHER_GET_STATE` | — | state snapshot JSON |
 | `LAUNCHER_SET_OVERLAY` | `value:bool` | config `Overlay.UseOverlayEnabled`; powers the selected engine's complete overlay service family on/off |
-| `LAUNCHER_SET_ENGINE_OVERLAY` | `value:bool` | **Overlay Mode (WINFORM ⟷ CEF)** — config `Overlay.EngineOverlayMode`; CEF=true waits for NEXT Container's API/OSC services, CEF=false hides the managed OSC surface |
-| `LAUNCHER_OPEN_OVERLAY` | — | CEF `/show` → :59013, or WINFORM hub frame `[Send] NVIDIA  APP\|open_overlay` → :5001 |
+| `LAUNCHER_SET_ENGINE_OVERLAY` | `value:bool` | **Overlay Mode (WINFORM ⟷ CEF)** — config `Overlay.EngineOverlayMode`; CEF readiness waits for NEXT Backend :59015 and OSC :59013, but does not show the presenter |
+| `LAUNCHER_OPEN_OVERLAY` | — | CEF sends explicit `overlay.open` through Container control; WINFORM uses hub frame `[Send] NVIDIA  APP\|open_overlay` → :5001 |
 | `LAUNCHER_OPEN_OBT3` | — | opens the OBT3 page (legacy banner link) |
 | `LAUNCHER_DRAG` | — | borderless-window drag (WM_NCLBUTTONDOWN/HTCAPTION) |
 | `LAUNCHER_MINIMIZE` | — | SW_MINIMIZE |
@@ -238,24 +237,18 @@ pulls `LAUNCHER_GET_STATE` every 2s as a fallback.
 
 ## Supervision contract (port of Main.vb)
 
-- Base chain ALWAYS: `NEXT Container\NEXT Container.exe`. The WinForm TCP hub is
+- Base chain ALWAYS: `NEXT Container\NEXT Container User.exe`. The WinForm TCP hub is
   supervised only when the WinForm engine is selected; CEF mode uses the
-  managed Web Helper API instead and does not require `NvBackend.exe`.
+  independent NEXT Overlay Backend/Helper instead and does not require `NvBackend.exe`.
 - CEF overlay service family is active only when both
   `Overlay.UseOverlayEnabled` and `Overlay.EngineOverlayMode` are true.
-  NEXT Container starts or stops the managed Web Helper API, OSC presenter, and
-  hotkey helper as those settings change; the controller itself remains up.
+  The per-user owner starts or stops NEXT Backend, NEXT Helper, the OSC host, and
+  NEXT SPHelper as those settings change; the LocalService controller is separate.
 - With the CEF engine selected and overlay power ON:
-  NEXT Container owns the managed
-  `Overlay On-Screen Control\NEXT ShadowPlay\NVIDIA Web Helper.exe` API on
-  :59011 and `Overlay On-Screen Control\NEXT OSC\NEXT OSC.exe` presenter on :59013.
-  Launcher waits for services when power is enabled and sends `/show` or
-  `/hide` only for explicit show/hide actions; it never starts the genuine
-  `NVIDIA Share.exe`.
-- The genuine NVIDIA helper in `NvNode\` is left intact; it hardcodes the
-  installed NVIDIA backend path and cannot host this product's portable API.
-  The Project NodeAPI and its managed Web Helper are staged together under
-  `Overlay On-Screen Control\NEXT ShadowPlay`, independently from the WinForm TCP hub.
+  NEXT Backend owns OpenShare state and events on :59015; NEXT Helper serves
+  the UI and supported IPC on :59014. NEXT SPHelper maps Alt+Z to an OpenShare
+  toggle through the Container control pipe, and the OSC host follows Backend
+  state. Launcher readiness must not wait on legacy NodeAPI :59011.
 - 1s status: API availability / active-engine overlay (+`Flags\Ready` →
   OVERLAY API "LOADING") / NVIDIA Notifier; stale `Flags\Ready` removed
   when the WinForm notifier lane is down (the flag is not consulted in CEF

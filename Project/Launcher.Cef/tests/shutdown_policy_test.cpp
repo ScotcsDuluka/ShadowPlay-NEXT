@@ -113,6 +113,7 @@ int main() {
   std::size_t n = 0;
   const auto* services = launcher_shutdown::OwnedExecutables(&n);
   bool has_capture = false, has_graphics = false, has_helper = false, has_node = false;
+  bool has_user = false, has_host = false, has_overlay_helper = false;
   assert(n >= 10);
   for (std::size_t i = 0; i < n; ++i) {
     const std::wstring path = services[i].relative_path;
@@ -122,8 +123,12 @@ int main() {
     has_capture |= path == L"NVIDIA Capture\\NvCapture.exe";
     has_graphics |= path == L"NVIDIA Graphics\\NvGraphics.exe";
     has_helper |= path == L"NEXT Container\\NEXT SPHelper.exe";
-    has_node |= path == L"Overlay On-Screen Control\\OSC\\Backend\\NvNode.exe";
+    has_node |= path == L"Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\NEXT Backend.exe";
+    has_user |= path == L"NEXT Container\\NEXT Container User.exe";
+    has_host |= path == L"Overlay On-Screen Control\\NEXT OSC128\\NEXT OSC128.exe";
+    has_overlay_helper |= path == L"Overlay On-Screen Control\\OSC\\NEXT Overlay\\NEXT Helper\\NEXT Helper.exe";
+    assert(path.find(L"NEXT OSC73")==std::wstring::npos && path.find(L"NvNode.exe")==std::wstring::npos && path.find(L"NEXT WBHelper")==std::wstring::npos);
   }
-  assert(has_capture && has_graphics && has_helper && has_node);
+  assert(has_capture && has_graphics && has_helper && has_node && has_user && has_host && has_overlay_helper);
   std::cout << "PASS: isolated EXIT ALL lifecycle regression (7 scenarios + manifest)\n";
 }

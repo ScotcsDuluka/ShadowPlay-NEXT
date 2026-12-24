@@ -29,6 +29,7 @@
 #include "launcher_main.h"
 #include "launcher_supervisor.h"
 #include "launcher_util.h"
+#include "launcher_win.h"
 
 namespace {
 
@@ -114,6 +115,7 @@ int NvLauncherCefMain(void) {
   LauncherLaunchParams* params = Params();
   params->show_window = !cl->HasSwitch("hidden");
   params->supervise = !cl->HasSwitch("no-supervise");
+  params->isolated_preview = !params->supervise && cl->HasSwitch("ui-root") && cl->HasSwitch("isolated-preview");
   params->self_exit_ms =
       ParseUnsigned(cl->GetSwitchValue("self-exit-ms").ToString(), 0);
   params->width = ParseInt(cl->GetSwitchValue("width").ToString(), 1152);
@@ -130,13 +132,32 @@ int NvLauncherCefMain(void) {
   // name independent of the install path; backslashes are invalid in a
   // Windows kernel-object name after the Local namespace prefix.
   static HANDLE s_instance_mutex = NULL;
-  s_instance_mutex = CreateMutexW(NULL, TRUE, L"Local\\NVIDIA.ShadowPlay.Launcher");
+  s_instance_mutex = CreateMutexW(NULL, TRUE, params->isolated_preview ? L"Local\\NVIDIA.ShadowPlay.Launcher.Preview" : L"Local\\NVIDIA.ShadowPlay.Launcher");
   if (!s_instance_mutex) {
     launcherutil::LogLine("single-instance mutex creation failed (error " +
                           std::to_string(GetLastError()) + ")");
     return 4;
   }
   if (GetLastError() == ERROR_ALREADY_EXISTS) {
+    // An explicit relaunch should recover the existing desktop window.
+    // Do not change visibility for background invocations.
+    if (params->show_window) {
+      HWND existing = NULL;
+      for (int attempt = 0; attempt < 20 && !existing; ++attempt) {
+        existing = FindWindowW(params->isolated_preview ? L"NvLauncherHostWindowPreview" : L"NvLauncherHostWindow", NULL);
+        if (!existing) Sleep(50);
+      }
+      if (existing) {
+        DWORD owner = 0;
+        GetWindowThreadProcessId(existing, &owner);
+        if (owner) AllowSetForegroundWindow(owner);
+        const BOOL sent = PostMessageW(existing, launcherwin::kActivateWindow, 0, 0);
+        launcherutil::LogLine(std::string("existing launcher activation ") +
+                              (sent ? "posted" : "failed"));
+      } else {
+        launcherutil::LogLine("existing launcher has no host window");
+      }
+    }
     launcherutil::LogLine("second launcher process - exiting");
     CloseHandle(s_instance_mutex);
     s_instance_mutex = NULL;
@@ -151,9 +172,23 @@ int NvLauncherCefMain(void) {
                           "NEXT Launcher\\Resources\\launcher, exeDir\\ui)");
     return 2;
   }
+  const auto marker = launcherutil::JoinPath(launcherutil::Utf8ToWide(ui_root), L"native-frame.marker");
+  params->native_frame = GetFileAttributesW(marker.c_str()) != INVALID_FILE_ATTRIBUTES;
+  if (params->native_frame) {
+    RECT work = {}; SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+    const UINT dpi = GetDpiForSystem();
+    const int idealW = MulDiv(1441, dpi, 96), idealH = MulDiv(852, dpi, 96);
+    if (!cl->HasSwitch("width")) params->width = (work.right > work.left && idealW > work.right-work.left) ? work.right-work.left : idealW;
+    if (!cl->HasSwitch("height")) params->height = (work.bottom > work.top && idealH > work.bottom-work.top) ? work.bottom-work.top : idealH;
+  }
   params->intro_mp4_path = launcherutil::JoinPath(
       launcherutil::Utf8ToWide(ui_root), L"media\\Loading.mp4");
-  params->native_intro = params->show_window && !cl->HasSwitch("url");
+  // Match the packaged OSC sidebar without stretching its original layout.
+  const bool osc_sidebar = !params->native_frame && !cl->HasSwitch("url") &&
+      GetFileAttributesW(launcherutil::JoinPath(launcherutil::Utf8ToWide(ui_root),
+                                               L"native-osc.js").c_str()) != INVALID_FILE_ATTRIBUTES;
+  if (osc_sidebar && !cl->HasSwitch("width")) params->width = 512;
+  params->native_intro = !osc_sidebar && params->show_window && !cl->HasSwitch("url");
   std::string err;
   if (!server.Start(ui_root, &err)) {
     launcherutil::LogLine("ui http server FAILED: " + err);
@@ -176,7 +211,7 @@ int NvLauncherCefMain(void) {
   // already exist.
 
   CefSettings settings;
-  settings.size = sizeof(CefSettings);
+  // CefSettings initializes size to sizeof(cef_settings_t), excluding wrapper state.
   settings.no_sandbox = 1;  // sandbox not linked (no cef_sandbox.lib)
   settings.multi_threaded_message_loop = false;
   settings.windowless_rendering_enabled = false;
@@ -188,7 +223,7 @@ int NvLauncherCefMain(void) {
   const std::wstring exe_dir = launcherutil::GetExeDir();
   const std::wstring root = launcherutil::GetRootDir();
   const std::wstring cef_runtime_dir =
-      launcherutil::JoinPath(root, L"Runtime\\CEF");
+      launcherutil::JoinPath(root, L"Runtime\\CEF128");
 
   // Subprocess: this same exe (root bootstrap). It re-enters
   // NvLauncherCefMain, loads Launcher.dll by ABSOLUTE path and hands the
@@ -196,7 +231,7 @@ int NvLauncherCefMain(void) {
   CefString(&settings.browser_subprocess_path).FromString(
       launcherutil::WideToUtf8(launcherutil::JoinPath(exe_dir,
                                                       L"Launcher.exe")));
-  // Both CEF hosts use the shared Runtime\CEF.
+  // Both CEF hosts use the shared Runtime\CEF128.
   CefString(&settings.resources_dir_path).FromString(
       launcherutil::WideToUtf8(cef_runtime_dir));
   CefString(&settings.locales_dir_path).FromString(
@@ -207,11 +242,11 @@ int NvLauncherCefMain(void) {
   const std::wstring local_data = launcherutil::GetLocalDataDir();
   if (!local_data.empty()) {
     const std::wstring browser_data =
-        launcherutil::JoinPath(local_data, L"Cache\\Launcher");
+        launcherutil::JoinPath(local_data, L"Cache\\Launcher128");
     CefString(&settings.cache_path).FromString(
         launcherutil::WideToUtf8(launcherutil::JoinPath(browser_data, L"cef-cache")));
-    CefString(&settings.user_data_path).FromString(
-        launcherutil::WideToUtf8(launcherutil::JoinPath(browser_data, L"cef-user-data")));
+    CefString(&settings.root_cache_path).FromString(
+        launcherutil::WideToUtf8(browser_data));
   }
   launcherutil::LogLine("CEF runtime dir " +
                         launcherutil::WidePathUtf8(cef_runtime_dir));
@@ -233,10 +268,10 @@ int NvLauncherCefMain(void) {
   }
   const std::wstring launcher_log = launcherutil::LogPath();
   if (!launcher_log.empty())
-    CefString(&settings.log_file).FromString(launcherutil::WideToUtf8(launcher_log));
+    CefString(&settings.log_file).FromString(launcherutil::WideToUtf8(launcher_log + L".cef"));
 
   if (!CefInitialize(args, settings, app.get(), NULL)) {
-    launcherutil::LogLine("CefInitialize returned false");
+    launcherutil::LogLine("CefInitialize failed: " + std::to_string(CefGetExitCode()));
     LauncherSupervisor::Get()->Stop();
     return 3;
   }
@@ -253,7 +288,7 @@ int NvLauncherCefMain(void) {
   if (params->self_exit_ms > 0) {
     // Smoke-run watchdog: always terminates, always leaves a log line.
     CefPostDelayedTask(TID_UI, new ExitTask(),
-                       static_cast<int64>(params->self_exit_ms));
+                       static_cast<int64_t>(params->self_exit_ms));
   }
 
   CefRunMessageLoop();

@@ -16,17 +16,6 @@ impl OverlayPower {
         Self::read_checked(paths).unwrap_or(Self::Unavailable)
     }
 
-    pub(crate) fn next_ui(paths: &Paths) -> bool {
-        Self::read_bytes(paths)
-            .ok()
-            .and_then(|bytes| {
-                let data = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes);
-                let value: serde_json::Value = serde_json::from_slice(data).ok()?;
-                Some(value.get("Overlay")?.get("OverlayUi")?.as_str()? == "next")
-            })
-            .unwrap_or(false)
-    }
-
     fn read_checked(paths: &Paths) -> io::Result<Self> {
         Ok(Self::parse(&Self::read_bytes(paths)?))
     }

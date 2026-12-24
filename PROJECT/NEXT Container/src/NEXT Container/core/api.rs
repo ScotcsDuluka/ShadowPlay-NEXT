@@ -12,11 +12,14 @@ mod gpu_manager;
 mod gpu_profiles;
 #[path = "gpu_telemetry.rs"]
 mod gpu_telemetry;
+#[path = "obs.rs"]
+mod obs;
 use serde_json::{json, Value};
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
     panic::{catch_unwind, AssertUnwindSafe},
+    path::PathBuf,
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc,
@@ -34,7 +37,6 @@ const MAX_CLIENTS: usize = 16;
 const NOT_READY: &str = "NvGraphics is not ready or its window is unavailable.";
 const UNVERIFIED: &str = "NvGraphics process identity could not be verified.";
 const GPU_UNAVAILABLE: &str = "GPU routes are not available in this build";
-const OBS_UNAVAILABLE: &str = "OBS runtime is not available in this build";
 
 pub(super) type Log = Arc<dyn Fn(String) + Send + Sync>;
 type EventPublisher = Arc<dyn Fn(Value) -> io::Result<()> + Send + Sync>;
@@ -42,6 +44,7 @@ type EventPublisher = Arc<dyn Fn(Value) -> io::Result<()> + Send + Sync>;
 pub(super) struct ControlApi {
     stop: Arc<AtomicBool>,
     worker: Option<thread::JoinHandle<()>>,
+    _obs: Arc<obs::ObsRuntime>,
 }
 impl ControlApi {
     // The per-user process serves it: the GPU preference registry, file dialogs
@@ -50,12 +53,15 @@ impl ControlApi {
         listener: TcpListener,
         log: Log,
         publish: EventPublisher,
+        obs_config_path: PathBuf,
     ) -> io::Result<Self> {
         listener.set_nonblocking(true)?;
+        let obs = obs::ObsRuntime::start(obs_config_path, log.clone(), publish.clone())?;
         let stop = Arc::new(AtomicBool::new(false));
         let clients = Arc::new(AtomicUsize::new(0));
         let mods = Arc::new(AtomicBool::new(true));
         let halt = stop.clone();
+        let worker_obs = obs.clone();
         let worker = thread::Builder::new()
             .name("spn-control-api".into())
             .spawn(move || {
@@ -66,15 +72,20 @@ impl ControlApi {
                                 clients.fetch_sub(1, Ordering::Relaxed);
                                 continue;
                             }
-                            let (log, mods, clients, publish) =
-                                (log.clone(), mods.clone(), clients.clone(), publish.clone());
+                            let (log, mods, clients, publish, obs) = (
+                                log.clone(),
+                                mods.clone(),
+                                clients.clone(),
+                                publish.clone(),
+                                worker_obs.clone(),
+                            );
                             // The release profile aborts on a panic, so nothing below
                             // may panic on request data; the guard serves test builds.
                             let _ = thread::Builder::new()
                                 .name("spn-control-api-request".into())
                                 .spawn(move || {
                                     match catch_unwind(AssertUnwindSafe(|| {
-                                        serve(stream, &mods, &publish, &log)
+                                        serve(stream, &mods, &publish, &log, &obs)
                                     })) {
                                         Ok(Ok(())) => {}
                                         Ok(Err(message)) => log(message),
@@ -93,6 +104,7 @@ impl ControlApi {
         Ok(Self {
             stop,
             worker: Some(worker),
+            _obs: obs,
         })
     }
 }
@@ -299,7 +311,6 @@ fn route(method: &str, path: &str, body: &[u8], mods: &AtomicBool) -> Result<(u1
             gpu_profiles::request(&path["/v1/gpu/".len()..], body)
         }
         (_, path) if path.starts_with("/v1/gpu/") => (503, json!({ "error": GPU_UNAVAILABLE })),
-        // No OBS runtime in this chain yet: the page learns "off" instead of a gateway error.
         (_, path) if path.starts_with("/v1/obs/") => (
             200,
             match (method, path) {
@@ -309,7 +320,8 @@ fn route(method: &str, path: &str, body: &[u8], mods: &AtomicBool) -> Result<(u1
                     Vec::new(),
                 ),
                 ("GET", "/v1/obs/status") => reply(obs_status(), Vec::new()),
-                _ => error_reply(OBS_UNAVAILABLE, 503),
+                ("POST", "/v1/obs/test") => error_reply("OBS WebSocket is not connected", 503),
+                _ => error_reply("not found", 404),
             },
         ),
         ("POST", "/v1/dispatch") => {
@@ -330,8 +342,16 @@ fn route(method: &str, path: &str, body: &[u8], mods: &AtomicBool) -> Result<(u1
 }
 
 fn obs_status() -> Value {
-    json!({ "enabled": false, "connected": false, "recording": false, "host": "127.0.0.1", "port": 4455,
-        "error": OBS_UNAVAILABLE })
+    json!({
+        "enabled": false,
+        "connected": false,
+        "recording": false,
+        "recordingKnown": false,
+        "host": "127.0.0.1",
+        "port": 4455,
+        "version": "",
+        "error": ""
+    })
 }
 
 // The stable main-menu answers of the legacy dispatcher; everything else is
@@ -390,7 +410,22 @@ fn route_live(
     mods: &AtomicBool,
     publish: &EventPublisher,
     log: &Log,
+    obs: &obs::ObsRuntime,
 ) -> Result<(u16, Value), String> {
+    if method == "GET" && path == "/v1/status" {
+        let (status, mut body) = route(method, path, body, mods)?;
+        let obs_status = obs.status_json();
+        body["obsEnabled"] = obs_status["enabled"].clone();
+        body["obs"] = obs_status;
+        return Ok((status, body));
+    }
+    if path.starts_with("/v1/obs/") {
+        let (status, body) = obs.route(method, path, body);
+        return Ok((
+            200,
+            json!({ "handled": true, "statusCode": status, "body": body, "events": [] }),
+        ));
+    }
     if let Some((status, response, event)) = gpu_bridge::handle(method, path, body) {
         if let Some(event) = event {
             if let Err(error) = publish(event) {
@@ -410,6 +445,7 @@ fn serve(
     mods: &AtomicBool,
     publish: &EventPublisher,
     log: &Log,
+    obs: &obs::ObsRuntime,
 ) -> Result<(), String> {
     let _ = (
         stream.set_nodelay(true),
@@ -433,6 +469,7 @@ fn serve(
             mods,
             publish,
             log,
+            obs,
         ) {
             Ok(answer) => answer,
             Err(message) => (400, json!({ "error": "invalid JSON", "message": message })),
@@ -442,14 +479,14 @@ fn serve(
     Ok(())
 }
 
-pub(super) fn publish_node_events(events: Value) -> io::Result<()> {
-    post_node_events(
-        "127.0.0.1:59011".parse().expect("static loopback address"),
+pub(super) fn publish_overlay_events(events: Value) -> io::Result<()> {
+    post_overlay_events(
+        "127.0.0.1:59015".parse().expect("static loopback address"),
         events,
     )
 }
 
-fn post_node_events(address: SocketAddr, events: Value) -> io::Result<()> {
+fn post_overlay_events(address: SocketAddr, events: Value) -> io::Result<()> {
     let body = serde_json::to_vec(&events)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
     let mut stream = TcpStream::connect_timeout(&address, IO_TIMEOUT)?;
@@ -458,7 +495,7 @@ fn post_node_events(address: SocketAddr, events: Value) -> io::Result<()> {
     write!(
         stream,
         "POST /Backend/v.1.0/ContainerEvents HTTP/1.1\r\n\
-        Host: 127.0.0.1:59011\r\nContent-Type: application/json\r\n\
+        Host: 127.0.0.1:59015\r\nContent-Type: application/json\r\n\
         Content-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     )?;
@@ -472,7 +509,7 @@ fn post_node_events(address: SocketAddr, events: Value) -> io::Result<()> {
         .ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidData,
-                "NodeAPI returned an invalid HTTP status",
+                "NEXT Backend returned an invalid HTTP status",
             )
         })?;
     if (200..300).contains(&status) {
@@ -480,7 +517,7 @@ fn post_node_events(address: SocketAddr, events: Value) -> io::Result<()> {
     } else {
         Err(io::Error::new(
             io::ErrorKind::Other,
-            format!("NodeAPI returned HTTP {status}"),
+            format!("NEXT Backend returned HTTP {status}"),
         ))
     }
 }
@@ -516,6 +553,18 @@ fn reason(status: u16) -> &'static str {
 mod tests {
     use super::*;
     use std::net::SocketAddr;
+
+    fn test_obs_runtime() -> Arc<obs::ObsRuntime> {
+        let path = std::env::temp_dir().join(format!(
+            "spn-obs-api-test-{}-{}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        obs::ObsRuntime::start(path, Arc::new(|_| {}), Arc::new(|_| Ok(()))).unwrap()
+    }
 
     fn request(method: &str, headers: &[(&str, &str)]) -> Request {
         Request {
@@ -809,10 +858,36 @@ mod tests {
     }
 
     #[test]
+    fn obs_routes_and_top_level_status_expose_runtime_state() {
+        let mods = AtomicBool::new(true);
+        let publish: EventPublisher = Arc::new(|_| Ok(()));
+        let log: Log = Arc::new(|_| {});
+        let obs = test_obs_runtime();
+        let status = route_live("GET", "/v1/obs/status", b"", &mods, &publish, &log, &obs).unwrap();
+        assert_eq!(status.0, 200);
+        assert_eq!(status.1["handled"], true);
+        assert_eq!(status.1["statusCode"], 200);
+        assert_eq!(status.1["body"]["enabled"], false);
+        assert_eq!(status.1["body"]["recordingKnown"], false);
+
+        let app_status = route_live("GET", "/v1/status", b"", &mods, &publish, &log, &obs).unwrap();
+        assert_eq!(app_status.1["obsEnabled"], false);
+        assert_eq!(app_status.1["obs"]["connected"], false);
+        assert_eq!(app_status.1["obs"]["recordingKnown"], false);
+
+        let test = route_live("POST", "/v1/obs/test", b"{}", &mods, &publish, &log, &obs).unwrap();
+        assert_eq!(test.0, 200);
+        assert_eq!(test.1["handled"], true);
+        assert_eq!(test.1["statusCode"], 503);
+        assert_eq!(test.1["body"]["ok"], false);
+    }
+
+    #[test]
     fn gpu_manager_mutation_routes_use_the_manager_handlers() {
         let mods = AtomicBool::new(true);
         let publish: EventPublisher = Arc::new(|_| Ok(()));
         let log: Log = Arc::new(|_| {});
+        let obs = test_obs_runtime();
         let apply = route_live(
             "POST",
             "/v1/gpu/preference/apply",
@@ -820,6 +895,7 @@ mod tests {
             &mods,
             &publish,
             &log,
+            &obs,
         )
         .unwrap();
         assert_eq!(apply.0, 400);
@@ -831,6 +907,7 @@ mod tests {
             &mods,
             &publish,
             &log,
+            &obs,
         )
         .unwrap();
         assert_eq!(restore.0, 400);
@@ -841,6 +918,7 @@ mod tests {
             &mods,
             &publish,
             &log,
+            &obs,
         )
         .unwrap();
         assert_eq!(runtime.0, 400);
@@ -960,6 +1038,7 @@ mod tests {
             listener,
             Arc::new(|message| panic!("logged: {message}")),
             Arc::new(|_| Ok(())),
+            std::env::temp_dir().join("spn-obs-api-test.json"),
         )
         .unwrap();
         let (head_, body) = head(round_trip(
@@ -1016,7 +1095,7 @@ mod tests {
     }
 
     #[test]
-    fn node_event_publisher_posts_only_to_the_loopback_event_lane() {
+    fn overlay_event_publisher_posts_only_to_the_backend_event_lane() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let expected =
@@ -1027,7 +1106,7 @@ mod tests {
             let request = read_request(&mut stream).unwrap().unwrap();
             assert_eq!(request.method, "POST");
             assert_eq!(request.path, "/Backend/v.1.0/ContainerEvents");
-            assert_eq!(request.header("host"), Some("127.0.0.1:59011"));
+            assert_eq!(request.header("host"), Some("127.0.0.1:59015"));
             assert_eq!(
                 serde_json::from_slice::<Value>(&request.body).unwrap(),
                 expected_for_server
@@ -1036,12 +1115,12 @@ mod tests {
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                 .unwrap();
         });
-        post_node_events(address, expected).unwrap();
+        post_overlay_events(address, expected).unwrap();
         server.join().unwrap();
     }
 
     #[test]
-    fn node_event_publisher_reports_non_success_responses() {
+    fn overlay_event_publisher_reports_non_success_responses() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let server = thread::spawn(move || {
@@ -1049,8 +1128,11 @@ mod tests {
             let _ = read_request(&mut stream).unwrap().unwrap();
             stream.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
         });
-        let result = post_node_events(address, json!({"events":[]}));
+        let result = post_overlay_events(address, json!({"events":[]}));
         server.join().unwrap();
-        assert_eq!(result.unwrap_err().to_string(), "NodeAPI returned HTTP 503");
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "NEXT Backend returned HTTP 503"
+        );
     }
 }

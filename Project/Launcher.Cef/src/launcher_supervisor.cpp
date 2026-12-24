@@ -4,6 +4,9 @@
 #include <stdio.h>
 
 #include <windows.h>
+#include <winsvc.h>
+#include <vector>
+#pragma comment(lib,"advapi32.lib")
 
 #include "launcher_util.h"
 #include "launcher_shutdown_policy.h"
@@ -14,63 +17,62 @@ using launcherutil::LogLine;
 namespace {
 
 // Process image names WITHOUT .exe — Process.GetProcessesByName parity.
-const wchar_t* kShadowPlay = L"NVIDIA ShadowPlay";
-const wchar_t* kNotifier = L"NVIDIA Notifier";
-// Per-user owner of the Node API helper and the CEF host. The NEXT Container
-// service runs as LocalService in Session 0 and is not visible from here.
+// The desktop owner supervises the single CEF128 overlay chain.
 const wchar_t* kContainerUser = L"NEXT Container User";
-const wchar_t* kWebHelper = L"NEXT WBHelper";
-bool NextUi() { return launcherutil::ReadConfigString(L"Overlay", L"OverlayUi") == "next"; }
-const wchar_t* OscImage() { return NextUi() ? L"NEXT OSC128" : L"NEXT OSC"; }
-
-// The WinForm TCP hub uses NvBackend.exe; the older NVIDIA Backend.exe path
-// remains a compatibility candidate.
-const wchar_t* kHub = L"NvBackend";
-
+const wchar_t* kOverlayBackend = L"NEXT Backend";
+const wchar_t* kOverlayHelper = L"NEXT Helper";
+const wchar_t* OscImage() { return L"NEXT OSC128"; }
 std::wstring RootP(const wchar_t* folder, const wchar_t* file);
 
-bool HubRunning() {
-  const std::wstring candidates[] = {
-      RootP(L"NvBackend", L"NvBackend.exe"),
-      RootP(L"NvBackend", L"NVIDIA Backend.exe"),
-      RootP(L"", L"NVIDIA Backend.exe"),
-  };
-  for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); ++i) {
-    const std::wstring& path = candidates[i];
-    const size_t slash = path.find_last_of(L'\\');
-    const size_t dot = path.find_last_of(L'.');
-    const std::wstring name = path.substr(
-        slash == std::wstring::npos ? 0 : slash + 1,
-        (dot == std::wstring::npos ? path.size() : dot) -
-            (slash == std::wstring::npos ? 0 : slash + 1));
-    if (launcherutil::ProcessRunningFromPath(name.c_str(), path)) return true;
-  }
-  return false;
-}
-
 bool BackendRunning() {
-  // Port-open alone may belong to an unrelated or half-ready local service.
-  // The bundled Web Helper must exist and the HTTP static entry must answer.
+  // The independent Overlay Backend and Helper must both belong to this
+  // product root and answer their own health endpoints.
   return launcherutil::ProcessRunningFromPath(
-             kWebHelper, RootP(L"Overlay On-Screen Control\\NEXT WBHelper",
-                               L"NEXT WBHelper.exe")) &&
-         launcherutil::HttpGetLocal(59011, L"/");
+             kOverlayBackend,
+             RootP(L"Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend",
+                   L"NEXT Backend.exe")) &&
+         launcherutil::ProcessRunningFromPath(
+             kOverlayHelper,
+             RootP(L"Overlay On-Screen Control\\OSC\\NEXT Overlay\\NEXT Helper",
+                   L"NEXT Helper.exe")) &&
+         launcherutil::HttpGetLocal(59015, L"/health") &&
+         launcherutil::HttpGetLocal(59014, L"/health");
 }
 
 std::wstring OscExePath() {
-  if (NextUi()) return RootP(L"Overlay On-Screen Control\\NEXT OSC128", L"NEXT OSC128.exe");
-  return RootP(L"Overlay On-Screen Control\\NEXT OSC73", L"NEXT OSC.exe");
+  return RootP(L"Overlay On-Screen Control\\NEXT OSC128", L"NEXT OSC128.exe");
 }
 
 std::wstring ContainerUserExePath() {
   return RootP(L"NEXT Container", L"NEXT Container User.exe");
 }
 
+// Read-only SCM gate: do not start a desktop chain against a foreign,
+ // unavailable or previous-package service while installer/UAC is pending.
+bool CurrentContainerServiceReady() {
+  SC_HANDLE scm=OpenSCManagerW(nullptr,nullptr,SC_MANAGER_CONNECT);
+  if(!scm)return false;
+  SC_HANDLE svc=OpenServiceW(scm,L"NEXT Container",SERVICE_QUERY_CONFIG|SERVICE_QUERY_STATUS);
+  if(!svc){CloseServiceHandle(scm);return false;}
+  SERVICE_STATUS status={}; DWORD needed=0;
+  QueryServiceConfigW(svc,nullptr,0,&needed);
+  bool ready=false;
+  if(needed>=sizeof(QUERY_SERVICE_CONFIGW)&&needed<=128*1024){
+    std::vector<BYTE> bytes(needed);
+    auto* q=reinterpret_cast<QUERY_SERVICE_CONFIGW*>(bytes.data());
+    const std::wstring expected=L"\""+RootP(L"NEXT Container",L"NEXT Container.exe")+L"\" --service";
+    ready=QueryServiceConfigW(svc,q,needed,&needed)&&QueryServiceStatus(svc,&status)&&
+      q->dwServiceType==SERVICE_WIN32_OWN_PROCESS&&status.dwCurrentState==SERVICE_RUNNING&&
+      q->lpBinaryPathName&&_wcsicmp(q->lpBinaryPathName,expected.c_str())==0&&
+      q->lpServiceStartName&&_wcsicmp(q->lpServiceStartName,L"NT AUTHORITY\\LocalService")==0;
+  }
+  CloseServiceHandle(svc);CloseServiceHandle(scm);return ready;
+}
 bool OscRunning() {
-  // Landing HTTP 200 proves the UI host responds, not that Hook/CEF pixels
-  // are actually drawing in a game; keep those readiness concepts separate.
+  // CBT1 uses :59013 as a control listener, not a static HTTP site.
+  // A 404 at "/" is expected; exact process plus an open listener is liveness.
   return launcherutil::ProcessRunningFromPath(OscImage(), OscExePath()) &&
-         launcherutil::HttpGetLocal(59013, L"/");
+         launcherutil::IsTcpPortOpen(59013);
 }
 
 void StartIfMissing(const wchar_t* name, const std::wstring& exe_path,
@@ -121,20 +123,6 @@ std::string ModuleJson(const LauncherModuleState& state) {
          "}";
 }
 
-// First existing hub exe wins: staged name, legacy name, then the layout
-// root (dev bin contract).
-std::wstring ResolveHubExe() {
-  const std::wstring candidates[] = {
-      RootP(L"NvBackend", L"NvBackend.exe"),
-      RootP(L"NvBackend", L"NVIDIA Backend.exe"),
-      RootP(L"", L"NVIDIA Backend.exe"),
-  };
-  for (size_t i = 0; i < 3; ++i) {
-    if (launcherutil::FileExists(candidates[i])) return candidates[i];
-  }
-  return candidates[0];
-}
-
 }  // namespace
 
 std::string LauncherState::ToJson() const {
@@ -151,13 +139,14 @@ std::string LauncherState::ToJson() const {
   o += ",\"lanes\":{\"container\":" + std::string(container ? "true" : "false") +
        ",\"webHelper\":" + std::string(web_helper ? "true" : "false") +
        ",\"cefOverlay\":" + std::string(cef_overlay ? "true" : "false") + "}";
-  o += ",\"overlayUi\":\"" + std::string(NextUi() ? "next" : "legacy") + "\"";
+  o += ",\"overlayUi\":\"next\"";
   o += ",\"overlayEnabled\":" + std::string(overlay_enabled ? "true" : "false");
   o += ",\"engineOverlay\":" + std::string(engine_overlay ? "true" : "false");
   o += ",\"modules\":{\"Capture\":" + ModuleJson(modules.capture);
   o += ",\"Graphics\":" + ModuleJson(modules.graphics);
   o += ",\"Overlay\":" + ModuleJson(modules.overlay);
-  o += ",\"NodeApi\":" + ModuleJson(modules.node_api);
+  o += ",\"NodeApi\":" + ModuleJson(modules.node_api); // compatibility key: actual NEXT Backend
+  o += ",\"OverlayHelper\":" + ModuleJson(modules.overlay_helper);
   o += ",\"Container\":" + ModuleJson(modules.container);
   o += ",\"Adapter\":" + ModuleJson(modules.adapter);
   o += ",\"Hook\":" + ModuleJson(modules.hook);
@@ -181,14 +170,11 @@ LauncherState LauncherSupervisor::Snapshot() {
       launcherutil::ReadConfigBool(L"OSC", L"Enabled", false);
   st.cef_overlay = OscRunning();
   st.web_helper = BackendRunning();
-  st.nv_api = st.engine_overlay ? st.web_helper : HubRunning();
-  st.shadowplay = st.overlay_enabled &&
-                  (launcherutil::ProcessRunning(kShadowPlay) ||
-                   (st.engine_overlay && st.cef_overlay));
-  st.overlay_ready = st.engine_overlay
-                         ? (st.web_helper && st.cef_overlay)
-                         : launcherutil::FileExists(RootP(L"Flags", L"Ready"));
-  st.notifier = launcherutil::ProcessRunning(kNotifier);
+  st.nv_api = st.web_helper;
+  st.shadowplay = st.overlay_enabled && st.cef_overlay;
+  st.overlay_ready = st.overlay_enabled && st.web_helper && st.cef_overlay;
+  // No separate notifier executable exists in the CEF128 lane.
+  st.notifier = false;
   // The container lane is the per-user owner this Launcher starts and keeps
   // alive; service liveness is not probed from here.
   st.container = launcherutil::ProcessRunningFromPath(kContainerUser,
@@ -202,9 +188,8 @@ LauncherState LauncherSupervisor::Snapshot() {
   st.modules.graphics = ProcessModule(
       L"NvGraphics", RootP(L"NVIDIA Graphics", L"NvGraphics.exe"));
   st.modules.overlay = ProcessModule(OscImage(), OscExePath());
-  st.modules.node_api = ProcessModule(
-      kWebHelper, RootP(L"Overlay On-Screen Control\\NEXT WBHelper",
-                       L"NEXT WBHelper.exe"));
+  st.modules.node_api = ProcessModule(kOverlayBackend, RootP(L"Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend", L"NEXT Backend.exe"));
+  st.modules.overlay_helper = ProcessModule(kOverlayHelper, RootP(L"Overlay On-Screen Control\\OSC\\NEXT Overlay\\NEXT Helper", L"NEXT Helper.exe"));
   st.modules.container.installed = launcherutil::FileExists(
       RootP(L"NEXT Container", L"NEXT Container.exe"));
   st.modules.container.running = st.container;
@@ -286,7 +271,7 @@ void LauncherSupervisor::PollLoop() {
     }
     // Slow lane housekeeping (every 5s): keep the per-user chain owner alive.
     if (supervise_ && (++tick % 5) == 0) {
-      if (!launcherutil::ProcessRunningFromPath(kContainerUser,
+      if (CurrentContainerServiceReady() && !launcherutil::ProcessRunningFromPath(kContainerUser,
                                                 ContainerUserExePath())) {
         LogLine("NEXT Container User lost - restarting");
         StartIfMissing(kContainerUser, ContainerUserExePath());
@@ -297,12 +282,11 @@ void LauncherSupervisor::PollLoop() {
 }
 
 void LauncherSupervisor::StartBaseChain() {
-  // NEXT Container User runs in this desktop session and owns the managed
-  // helper/presenter. The NEXT Container service is installed separately and
-  // exits at once without --service, so it is never started from here.
-  StartIfMissing(kContainerUser, ContainerUserExePath());
+  // Installer validates the package, owns all SCM/task changes, and requests
+  // normal Windows approval only if necessary. A healthy installation is quiet.
+  launcherutil::StartProcess(RootP(L"NEXT Container",L"NEXT Container.exe"),L"--auto-setup");
+  if(CurrentContainerServiceReady())StartIfMissing(kContainerUser,ContainerUserExePath());
 }
-
 void LauncherSupervisor::StartEngineOverlayChain() {
   const auto should_run_cef = []() {
     return launcherutil::ReadConfigBool(L"OSC", L"Enabled", false);
@@ -310,10 +294,11 @@ void LauncherSupervisor::StartEngineOverlayChain() {
   // A background chain can outlive a power/mode toggle. Abort stale starts.
   if (!should_run_cef() || stop_) return;
   LogLine("engine overlay chain: begin");
-  // NEXT Container User is the sole owner of the Node API helper and CEF host.
+  // NEXT Container User owns the independent Overlay Backend and CEF host.
+  if(!CurrentContainerServiceReady()){LogLine("NEXT Container service setup pending or unavailable");return;}
   StartIfMissing(kContainerUser, ContainerUserExePath());
-  if (!launcherutil::WaitForTcpPort(59011, 15000)) {
-    LogLine("NEXT Container API backend did not become ready on port 59011");
+  if (!launcherutil::WaitForTcpPort(59015, 15000)) {
+    LogLine("NEXT Overlay Backend did not become ready on port 59015");
     return;
   }
   if (!should_run_cef() || stop_) return;
@@ -322,7 +307,7 @@ void LauncherSupervisor::StartEngineOverlayChain() {
     return;
   }
   if (!should_run_cef() || stop_) return;
-  LogLine("NEXT Container-managed API and CEF host ready (presenter remains hidden)");
+  LogLine("NEXT Overlay Backend and CEF host ready (presenter remains hidden)");
   LogLine("engine overlay chain: done");
 }
 

@@ -15,25 +15,17 @@ struct OwnedExecutable {
 };
 
 inline const OwnedExecutable* OwnedExecutables(std::size_t* count) {
-  // Supervisor FIRST: prevents NEXT Container from re-spawning its children.
-  // Legacy slots are explicit exact-path compatibility entries, not wildcards.
+  // Stop the user supervisor before its owned CEF128 children.
   static const OwnedExecutable kOwned[] = {
+      {L"NEXT Container User", L"NEXT Container\\NEXT Container User.exe"},
       {L"NEXT Container", L"NEXT Container\\NEXT Container.exe"},
+      {L"NEXT OSC128", L"Overlay On-Screen Control\\NEXT OSC128\\NEXT OSC128.exe"},
+      {L"NEXT SPHelper", L"NEXT Container\\NEXT SPHelper.exe"},
+      {L"NEXT Helper", L"Overlay On-Screen Control\\OSC\\NEXT Overlay\\NEXT Helper\\NEXT Helper.exe"},
+      {L"NEXT Backend", L"Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\NEXT Backend.exe"},
       {L"NvCapture", L"NVIDIA Capture\\NvCapture.exe"},
       {L"NvGraphics", L"NVIDIA Graphics\\NvGraphics.exe"},
-      {L"NEXT OSC", L"Overlay On-Screen Control\\NEXT OSC73\\NEXT OSC.exe"},
-      {L"NEXT OSC128", L"Overlay On-Screen Control\\NEXT OSC128\\NEXT OSC128.exe"},
-      {L"NEXT WBHelper", L"Overlay On-Screen Control\\NEXT WBHelper\\NEXT WBHelper.exe"},
-      {L"NvNode", L"Overlay On-Screen Control\\OSC\\Backend\\NvNode.exe"},
-      {L"NEXT SPHelper", L"NEXT Container\\NEXT SPHelper.exe"},
-      {L"NvBackend", L"NvBackend\\NvBackend.exe"},
-      {L"NVIDIA Backend", L"NvBackend\\NVIDIA Backend.exe"},
-      {L"NVIDIA Backend", L"NVIDIA Backend.exe"},
-      {L"NVIDIA Notifier", L"NvOverlay\\WinForm\\NVIDIA Notifier.exe"},
-      {L"NVIDIA ShadowPlay", L"NvOverlay\\WinForm\\NVIDIA ShadowPlay.exe"},
-      {L"nvsphelper64", L"ShadowPlay\\nvsphelper64.exe"},
-      {L"nvsphelper64", L"NVIDIA Container\\nvsphelper64.exe"},
-      // Historical capture slot: safe only when it matches this exact root path.
+      {L"NEXT Graphics", L"NEXT Graphics\\NEXT Graphics.exe"},
       {L"NvCapture", L"NVIDIA Container\\CaptureEngine\\NvCapture.exe"},
   };
   *count = sizeof(kOwned) / sizeof(kOwned[0]);

@@ -42,7 +42,7 @@ fn exchange(body:&str,pipe:&str,read_timeout:u32)->io::Result<Vec<u8>>{
     if transfer(h.0,ev.0,350,|n,ov|unsafe{WriteFile(h.0,body.as_ptr(),body.len() as u32,n,ov)})? != body.len() as u32 {
         return Err(io::Error::new(io::ErrorKind::WriteZero,"short Container request"));
     }
-    let mut buf=[0u8;1024];
+    let mut buf=[0u8;4096];
     let n=transfer(h.0,ev.0,read_timeout,|n,ov|unsafe{ReadFile(h.0,buf.as_mut_ptr(),buf.len() as u32,n,ov)})? as usize;
     Ok(buf[..n as usize].to_vec())
 }
@@ -53,10 +53,27 @@ pub(super) fn snapshot(after:Option<&str>)->io::Result<Vec<u8>>{
     };
     exchange(&body.to_string(),PIPE,3600)
 }
+fn valid_cursor(s:&str)->bool{
+    s.split_once('-').is_some_and(|(epoch,seq)|epoch.len()==16 &&
+        epoch.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)) &&
+        !seq.is_empty() && seq.len()<=15 && seq.bytes().all(|b|b.is_ascii_digit()))
+}
+pub(super) fn send_live(action:&str,cursor:&str,pipe:&str)->io::Result<()>{
+    if !valid_cursor(cursor){return Err(io::Error::new(io::ErrorKind::InvalidInput,"invalid hotkey cursor"));}
+    send_inner(action,Some(cursor),pipe)
+}
+// Used only by the restricted --check-control test pipe path.
 pub(super) fn send(action:&str,pipe:&str)->io::Result<()>{
+    send_inner(action,None,pipe)
+}
+fn send_inner(action:&str,cursor:Option<&str>,pipe:&str)->io::Result<()>{
     if !super::NAMES.contains(&action){return Err(io::Error::new(io::ErrorKind::InvalidInput,"unknown hotkey"));}
-    let body=format!(r#"{{"v":1,"command":"overlay.hotkey.{action}"}}"#);
-    let received=exchange(&body,pipe,350)?;
+    let command=format!("overlay.hotkey.{action}");
+    let body=match cursor{
+        Some(cursor)=>serde_json::json!({"v":1,"command":command,"cursor":cursor}),
+        None=>serde_json::json!({"v":1,"command":command}),
+    };
+    let received=exchange(&body.to_string(),pipe,350)?;
     let expected:&[u8]=if action=="OpenShare"{
         b"{\"v\":1,\"ok\":true,\"result\":\"received\",\"mode\":\"toggle\"}\n"
     }else{b"{\"v\":1,\"ok\":true,\"result\":\"received\"}\n"};

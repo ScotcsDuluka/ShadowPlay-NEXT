@@ -30,7 +30,7 @@ class LauncherQueryHandler
   void FireInitialPush();
 
   bool OnQuery(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
-               int64 query_id, const CefString& request, bool persistent,
+               int64_t query_id, const CefString& request, bool persistent,
                CefRefPtr<Callback> callback) override;
 
  private:
@@ -40,7 +40,7 @@ class LauncherQueryHandler
   void (*initial_push_cb_)(const std::string&) = NULL;
 
   IMPLEMENT_REFCOUNTING(LauncherQueryHandler);
-  DISALLOW_COPY_AND_ASSIGN(LauncherQueryHandler);
+  LauncherQueryHandler(const LauncherQueryHandler&) = delete; void operator=(const LauncherQueryHandler&) = delete;
 };
 
 #endif  // LAUNCHER_QUERY_HANDLER_H_

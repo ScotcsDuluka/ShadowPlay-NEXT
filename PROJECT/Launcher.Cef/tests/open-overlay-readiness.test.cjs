@@ -3,16 +3,13 @@
 // user-visible command state when OSC/NEXT Container are NOT ready, the
 // disabled-overlay render, ok:false/timeout handling and the
 // one-command-per-click invariant. No network: window.cefQuery is a fake,
-// LAUNCHER_OPEN_OVERLAY never reaches a real :59011/:59013 service and no
+// LAUNCHER_OPEN_OVERLAY never reaches a real :59015/:59013 service and no
 // OSC/NEXT Container process is started. Mirror of the
 // command-center-ui.test.cjs harness style plus a manually advanced clock
 // so the 35s OPEN window is testable without real waiting.
 //
-// Native budget pinned from src/launcher_supervisor.cpp SendOpenOverlay
-// (lines 369-398): CEF lane = optional synchronous StartEngineOverlayChain
-// (two bounded 15s readiness waits) + WaitForTcpPort(59013, 500) re-check +
-// one bounded loopback POST. The UI window must remain larger than that
-// budget (see the static contract test at the bottom).
+// The native OPEN command is a bounded Container control-pipe request. The
+// separate asynchronous engine-chain readiness waits must not block Alt+Z.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -22,9 +19,6 @@ const root = path.join(__dirname, '..', 'ui');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const code = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 
-const CHAIN_WAIT_MS = 15000;         // launcher_supervisor.cpp:323,328
-const OPEN_RECHECK_MS = 500;         // launcher_supervisor.cpp:383
-const NATIVE_BUDGET_MS = CHAIN_WAIT_MS + CHAIN_WAIT_MS + OPEN_RECHECK_MS + 1000;
 const READY_STATE = {
   overlayApi: { running: true, ready: true },
   notifierApi: { running: false }, nvApi: { running: true },
@@ -274,46 +268,36 @@ test('non-OPEN commands stay bound to the 8s window while OPEN keeps its 35s win
     'OPEN cancels exactly at 35000ms');
 });
 
-test('static timing contract: UI OPEN window (35s) exceeds the native worst-case budget', () => {
-  // Native budget (launcher_supervisor.cpp:369-398): sync chain wait 15s on
-  // :59011 + 15s on :59013 + 500ms :59013 re-check + bounded POST margin.
-  assert.ok(NATIVE_BUDGET_MS < 35000,
-    'native worst case ' + NATIVE_BUDGET_MS + 'ms must fit the 35s UI window');
+test('static contract: Alt+Z OPEN uses Container directly, not the async chain wait', () => {
   assert.match(code, /command === 'LAUNCHER_OPEN_OVERLAY' \? 35000 : 8000/,
     'app.js OPEN window is 35000ms and default is 8000ms');
-  // Lock the native side too: if these waits change, revisit the UI window.
   const supervisor = fs.readFileSync(
     path.join(__dirname, '..', 'src', 'launcher_supervisor.cpp'), 'utf8');
-  assert.match(supervisor, /WaitForTcpPort\(59011, 15000\)/);
-  assert.match(supervisor, /WaitForTcpPort\(59013, 15000\)/);
-  assert.match(supervisor, /WaitForTcpPort\(59013, 500\)/);
-  const uiWindow = Number((code.match(/\? (\d+) : 8000/) || [])[1]);
-  assert.equal(uiWindow, 35000);
+  const chainStart = supervisor.indexOf('void LauncherSupervisor::StartEngineOverlayChain()');
+  const chainEnd = supervisor.indexOf('void LauncherSupervisor::StartEngineOverlayChainAsync', chainStart);
+  const chain = supervisor.slice(chainStart, chainEnd);
+  assert.match(chain, /WaitForTcpPort\(59015, 15000\)/);
+  assert.match(chain, /WaitForTcpPort\(59013, 15000\)/);
+  assert.doesNotMatch(chain, /59011/,
+    'engine overlay readiness must not wait for the legacy NodeAPI port');
+  const openStart = supervisor.indexOf('bool LauncherSupervisor::SendOpenOverlay()');
+  const openEnd = supervisor.indexOf('void LauncherSupervisor::InstallerExit()', openStart);
+  const openBody = supervisor.slice(openStart, openEnd);
+  assert.ok(openBody.includes('overlay_control::Send("overlay.open")'));
+  assert.doesNotMatch(openBody, /WaitForTcpPort|StartEngineOverlayChain/,
+    'Alt+Z must not wait for engine-chain readiness');
 });
 
-test('native CEF OPEN rejects a stale OSC host when the API backend is down', () => {
-  // Static source gate: no real service startup or POST. The post-start
-  // guard must inspect BOTH :59011 and :59013 and return false before
-  // /show, even when :59013 happens to remain alive.
+test('native OPEN rejects a disabled overlay before sending to Container', () => {
   const supervisor = fs.readFileSync(
     path.join(__dirname, '..', 'src', 'launcher_supervisor.cpp'), 'utf8');
   const start = supervisor.indexOf('bool LauncherSupervisor::SendOpenOverlay()');
   const end = supervisor.indexOf('void LauncherSupervisor::InstallerExit()', start);
   assert.ok(start >= 0 && end > start, 'native OPEN method found');
   const openBody = supervisor.slice(start, end);
-  const chain = openBody.indexOf('StartEngineOverlayChain();');
-  const afterChain = openBody.slice(chain + 'StartEngineOverlayChain();'.length);
-  const backendRecheck = afterChain.indexOf('launcherutil::IsTcpPortOpen(59011)');
-  const presenterRecheck = afterChain.indexOf('launcherutil::WaitForTcpPort(59013, 500)');
-  const show = afterChain.indexOf('launcherutil::HttpPostLocal(59013, L"/show")');
-  assert.ok(chain >= 0 && backendRecheck >= 0 && presenterRecheck >= 0,
-    'post-start backend + presenter rechecks must exist');
-  assert.ok(show > backendRecheck && show > presenterRecheck,
-    'no /show before both rechecks');
-  assert.match(afterChain,
-    /if \(!launcherutil::IsTcpPortOpen\(59011\) \|\|\s*!launcherutil::WaitForTcpPort\(59013, 500\)\)\s*\{[\s\S]*?return false;\s*\}/,
-    'either unavailable port fails closed, not success');
-  assert.match(afterChain,
-    /!launcherutil::ReadConfigBool\(L"Overlay", L"UseOverlayEnabled", false\)/,
-    'power OFF still wins after readiness waits');
+  assert.match(openBody,
+    /if \(stop_ \|\| !launcherutil::ReadConfigBool\(L"OSC", L"Enabled", false\)\) \{[\s\S]*?return false;\s*\}/,
+    'power OFF still wins');
+  assert.match(openBody, /overlay_control::Send\("overlay\.open"\)/,
+    'open is sent as an idempotent Container intent');
 });

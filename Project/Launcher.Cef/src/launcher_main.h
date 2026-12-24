@@ -13,6 +13,8 @@ struct LauncherLaunchParams {
   bool native_intro = false;  // normal visible Launcher, not custom URL/hidden
   bool show_window = true;    // --hidden suppresses
   bool supervise = true;      // --no-supervise (smoke/proof runs)
+  bool native_frame = false; // WWW desktop marker opts in to real Win32 frame
+  bool isolated_preview = false; // no-supervise + explicit ui-root only
   bool gpu_accel = true;      // NVIDIA Share.json nv-gpu-accel parity switch
   unsigned self_exit_ms = 0;  // --self-exit-ms=N watchdog (smoke runs); 0=off
   int width = 1152;           // --width=W (16:9)

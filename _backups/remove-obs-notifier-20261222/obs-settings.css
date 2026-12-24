@@ -1,0 +1,56 @@
+nv-item-button.obs-settings-entry .nv-item-icon mat-icon {
+    background: url("/next-overlay/www/assets/obs-settings.ico") center / contain no-repeat;
+}
+
+nv-item-button.obs-settings-entry .nv-item-icon mat-icon svg {
+    opacity: 0;
+}
+
+igo-obs-settings .obs-settings-page > * {
+    order: 6;
+}
+
+igo-obs-settings .obs-settings-page > .obs-notifications-list {
+    order: 0;
+}
+
+igo-obs-settings .obs-settings-page > nv-divider:first-of-type {
+    order: 1;
+}
+
+igo-obs-settings .obs-settings-page > div:nth-child(3) {
+    order: 2;
+}
+
+igo-obs-settings .obs-settings-page > div:nth-child(2) {
+    order: 3;
+}
+
+igo-obs-settings .obs-settings-page > nv-divider:last-of-type {
+    order: 4;
+}
+
+igo-obs-settings .obs-settings-page > div:first-child {
+    order: 5;
+}
+
+igo-obs-settings .obs-settings-page > div:nth-child(2),
+igo-obs-settings .obs-settings-page > div:nth-child(3),
+igo-obs-settings .obs-settings-page > div:nth-child(n+4) {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+igo-obs-settings .obs-settings-page > div:nth-child(2) {
+    padding: 12px 16px;
+    font-size: 16px;
+}
+
+igo-obs-settings .obs-settings-page > div:nth-child(3) {
+    padding: 14px 16px 0;
+}
+
+igo-obs-settings .obs-settings-page > div:nth-child(3) mat-slide-toggle {
+    padding-inline-end: 10px;
+}

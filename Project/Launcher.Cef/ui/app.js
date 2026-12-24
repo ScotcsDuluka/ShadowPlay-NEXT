@@ -1,4 +1,4 @@
-/* NVIDIA ShadowPlay Launcher — page logic.
+/* NEXT Launcher — page logic.
    RPC: window.cefQuery (the osc page contract) carrying JSON requests,
    LAUNCHER_* command namespace. State is pushed by the native supervisor
    on change; one initial pull seeds the page after load.
@@ -293,8 +293,10 @@
     if (picker && !picker.dataset.saving) {
       picker.value = s.overlayUi === 'next' ? 'next' : 'legacy';
       picker.disabled = s.overlayEnabled !== false;
-      document.getElementById('overlayUiHint').textContent = picker.disabled ?
-        'Turn off the overlay to switch.' : 'Applies when you turn the overlay on.';
+      var hint = document.getElementById('overlayUiHint');
+      var hintKey = picker.disabled ? 'pickerLocked' : 'pickerReady';
+      hint.setAttribute('data-i18n', hintKey);
+      hint.textContent = tr(hintKey);
     }
     syncMode(!!s.engineOverlay);
   }

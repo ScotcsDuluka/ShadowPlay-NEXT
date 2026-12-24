@@ -1,13 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <!-- NEXT OSC128 — host สำหรับ UI ใหม่ (NEXT Overlay) บน CEF 128
-       ยืมโครงจาก ..\NEXT OSC73 | CEF 128 จาก CEF_ROOT (D:\SDK\CEF\cef-sdk\128)
-       คัดลอกมาเฉพาะ osc_main.cpp / app.rc ที่ผูกกับเวอร์ชัน CEF
-       ส่วนที่ไม่ขึ้นกับ CEF (publisher, shared storage, header, icon, default config) อ้างจาก NEXT OSC73 โดยตรง -->
-  <PropertyGroup>
-    <!-- CEF-independent sources are linked, never copied. -->
-    <Osc73Dir>$(MSBuildProjectDirectory)\..\NEXT OSC73\</Osc73Dir>
-  </PropertyGroup>
+  <!-- CEF128 host owns its previously shared storage, frame publishers, headers and resources. -->
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Release|x64">
       <Configuration>Release</Configuration>
@@ -42,7 +35,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
-      <AdditionalIncludeDirectories>$(CEF_ROOT);$(Osc73Dir)src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(CEF_ROOT);$(MSBuildProjectDirectory)\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>NDEBUG;WIN32;_WINDOWS;__STDC_CONSTANT_MACROS;__STDC_FORMAT_MACROS;CEF_USE_SANDBOX=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <Optimization>MaxSpeed</Optimization>
@@ -55,10 +48,10 @@
       <SubSystem>Windows</SubSystem>
     </Link>
   </ItemDefinitionGroup>
-  <!-- app.rc อ้าง icon และ default-OSC.json ที่อยู่ใน NEXT OSC73 -->
+  <!-- app.rc loads resources from the CEF128 project. -->
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ResourceCompile>
-      <AdditionalIncludeDirectories>$(Osc73Dir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'">
@@ -71,27 +64,47 @@
     </Link>
     <ResourceCompile>
       <PreprocessorDefinitions>SHADOWPLAY_CBT1=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(IntDir);$(Osc73Dir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(IntDir);$(MSBuildProjectDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\osc_main.cpp" />
-    <ClCompile Include="$(Osc73Dir)src\osc_shared_storage.cpp" />
-    <ClInclude Include="$(Osc73Dir)src\OscDesktopFrameQueue.h" />
-    <ClInclude Include="$(Osc73Dir)src\OscDesktopFps.h" />
-    <ClInclude Include="$(Osc73Dir)src\OscAtomicConfigFile.h" />
-    <ClInclude Include="$(Osc73Dir)src\OscDataPaths.h" />
-    <ClInclude Include="$(Osc73Dir)src\osc_shared_storage.h" />
-    <ClCompile Include="$(Osc73Dir)src\OscFramePublisher\OscD3D9FramePublisher\OscD3D9FramePublisher.cpp" />
-    <ClCompile Include="$(Osc73Dir)src\OscFramePublisher\OscD3D9ExFramePublisher\OscD3D9ExFramePublisher.cpp" />
-    <ClCompile Include="$(Osc73Dir)src\OscFramePublisher\Common\OscFrameUtilities.cpp" />
-    <ClCompile Include="$(Osc73Dir)src\OscFramePublisher\OscD3D11FramePublisher\OscD3D11FramePublisher.cpp" />
-    <ClInclude Include="$(Osc73Dir)src\OscFramePublisher\OscD3D9FramePublisher\OscD3D9FramePublisher.h" />
-    <ClInclude Include="$(Osc73Dir)src\OscFramePublisher\OscD3D9ExFramePublisher\OscD3D9ExFramePublisher.h" />
-    <ClInclude Include="$(Osc73Dir)src\OscFramePublisher\Common\OscFrameUtilities.h" />
-    <ClInclude Include="$(Osc73Dir)src\OscFramePublisher\OscD3D11FramePublisher\OscD3D11FramePublisher.h" />
+    <ClCompile Include="src\Rendering\OscRenderBackend.cpp" />
+    <ClInclude Include="src\Rendering\OscRenderBackend.h" />
+    <ClInclude Include="src\Architecture.md" />
+    <ClInclude Include="src\Base\OscHostAssembly.inc" />
+    <ClInclude Include="src\Base\OscHostCore.inc" />
+    <ClInclude Include="src\Base\OscCefAppAndEntry.inc" />
+    <ClInclude Include="src\Rendering\LegacyGpuPipeline.inc" />
+    <ClInclude Include="src\Rendering\LegacyCpuPresentation.inc" />
+    <ClInclude Include="src\Window\OscWindowServices.inc" />
+    <ClInclude Include="src\Window\OscWindowProcedure.inc" />
+    <ClInclude Include="src\Communication\OscNodeOpenShareWatcher.inc" />
+    <ClInclude Include="src\Communication\OscHostApi.inc" />
+    <ClInclude Include="src\Communication\OscLocalServices.inc" />
+    <ClInclude Include="src\CEF\CefClientSupport.inc" />
+    <ClInclude Include="src\CEF\OscCefBrowser.inc" />
+    <ClInclude Include="src\Input\OscInputRouting.inc" />
+    <ClCompile Include="$(MSBuildProjectDirectory)\src\osc_shared_storage.cpp" />
+    <ClInclude Include="$(MSBuildProjectDirectory)\src\OscDesktopFrameQueue.h" />
+    <ClInclude Include="$(MSBuildProjectDirectory)\src\OscDesktopFps.h" />
+    <ClInclude Include="$(MSBuildProjectDirectory)\src\OscAtomicConfigFile.h" />
+    <ClInclude Include="$(MSBuildProjectDirectory)\src\OscDataPaths.h" />
+    <ClInclude Include="$(MSBuildProjectDirectory)\src\osc_shared_storage.h" />
+    <ClCompile Include="$(MSBuildProjectDirectory)\src\OscFramePublisher\OscD3D9FramePublisher\OscD3D9FramePublisher.cpp" />
+    <ClCompile Include="$(MSBuildProjectDirectory)\src\OscFramePublisher\OscD3D9ExFramePublisher\OscD3D9ExFramePublisher.cpp" />
+    <ClCompile Include="$(MSBuildProjectDirectory)\src\OscFramePublisher\Common\OscFrameUtilities.cpp" />
+    <ClCompile Include="$(MSBuildProjectDirectory)\src\OscFramePublisher\OscD3D11FramePublisher\OscD3D11FramePublisher.cpp" />
+    <ClInclude Include="$(MSBuildProjectDirectory)\src\OscFramePublisher\OscD3D9FramePublisher\OscD3D9FramePublisher.h" />
+    <ClInclude Include="$(MSBuildProjectDirectory)\src\OscFramePublisher\OscD3D9ExFramePublisher\OscD3D9ExFramePublisher.h" />
+    <ClInclude Include="$(MSBuildProjectDirectory)\src\OscFramePublisher\Common\OscFrameUtilities.h" />
+    <ClInclude Include="$(MSBuildProjectDirectory)\src\OscFramePublisher\OscD3D11FramePublisher\OscD3D11FramePublisher.h" />
+    <ClInclude Include="src\OscRendererPolicy.h" />
+    <ClInclude Include="src\OscFramePublisher\Common\OscD3D9CpuMirrorPolicy.h" />
+    <ClInclude Include="src\OscFramePublisher\Common\OscHookTransportPolicy.h" />
+    <ClInclude Include="src\OscFramePublisher\Common\OscPublishCadence.h" />
     <ResourceCompile Include="app.rc" />
-    <None Include="$(Osc73Dir)default-OSC.json" />
+    <None Include="default-OSC.json" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Import Project="$(MSBuildProjectDirectory)\..\..\..\Build\!Build-Manager\cpp.targets"

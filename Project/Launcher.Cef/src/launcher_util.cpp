@@ -143,7 +143,7 @@ bool CefRuntimePayloadCheck(const std::wstring& runtime_dir,
       L"icudtl.dat", L"locales\\en-US.pak",
   };
   static const wchar_t* const kOptionalPaks[] = {
-      L"cef.pak", L"cef_100_percent.pak", L"cef_200_percent.pak",
+      L"resources.pak", L"chrome_100_percent.pak", L"chrome_200_percent.pak",
   };
   if (missing_required) missing_required->clear();
   if (missing_optional) missing_optional->clear();

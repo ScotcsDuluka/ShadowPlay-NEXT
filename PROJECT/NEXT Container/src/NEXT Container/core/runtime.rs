@@ -43,7 +43,7 @@ impl ServiceRuntime {
             _control: control,
         };
         runtime.log(&format!(
-            "NEXT Container {} runtime initialized; Container User disabled",
+            "NEXT Container {} runtime initialized; Container User owned by interactive sign-in task",
             crate::VERSION
         ));
         runtime.log_overlay();
@@ -171,7 +171,7 @@ mod tests {
         }
         runtime.shutdown();
         let log = fs::read_to_string(paths.log()).unwrap();
-        assert!(log.contains("runtime initialized; Container User disabled"));
+        assert!(log.contains("runtime initialized; Container User owned by interactive sign-in task"));
         assert!(log.contains("runtime stopped"));
         fs::write(
             paths.config(),

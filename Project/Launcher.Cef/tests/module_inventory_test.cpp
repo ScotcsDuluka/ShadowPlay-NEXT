@@ -32,10 +32,12 @@ struct ProcessSpec {
 const ProcessSpec kProcesses[] = {
     {"Capture", L"NvCapture", L"NVIDIA Capture\\NvCapture.exe"},
     {"Graphics", L"NvGraphics", L"NVIDIA Graphics\\NvGraphics.exe"},
-    {"Overlay", L"NEXT OSC",
-     L"Overlay On-Screen Control\\NEXT OSC73\\NEXT OSC.exe"},
-    {"NodeApi", L"NEXT WBHelper",
-     L"Overlay On-Screen Control\\NEXT WBHelper\\NEXT WBHelper.exe"},
+    {"Overlay", L"NEXT OSC128",
+     L"Overlay On-Screen Control\\NEXT OSC128\\NEXT OSC128.exe"},
+    {"NodeApi", L"NEXT Backend",
+     L"Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\NEXT Backend.exe"},
+    {"OverlayHelper", L"NEXT Helper",
+     L"Overlay On-Screen Control\\OSC\\NEXT Overlay\\NEXT Helper\\NEXT Helper.exe"},
     {"Container", L"NEXT Container User", L"NEXT Container\\NEXT Container User.exe"},
     {"Adapter", L"OSC Adapter",
      L"NEXT Adapter\\OSC Adapter.exe"},
@@ -43,7 +45,7 @@ const ProcessSpec kProcesses[] = {
 };
 
 const char* kModuleIds[] = {
-    "Capture", "Graphics", "Overlay", "NodeApi", "Container", "Adapter",
+    "Capture", "Graphics", "Overlay", "NodeApi", "OverlayHelper", "Container", "Adapter",
     "Hook", "Ansel", "Helper", "Ffmpeg", "Config",
 };
 
@@ -66,8 +68,10 @@ std::vector<std::wstring> file_queries;
 bool next_ui = false;
 bool overlay_enabled = false;
 bool http_ready = false;
+bool tcp_ready = false;
 unsigned config_queries = 0;
 unsigned http_queries = 0;
+unsigned tcp_queries = 0;
 
 void Reset() {
   root = L"Q:\\Fake ShadowPlay Runtime";
@@ -78,8 +82,10 @@ void Reset() {
   next_ui = false;
   overlay_enabled = false;
   http_ready = false;
+  tcp_ready = false;
   config_queries = 0;
   http_queries = 0;
+  tcp_queries = 0;
 }
 
 std::wstring Path(const wchar_t* relative) {
@@ -163,7 +169,7 @@ void ExpectModule(const launcherjson::JVal& value, const char* id,
 void Schema(const launcherjson::JVal& value) {
   const auto& modules = Field(value, "modules");
   Require(modules.type == launcherjson::JVal::kObj, "modules must be an object");
-  Require(modules.obj.size() == 11, "Exactly eleven module IDs are required");
+  Require(modules.obj.size() == 12, "Exactly twelve module IDs are required");
   for (const auto* id : kModuleIds) {
     const auto& module = Module(value, id);
     Bool(module, "installed");
@@ -242,10 +248,8 @@ bool ProcessRunningFromPath(const wchar_t* name, const std::wstring& path) {
 }
 
 bool ProcessRunning(const wchar_t* name) {
-  // Only existing legacy service fields may perform name-only lookups.
-  Require(std::wstring(name) == L"NVIDIA ShadowPlay" ||
-              std::wstring(name) == L"NVIDIA Notifier",
-          "New modules must not use name-only process lookups");
+  (void)name;
+  Require(false, "No name-only process inventory is allowed");
   return false;
 }
 
@@ -260,9 +264,16 @@ bool ReadConfigBool(const wchar_t* section, const wchar_t* key, bool fallback) {
 
 bool HttpGetLocal(unsigned port, const std::wstring& path) {
   ++fake::http_queries;
-  Require((port == 59011 || port == 59013) && path == L"/",
+  Require(((port == 59011 || port == 59013) && path == L"/") ||
+              ((port == 59014 || port == 59015) && path == L"/health"),
           "Unexpected fake HTTP readiness lookup");
   return fake::http_ready;
+}
+
+bool IsTcpPortOpen(unsigned port) {
+  ++fake::tcp_queries;
+  Require(port == 59013, "Unexpected fake TCP readiness lookup");
+  return fake::tcp_ready;
 }
 
 // Fail closed even if a later supervisor refactor accidentally invokes an
@@ -279,7 +290,6 @@ bool WriteConfigBool(const wchar_t*, const wchar_t*, bool) {
   fake::Forbidden("WriteConfigBool");
 }
 bool WaitForTcpPort(unsigned, unsigned) { fake::Forbidden("WaitForTcpPort"); }
-bool IsTcpPortOpen(unsigned) { fake::Forbidden("IsTcpPortOpen"); }
 bool HttpPostLocal(unsigned, const std::wstring&) {
   fake::Forbidden("HttpPostLocal");
 }
@@ -392,21 +402,37 @@ int main() {
                   !Bool(Field(json, "lanes"), "webHelper") &&
                   !Bool(Field(json, "overlayApi"), "ready"),
               "Legacy HTTP readiness must remain false while processes exist");
-      Require(fake::http_queries == 2,
-              "Only existing two readiness lookups may use HTTP");
+      Require(fake::http_queries == 1 && fake::tcp_queries == 1,
+              "OSC liveness must probe its control listener, not HTTP on its root");
     });
 
-    Run("NEXT mode reports Host 128 with the same Web Helper", [] {
-      fake::next_ui = true;
+    Run("CEF128 requires independent Backend and Helper, even old mode setting", [] {
+      fake::next_ui = false;
+      fake::overlay_enabled = true;
+      fake::http_ready = true;
+      fake::tcp_ready = true;
       const auto host = fake::Path(L"Overlay On-Screen Control\\NEXT OSC128\\NEXT OSC128.exe");
-      const auto helper = fake::Path(L"Overlay On-Screen Control\\NEXT WBHelper\\NEXT WBHelper.exe");
+      const auto backend = fake::Path(
+          L"Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\NEXT Backend.exe");
+      const auto helper = fake::Path(
+          L"Overlay On-Screen Control\\OSC\\NEXT Overlay\\NEXT Helper\\NEXT Helper.exe");
       fake::files.insert(host);
+      fake::files.insert(backend);
       fake::files.insert(helper);
       fake::processes.push_back({L"NEXT OSC128", host});
-      fake::processes.push_back({L"NEXT WBHelper", helper});
+      fake::processes.push_back({L"NEXT Backend", backend});
+      fake::processes.push_back({L"NEXT Helper", helper});
       const auto json = Snapshot();
       ExpectModule(json, "Overlay", true, true);
       ExpectModule(json, "NodeApi", true, true);
+      ExpectModule(json, "OverlayHelper", true, true);
+      Require(Bool(Field(json, "lanes"), "webHelper"),
+              "Healthy independent Backend and Helper should mark the Overlay chain ready");
+      Require(Bool(Field(json, "overlayApi"), "running") &&
+                  Bool(Field(json, "overlayApi"), "ready"),
+              "NEXT Overlay API should report ready only with its host and services");
+      Require(fake::http_queries == 2 && fake::tcp_queries == 1,
+              "NEXT readiness must probe Backend and Helper health plus OSC listener");
     });
 
     Run("inventory follows resolved product root", [] {

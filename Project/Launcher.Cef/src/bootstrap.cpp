@@ -28,32 +28,32 @@ int APIENTRY wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
   std::wstring root;
   if (!ResolveProductRoot(&root)) {
     MessageBoxW(NULL, L"Launcher product root could not be resolved.",
-                L"NVIDIA ShadowPlay", MB_ICONERROR);
+                L"NEXT Launcher", MB_ICONERROR);
     return 1;
   }
 
   const std::wstring body_path = root + L"\\NEXT Launcher\\Launcher.dll";
   const std::wstring cef_runtime_dir =
-      root + L"\\Runtime\\CEF";
+      root + L"\\Runtime\\CEF128";
   const std::wstring libcef_path = cef_runtime_dir + L"\\libcef.dll";
   if (GetFileAttributesW(libcef_path.c_str()) == INVALID_FILE_ATTRIBUTES) {
     wchar_t msg[1024];
     swprintf(msg, 1024,
              L"The shared CEF runtime is missing:\n%s",
              libcef_path.c_str());
-    MessageBoxW(NULL, msg, L"NVIDIA ShadowPlay", MB_ICONERROR);
+    MessageBoxW(NULL, msg, L"NEXT Launcher", MB_ICONERROR);
     return 1;
   }
 
   // Launcher.dll statically imports libcef.dll. Resolve it from the one
-  // runtime staged under Runtime\CEF.
+  // runtime staged under Runtime\CEF128.
   if (!SetDllDirectoryW(cef_runtime_dir.c_str())) {
     wchar_t msg[1024];
     swprintf(msg, 1024,
              L"The shared CEF runtime path could not be registered "
              L"(error %lu):\n%s",
              GetLastError(), cef_runtime_dir.c_str());
-    MessageBoxW(NULL, msg, L"NVIDIA ShadowPlay", MB_ICONERROR);
+    MessageBoxW(NULL, msg, L"NEXT Launcher", MB_ICONERROR);
     return 1;
   }
 
@@ -65,7 +65,7 @@ int APIENTRY wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
              L"Launcher CEF dependencies are loaded from "
              L"Overlay On-Screen Control\\NEXT OSC:\n%s",
              GetLastError(), body_path.c_str());
-    MessageBoxW(NULL, msg, L"NVIDIA ShadowPlay", MB_ICONERROR);
+    MessageBoxW(NULL, msg, L"NEXT Launcher", MB_ICONERROR);
     return 1;
   }
   typedef int (*NvLauncherCefMainFn)(void);
@@ -75,7 +75,7 @@ int APIENTRY wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
   if (!main_fn) {
     MessageBoxW(NULL,
                 L"Launcher.dll is missing the NvLauncherCefMain export.",
-                L"NVIDIA ShadowPlay", MB_ICONERROR);
+                L"NEXT Launcher", MB_ICONERROR);
     return 1;
   }
   return main_fn();

@@ -1,0 +1,61 @@
+const {chromium}=require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+(async()=>{let b=await chromium.launch({channel:'chrome'});
+try{const assert=require('node:assert/strict');
+let p=await b.newPage({viewport:{width:1152,height:648}});
+let errors=[];
+p.setDefaultTimeout(9000);
+p.on('pageerror',e=>errors.push(e.message));
+p.on('console',c=>{if(c.type()==='error')errors.push(c.text().slice(0,140))});
+p.on('pageerror',e=>console.log(e.stack.slice(0,460)));
+p.on('console',c=>{if(c.type()==='error'||c.type()==='warning') console.log(c.text().slice(0,480))});
+await p.route(/^https?:/,r=>r.abort());
+await p.addInitScript(()=>{window.commands=[];
+window.__onLauncherState=fn=>window.pushStateTest=fn;
+let state={overlayEnabled:true,overlayUi:'next',overlayApi:{running:true,ready:true},modules:{Container:{installed:true,processTracking:true,running:true},Overlay:{installed:true,processTracking:true,running:true},Config:{installed:true,processTracking:false}}};
+window.cefQuery=o=>{const r=JSON.parse(o.request);
+const cmd=Object.values(r).find(v=>String(v).startsWith('LAUNCHER_'));
+commands.push(cmd);
+if(cmd==='LAUNCHER_SET_OVERLAY'){state.overlayEnabled=r.value;
+state.overlayApi={running:r.value,ready:r.value};
+setTimeout(()=>pushStateTest(state),100)}if(cmd==='LAUNCHER_SET_OVERLAY_UI')state.overlayUi=r.value;
+o.onSuccess(JSON.stringify(cmd==='LAUNCHER_GET_STATE'?state:{ok:true,language:'th-TH',published:true}));
+return 1}});
+await p.goto(require('url').pathToFileURL(require('node:path').resolve(process.argv[2],'index.html')).href);
+await p.waitForTimeout(1050);
+await p.waitForSelector('body.osc-ready');
+console.log('ng versions',await p.evaluate(()=>[...new Set([...document.querySelectorAll('[ng-version]')].map(e=>e.getAttribute('ng-version')))]));
+assert.equal(await p.locator('mat-icon svg').count(),25);
+assert.equal(await p.locator('nv-item-button button').count(),7);
+assert.equal(await p.locator('nv-dropdown button').count(),2);
+assert.equal(await p.locator('mat-slide-toggle input').count(),1);
+await p.screenshot({path:'check.png'});
+for(let [i,n] of ['Power','Core','Addons'].entries()){
+ await p.locator('.osc-nav button').nth(i).click();
+await p.waitForSelector('#quickPage'+n+'.active');
+await p.waitForTimeout(300);
+ await p.screenshot({path:'OSC-'+n+'.png'});
+}
+await p.keyboard.press('1');
+await p.waitForSelector('.osc-open button');
+await p.click('.osc-open button');
+await p.click('mat-slide-toggle label');
+await p.waitForFunction(()=>!overlayUi.disabled);
+await p.click('.overlayUi button');
+await p.locator('button.mat-menu-item').first().click();
+await p.waitForFunction(()=>overlayUi.value==='legacy');
+await p.waitForTimeout(1500);
+await p.click('mat-slide-toggle label');
+await p.waitForFunction(()=>overlayUi.disabled);
+await p.click('.launcherLanguage button');
+await p.locator('button.mat-menu-item').first().click();
+await p.waitForTimeout(450);
+console.log(await p.evaluate(()=>[commands,document.documentElement.lang,document.querySelector('.osc-nav').innerText,document.querySelectorAll('mat-icon svg').length]));
+for(const width of [800,480]){
+ await p.setViewportSize({width,height:648});
+await p.waitForTimeout(250);
+console.log(width,await p.evaluate(()=>[quickMain.scrollWidth,quickMain.clientWidth,...[...document.querySelectorAll('.osc-action button')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.innerText)]));
+await p.screenshot({path:''+width+'.png'});
+}
+assert.deepEqual(await p.evaluate(()=>commands.filter(c=>['LAUNCHER_OPEN_OVERLAY','LAUNCHER_SET_OVERLAY','LAUNCHER_SET_OVERLAY_UI'].includes(c))),['LAUNCHER_OPEN_OVERLAY','LAUNCHER_SET_OVERLAY','LAUNCHER_SET_OVERLAY_UI','LAUNCHER_SET_OVERLAY']);
+assert.deepEqual(errors,[]);
+console.log('PASS')}finally{await b.close()}})()

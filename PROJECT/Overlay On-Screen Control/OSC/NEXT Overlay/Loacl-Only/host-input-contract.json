@@ -1,0 +1,612 @@
+{
+  "generatedAt": "2026-12-23T14:42:58.052Z",
+  "sourceBundles": [
+    "137.b12ae6cf932a6e38.js",
+    "177.51c6c837ebd192b5.js",
+    "832.bd2a3a59d362eb64.js",
+    "common.b167d8f3fbac7504.js",
+    "gfn-web.49e7f311e041ae51.js",
+    "main.497d57969ef1c036.js",
+    "marquee-image-metadata.46eb015e88c016e6.js",
+    "polyfills.73c526d93c1ea155.js",
+    "runtime.72bf320b7312b900.js"
+  ],
+  "commandCount": 146,
+  "commandGroups": {
+    "General host / runtime": [
+      "QUERY_BROWSER_INFO",
+      "QUERY_BROWSE_DIRECTORY",
+      "QUERY_DELETE_COOKIES",
+      "QUERY_DEVICE_ID",
+      "QUERY_DNS",
+      "QUERY_FULLSCREEN_STATE",
+      "QUERY_IS_4K_RECORDING_FALLBACK_AVAILABLE",
+      "QUERY_IS_APPLICATION_INSTALLED",
+      "QUERY_IS_APPLICATION_RUNNING",
+      "QUERY_IS_CEF_GPU_MODE_SUPPORTED",
+      "QUERY_IS_UI_REFRESHED",
+      "QUERY_LAST_INSTALLER_STATUS",
+      "QUERY_LISTEN_TO_LOAD_EVENTS",
+      "QUERY_LOAD_STRING_TABLE",
+      "QUERY_RECORDING_TRANSCODE_SUPPORT",
+      "QUERY_REGISTER_APPLICATION_LIFETIME_EVENTS_CALLBACK",
+      "QUERY_REGISTER_WINDOW_EVENTS_CALLBACK",
+      "QUERY_REQUEST_USER_ATTENTION",
+      "QUERY_RESTART_APP",
+      "QUERY_SET_MIC_RECORDING_ENABLED",
+      "QUERY_SET_SYSTEM_THEME_TO_BROWSER_WINDOW",
+      "QUERY_SHOULD_DEFAULT_ENABLE_MIC",
+      "QUERY_STREAMER_INSTALL",
+      "QUERY_STREAMER_LAUNCH",
+      "QUERY_STREAMING_CODEC_NOTIFICATION",
+      "QUERY_STREAMING_L4S_STATE_NOTIFICATION",
+      "QUERY_TIME_INFO",
+      "QUERY_TOGGLE_ISSO_STATS",
+      "QUERY_TOKEN"
+    ],
+    "Config / storage": [
+      "QUERY_CACHE_SHARED_STORAGE",
+      "QUERY_POST_CACHE_UPDATE_SHARED_STORAGE",
+      "QUERY_READ_CONFIG",
+      "QUERY_READ_GENERIC_CONFIG",
+      "QUERY_READ_SHARED_STORAGE",
+      "QUERY_READ_UPDATE_TICKET",
+      "QUERY_REMOVE_FROM_GENERIC_CONFIG",
+      "QUERY_REMOVE_FROM_SHARED_STORAGE",
+      "QUERY_WRITE_CONFIG",
+      "QUERY_WRITE_GENERIC_CONFIG",
+      "QUERY_WRITE_SHARED_STORAGE"
+    ],
+    "Input / HID": [
+      "QUERY_GET_GAMEPAD_BITMAP",
+      "QUERY_KEYBOARD_MOUSE_CONNECTED",
+      "QUERY_SET_CLIENT_SUPPORTS_VIRTUAL_GAMEPAD",
+      "QUERY_SET_SUPPORTED_HID_TYPES",
+      "QUERY_SYNTHESIZE_CLICK_EVENT",
+      "QUERY_UPDATE_VIRTUAL_GAMEPAD_INPUT"
+    ],
+    "GFN streaming / client": [
+      "QUERY_GFN_AUTH_AV_DEVICES",
+      "QUERY_GFN_CALCULATE_DATA_USAGE",
+      "QUERY_GFN_CANCEL",
+      "QUERY_GFN_CLEANUP",
+      "QUERY_GFN_GET_ACTIVE_SESSIONS",
+      "QUERY_GFN_GET_AUTO_RESOLUTION",
+      "QUERY_GFN_GET_CONNECTED_GAMEPADS",
+      "QUERY_GFN_GET_DISPLAY_MODE",
+      "QUERY_GFN_GET_KEYBOARD_LAYOUT",
+      "QUERY_GFN_GET_MAG_FILTER_SUPPORT",
+      "QUERY_GFN_GET_MAG_FILTER_SUPPORT_LIST",
+      "QUERY_GFN_GET_MIC_STATE",
+      "QUERY_GFN_GET_PLATFORM_CLOUD_GSYNC_CAPABILITIES",
+      "QUERY_GFN_GET_SERIALIZED_DEVICE_CAPABILITIES",
+      "QUERY_GFN_GET_SESSION_INFO",
+      "QUERY_GFN_GET_STREAM_STATS",
+      "QUERY_GFN_GET_STREAM_VOLUME",
+      "QUERY_GFN_GET_UNIFIED_API_VERSION",
+      "QUERY_GFN_GET_VSYNC_AUTO_DISABLE_THRESHOLD_DISPLAY_HZ",
+      "QUERY_GFN_GET_VSYNC_AUTO_DISABLE_THRESHOLD_FPS",
+      "QUERY_GFN_IS_PLATFORM_SUPPORTS_HDR_STREAMING",
+      "QUERY_GFN_IS_PLATFORM_SUPPORT_FPS",
+      "QUERY_GFN_IS_VSYNC_TOGGLE_SUPPORTED",
+      "QUERY_GFN_LATENCY_BASED_ROUTING",
+      "QUERY_GFN_LOGIN_STATUS",
+      "QUERY_GFN_PAUSE_STREAMING",
+      "QUERY_GFN_PLATFORM_GET_MAXBITRATE_ARRAY",
+      "QUERY_GFN_PREFETCH_DEVICE_CAPABILITIES",
+      "QUERY_GFN_PREPARE",
+      "QUERY_GFN_REGISTER_CALLBACK",
+      "QUERY_GFN_REGISTER_GAMEPAD_CHANGE_CALLBACK",
+      "QUERY_GFN_REGISTER_GAMEPAD_EVENT_CALLBACK",
+      "QUERY_GFN_REGISTER_HDR_STATUS",
+      "QUERY_GFN_REGISTER_MIC_CALLBACK",
+      "QUERY_GFN_REGISTER_ON_IME_WINDOW_CLOSED",
+      "QUERY_GFN_REGISTER_ON_IME_WINDOW_OPENED",
+      "QUERY_GFN_REGISTER_ON_KEYBOARD_LAYOUT_CHANGED",
+      "QUERY_GFN_RESUME",
+      "QUERY_GFN_SEND_CLIPBOARD_UPDATE",
+      "QUERY_GFN_SEND_KEY_EVENT_TO_STREAMER",
+      "QUERY_GFN_SEND_UNICODE",
+      "QUERY_GFN_SET_ADAPTIVE_FRAME_PACING_ENABLED",
+      "QUERY_GFN_SET_AUTH_INFO",
+      "QUERY_GFN_SET_AUTH_TOKEN",
+      "QUERY_GFN_SET_DRC_DFC_STATE",
+      "QUERY_GFN_SET_KEYBOARD_LAYOUT",
+      "QUERY_GFN_SET_MAG_FILTER",
+      "QUERY_GFN_SET_MAG_FILTER_SHARPNESS",
+      "QUERY_GFN_SET_MIC_STATE",
+      "QUERY_GFN_SET_PREFETCHED_SETTINGS",
+      "QUERY_GFN_SET_STREAMING_L4S_STATE",
+      "QUERY_GFN_SET_STREAMING_MAX_BITRATE",
+      "QUERY_GFN_SET_STREAM_VOLUME",
+      "QUERY_GFN_SET_VSYNC_ENABLED",
+      "QUERY_GFN_START",
+      "QUERY_GFN_START_STREAMING",
+      "QUERY_GFN_STOP",
+      "QUERY_GFN_TOGGLE_INTERNAL_STATS",
+      "QUERY_GFN_TOGGLE_JOYSTICK_MOUSE",
+      "QUERY_GFN_UPDATE_AD_STATE",
+      "QUERY_GFN_UPDATE_EVENT_INFO_GUIDS",
+      "QUERY_GFN_UPDATE_REMOTE_CONFIG",
+      "QUERY_GFN_UPDATE_STREAMING_SETTINGS"
+    ],
+    "HTTP service": [
+      "QUERY_HTTPSERVER_REDIRECTRESPONSE",
+      "QUERY_HTTPSERVER_START",
+      "QUERY_HTTPSERVER_STOP",
+      "QUERY_HTTP_REQUEST"
+    ],
+    "IPC / backend": [
+      "QUERY_IPC_EXTENSION_MESSAGE",
+      "QUERY_IPC_MODULES_ACTIVE_NOTIFICATION",
+      "QUERY_IPC_POP_MESSAGE",
+      "QUERY_IPC_PUSH_MESSAGE"
+    ],
+    "OSC host bridge": [
+      "QUERY_OSC_DISPLAY_IS_DESKTOP_MODE",
+      "QUERY_OSC_DROP_URL",
+      "QUERY_OSC_REGISTER_CLOSE_EVENT",
+      "QUERY_OSC_REGISTER_RESIZE_EVENT",
+      "QUERY_OSC_SET_CURSOR_INFO",
+      "QUERY_OSC_SET_DISPLAY_RECTS",
+      "QUERY_OSC_SET_PAINTING"
+    ],
+    "OSR / renderer": [
+      "QUERY_OSR_CHECK_KEYPRESS_COMBINATION",
+      "QUERY_OSR_REGISTER_KEYPRESS",
+      "QUERY_OSR_REGISTER_KEYPRESS_CALLBACK",
+      "QUERY_OSR_SET_OVERLAY_RESOLUTION",
+      "QUERY_OSR_UNREGISTER_KEYPRESS"
+    ],
+    "Window / host": [
+      "QUERY_WIN_ALLOW_CLOSE",
+      "QUERY_WIN_ALLOW_SET_FOREGROUND",
+      "QUERY_WIN_CLOSE",
+      "QUERY_WIN_CLOSE_OSC",
+      "QUERY_WIN_CLOSE_OSR",
+      "QUERY_WIN_COPY_TO_CLIPBOARD",
+      "QUERY_WIN_DIR_INFO",
+      "QUERY_WIN_FOCUS",
+      "QUERY_WIN_KB_MESSAGE",
+      "QUERY_WIN_MAXIMIZE",
+      "QUERY_WIN_MINIMIZE",
+      "QUERY_WIN_OPEN_OSC",
+      "QUERY_WIN_OPEN_OSR",
+      "QUERY_WIN_RECT",
+      "QUERY_WIN_RESTORE",
+      "QUERY_WIN_RESTORE_FROM_FULLSCREEN",
+      "QUERY_WIN_TASKBAR_PROGRESS"
+    ]
+  },
+  "commandOccurrences": {
+    "QUERY_BROWSE_DIRECTORY": 1,
+    "QUERY_BROWSER_INFO": 1,
+    "QUERY_CACHE_SHARED_STORAGE": 1,
+    "QUERY_DELETE_COOKIES": 1,
+    "QUERY_DEVICE_ID": 1,
+    "QUERY_DNS": 1,
+    "QUERY_FULLSCREEN_STATE": 1,
+    "QUERY_GET_GAMEPAD_BITMAP": 1,
+    "QUERY_GFN_AUTH_AV_DEVICES": 1,
+    "QUERY_GFN_CALCULATE_DATA_USAGE": 1,
+    "QUERY_GFN_CANCEL": 1,
+    "QUERY_GFN_CLEANUP": 1,
+    "QUERY_GFN_GET_ACTIVE_SESSIONS": 1,
+    "QUERY_GFN_GET_AUTO_RESOLUTION": 1,
+    "QUERY_GFN_GET_CONNECTED_GAMEPADS": 1,
+    "QUERY_GFN_GET_DISPLAY_MODE": 1,
+    "QUERY_GFN_GET_KEYBOARD_LAYOUT": 1,
+    "QUERY_GFN_GET_MAG_FILTER_SUPPORT": 1,
+    "QUERY_GFN_GET_MAG_FILTER_SUPPORT_LIST": 1,
+    "QUERY_GFN_GET_MIC_STATE": 1,
+    "QUERY_GFN_GET_PLATFORM_CLOUD_GSYNC_CAPABILITIES": 1,
+    "QUERY_GFN_GET_SERIALIZED_DEVICE_CAPABILITIES": 1,
+    "QUERY_GFN_GET_SESSION_INFO": 1,
+    "QUERY_GFN_GET_STREAM_STATS": 1,
+    "QUERY_GFN_GET_STREAM_VOLUME": 1,
+    "QUERY_GFN_GET_UNIFIED_API_VERSION": 1,
+    "QUERY_GFN_GET_VSYNC_AUTO_DISABLE_THRESHOLD_DISPLAY_HZ": 1,
+    "QUERY_GFN_GET_VSYNC_AUTO_DISABLE_THRESHOLD_FPS": 1,
+    "QUERY_GFN_IS_PLATFORM_SUPPORT_FPS": 1,
+    "QUERY_GFN_IS_PLATFORM_SUPPORTS_HDR_STREAMING": 1,
+    "QUERY_GFN_IS_VSYNC_TOGGLE_SUPPORTED": 1,
+    "QUERY_GFN_LATENCY_BASED_ROUTING": 1,
+    "QUERY_GFN_LOGIN_STATUS": 1,
+    "QUERY_GFN_PAUSE_STREAMING": 1,
+    "QUERY_GFN_PLATFORM_GET_MAXBITRATE_ARRAY": 1,
+    "QUERY_GFN_PREFETCH_DEVICE_CAPABILITIES": 1,
+    "QUERY_GFN_PREPARE": 1,
+    "QUERY_GFN_REGISTER_CALLBACK": 1,
+    "QUERY_GFN_REGISTER_GAMEPAD_CHANGE_CALLBACK": 1,
+    "QUERY_GFN_REGISTER_GAMEPAD_EVENT_CALLBACK": 1,
+    "QUERY_GFN_REGISTER_HDR_STATUS": 1,
+    "QUERY_GFN_REGISTER_MIC_CALLBACK": 1,
+    "QUERY_GFN_REGISTER_ON_IME_WINDOW_CLOSED": 1,
+    "QUERY_GFN_REGISTER_ON_IME_WINDOW_OPENED": 1,
+    "QUERY_GFN_REGISTER_ON_KEYBOARD_LAYOUT_CHANGED": 1,
+    "QUERY_GFN_RESUME": 1,
+    "QUERY_GFN_SEND_CLIPBOARD_UPDATE": 1,
+    "QUERY_GFN_SEND_KEY_EVENT_TO_STREAMER": 1,
+    "QUERY_GFN_SEND_UNICODE": 1,
+    "QUERY_GFN_SET_ADAPTIVE_FRAME_PACING_ENABLED": 1,
+    "QUERY_GFN_SET_AUTH_INFO": 1,
+    "QUERY_GFN_SET_AUTH_TOKEN": 1,
+    "QUERY_GFN_SET_DRC_DFC_STATE": 1,
+    "QUERY_GFN_SET_KEYBOARD_LAYOUT": 1,
+    "QUERY_GFN_SET_MAG_FILTER": 1,
+    "QUERY_GFN_SET_MAG_FILTER_SHARPNESS": 1,
+    "QUERY_GFN_SET_MIC_STATE": 1,
+    "QUERY_GFN_SET_PREFETCHED_SETTINGS": 1,
+    "QUERY_GFN_SET_STREAMING_L4S_STATE": 1,
+    "QUERY_GFN_SET_STREAMING_MAX_BITRATE": 1,
+    "QUERY_GFN_SET_STREAM_VOLUME": 1,
+    "QUERY_GFN_SET_VSYNC_ENABLED": 1,
+    "QUERY_GFN_START": 1,
+    "QUERY_GFN_START_STREAMING": 1,
+    "QUERY_GFN_STOP": 1,
+    "QUERY_GFN_TOGGLE_INTERNAL_STATS": 1,
+    "QUERY_GFN_TOGGLE_JOYSTICK_MOUSE": 1,
+    "QUERY_GFN_UPDATE_AD_STATE": 1,
+    "QUERY_GFN_UPDATE_EVENT_INFO_GUIDS": 1,
+    "QUERY_GFN_UPDATE_REMOTE_CONFIG": 1,
+    "QUERY_GFN_UPDATE_STREAMING_SETTINGS": 1,
+    "QUERY_HTTP_REQUEST": 1,
+    "QUERY_HTTPSERVER_REDIRECTRESPONSE": 1,
+    "QUERY_HTTPSERVER_START": 1,
+    "QUERY_HTTPSERVER_STOP": 1,
+    "QUERY_IPC_EXTENSION_MESSAGE": 676,
+    "QUERY_IPC_MODULES_ACTIVE_NOTIFICATION": 1,
+    "QUERY_IPC_POP_MESSAGE": 1,
+    "QUERY_IPC_PUSH_MESSAGE": 1,
+    "QUERY_IS_4K_RECORDING_FALLBACK_AVAILABLE": 1,
+    "QUERY_IS_APPLICATION_INSTALLED": 1,
+    "QUERY_IS_APPLICATION_RUNNING": 1,
+    "QUERY_IS_CEF_GPU_MODE_SUPPORTED": 1,
+    "QUERY_IS_UI_REFRESHED": 1,
+    "QUERY_KEYBOARD_MOUSE_CONNECTED": 1,
+    "QUERY_LAST_INSTALLER_STATUS": 1,
+    "QUERY_LISTEN_TO_LOAD_EVENTS": 1,
+    "QUERY_LOAD_STRING_TABLE": 1,
+    "QUERY_OSC_DISPLAY_IS_DESKTOP_MODE": 1,
+    "QUERY_OSC_DROP_URL": 1,
+    "QUERY_OSC_REGISTER_CLOSE_EVENT": 1,
+    "QUERY_OSC_REGISTER_RESIZE_EVENT": 1,
+    "QUERY_OSC_SET_CURSOR_INFO": 1,
+    "QUERY_OSC_SET_DISPLAY_RECTS": 1,
+    "QUERY_OSC_SET_PAINTING": 1,
+    "QUERY_OSR_CHECK_KEYPRESS_COMBINATION": 1,
+    "QUERY_OSR_REGISTER_KEYPRESS": 1,
+    "QUERY_OSR_REGISTER_KEYPRESS_CALLBACK": 1,
+    "QUERY_OSR_SET_OVERLAY_RESOLUTION": 1,
+    "QUERY_OSR_UNREGISTER_KEYPRESS": 1,
+    "QUERY_POST_CACHE_UPDATE_SHARED_STORAGE": 1,
+    "QUERY_READ_CONFIG": 1,
+    "QUERY_READ_GENERIC_CONFIG": 1,
+    "QUERY_READ_SHARED_STORAGE": 1,
+    "QUERY_READ_UPDATE_TICKET": 1,
+    "QUERY_RECORDING_TRANSCODE_SUPPORT": 1,
+    "QUERY_REGISTER_APPLICATION_LIFETIME_EVENTS_CALLBACK": 1,
+    "QUERY_REGISTER_WINDOW_EVENTS_CALLBACK": 1,
+    "QUERY_REMOVE_FROM_GENERIC_CONFIG": 1,
+    "QUERY_REMOVE_FROM_SHARED_STORAGE": 1,
+    "QUERY_REQUEST_USER_ATTENTION": 1,
+    "QUERY_RESTART_APP": 1,
+    "QUERY_SET_CLIENT_SUPPORTS_VIRTUAL_GAMEPAD": 1,
+    "QUERY_SET_MIC_RECORDING_ENABLED": 1,
+    "QUERY_SET_SUPPORTED_HID_TYPES": 1,
+    "QUERY_SET_SYSTEM_THEME_TO_BROWSER_WINDOW": 1,
+    "QUERY_SHOULD_DEFAULT_ENABLE_MIC": 1,
+    "QUERY_STREAMER_INSTALL": 1,
+    "QUERY_STREAMER_LAUNCH": 1,
+    "QUERY_STREAMING_CODEC_NOTIFICATION": 1,
+    "QUERY_STREAMING_L4S_STATE_NOTIFICATION": 1,
+    "QUERY_SYNTHESIZE_CLICK_EVENT": 1,
+    "QUERY_TIME_INFO": 1,
+    "QUERY_TOGGLE_ISSO_STATS": 1,
+    "QUERY_TOKEN": 1,
+    "QUERY_UPDATE_VIRTUAL_GAMEPAD_INPUT": 1,
+    "QUERY_WIN_ALLOW_CLOSE": 1,
+    "QUERY_WIN_ALLOW_SET_FOREGROUND": 1,
+    "QUERY_WIN_CLOSE": 1,
+    "QUERY_WIN_CLOSE_OSC": 1,
+    "QUERY_WIN_CLOSE_OSR": 1,
+    "QUERY_WIN_COPY_TO_CLIPBOARD": 1,
+    "QUERY_WIN_DIR_INFO": 1,
+    "QUERY_WIN_FOCUS": 1,
+    "QUERY_WIN_KB_MESSAGE": 1,
+    "QUERY_WIN_MAXIMIZE": 1,
+    "QUERY_WIN_MINIMIZE": 1,
+    "QUERY_WIN_OPEN_OSC": 1,
+    "QUERY_WIN_OPEN_OSR": 1,
+    "QUERY_WIN_RECT": 1,
+    "QUERY_WIN_RESTORE": 1,
+    "QUERY_WIN_RESTORE_FROM_FULLSCREEN": 1,
+    "QUERY_WIN_TASKBAR_PROGRESS": 1,
+    "QUERY_WRITE_CONFIG": 1,
+    "QUERY_WRITE_GENERIC_CONFIG": 1,
+    "QUERY_WRITE_SHARED_STORAGE": 1
+  },
+  "inputCommands": [
+    "QUERY_GET_GAMEPAD_BITMAP",
+    "QUERY_GFN_GET_CONNECTED_GAMEPADS",
+    "QUERY_GFN_GET_KEYBOARD_LAYOUT",
+    "QUERY_GFN_REGISTER_GAMEPAD_CHANGE_CALLBACK",
+    "QUERY_GFN_REGISTER_GAMEPAD_EVENT_CALLBACK",
+    "QUERY_GFN_REGISTER_ON_KEYBOARD_LAYOUT_CHANGED",
+    "QUERY_GFN_SET_KEYBOARD_LAYOUT",
+    "QUERY_KEYBOARD_MOUSE_CONNECTED",
+    "QUERY_OSC_SET_CURSOR_INFO",
+    "QUERY_OSR_CHECK_KEYPRESS_COMBINATION",
+    "QUERY_OSR_REGISTER_KEYPRESS",
+    "QUERY_OSR_REGISTER_KEYPRESS_CALLBACK",
+    "QUERY_OSR_UNREGISTER_KEYPRESS",
+    "QUERY_SET_CLIENT_SUPPORTS_VIRTUAL_GAMEPAD",
+    "QUERY_SET_SUPPORTED_HID_TYPES",
+    "QUERY_SYNTHESIZE_CLICK_EVENT",
+    "QUERY_UPDATE_VIRTUAL_GAMEPAD_INPUT",
+    "QUERY_WIN_FOCUS",
+    "QUERY_WIN_KB_MESSAGE"
+  ],
+  "inputMarkerOccurrences": {
+    "nvSpatialNavigationContainer": 19,
+    "nvTrapFocus": 17,
+    "nvCaptureRestoreFocus": 10,
+    "captureFocusForChild": 11,
+    "cdkMonitorElementFocus": 9,
+    "cdkFocusInitial": 9,
+    "cdkFocusRegionStart": 0,
+    "cdkFocusRegionEnd": 0,
+    "focusEnabled": 18,
+    "tabindex": 102,
+    "rotaryButtonSub": 8,
+    "nvSpatialNavigation": 31
+  },
+  "componentsWithInputMarkers": {
+    "app-filter-section": [
+      "tabindex"
+    ],
+    "app-game-filters": [
+      "tabindex"
+    ],
+    "app-root": [
+      "cdkFocusInitial",
+      "tabindex"
+    ],
+    "gfn-ecom-dialog": [
+      "nvTrapFocus"
+    ],
+    "gfn-join-now": [
+      "nvCaptureRestoreFocus",
+      "nvSpatialNavigation",
+      "nvSpatialNavigationContainer"
+    ],
+    "gfn-login-bridge-state": [
+      "nvTrapFocus"
+    ],
+    "gfn-membership-not-updated": [
+      "nvCaptureRestoreFocus",
+      "nvSpatialNavigation",
+      "nvSpatialNavigationContainer"
+    ],
+    "gfn-membership-refresh-error": [
+      "nvCaptureRestoreFocus",
+      "nvSpatialNavigation",
+      "nvSpatialNavigationContainer"
+    ],
+    "gfn-membership-update-progress": [
+      "nvCaptureRestoreFocus",
+      "nvSpatialNavigation",
+      "nvSpatialNavigationContainer"
+    ],
+    "gfn-network-completed": [
+      "tabindex"
+    ],
+    "gfn-network-dialog-state": [
+      "nvSpatialNavigation",
+      "nvSpatialNavigationContainer"
+    ],
+    "gfn-network-test": [
+      "nvCaptureRestoreFocus",
+      "nvSpatialNavigation",
+      "nvSpatialNavigationContainer",
+      "nvTrapFocus"
+    ],
+    "gfn-network-test-error": [
+      "cdkFocusInitial"
+    ],
+    "gfn-nw-test-button-placer": [
+      "cdkFocusInitial",
+      "tabindex"
+    ],
+    "gfn-oobe-welcome": [
+      "nvSpatialNavigation",
+      "nvSpatialNavigationContainer",
+      "nvTrapFocus",
+      "tabindex"
+    ],
+    "gfn-playtestlive-feedbackhig": [
+      "tabindex"
+    ],
+    "gfn-playtime-not-updated": [
+      "nvCaptureRestoreFocus",
+      "nvSpatialNavigation",
+      "nvSpatialNavigationContainer"
+    ],
+    "gfn-playtime-update-progress": [
+      "nvCaptureRestoreFocus",
+      "nvSpatialNavigation",
+      "nvSpatialNavigationContainer"
+    ],
+    "gfn-uds-ui": [
+      "cdkMonitorElementFocus",
+      "nvSpatialNavigation",
+      "nvTrapFocus"
+    ],
+    "igo-general": [
+      "tabindex"
+    ],
+    "nv-dropdown": [
+      "cdkMonitorElementFocus"
+    ],
+    "nv-folder-browser": [
+      "tabindex"
+    ],
+    "nv-gallery-item": [
+      "tabindex"
+    ],
+    "nv-hig-bottom-sheet": [
+      "nvSpatialNavigation",
+      "nvSpatialNavigationContainer",
+      "nvTrapFocus"
+    ],
+    "nv-hig-carousel": [
+      "cdkFocusInitial",
+      "nvSpatialNavigation"
+    ],
+    "nv-hig-dialog": [
+      "nvSpatialNavigation",
+      "nvSpatialNavigationContainer",
+      "nvTrapFocus",
+      "tabindex"
+    ],
+    "nv-hig-fullpage-dialog": [
+      "nvTrapFocus",
+      "tabindex"
+    ],
+    "nv-hig-list-insert": [
+      "cdkFocusInitial",
+      "tabindex"
+    ],
+    "nv-hig-list-item-trail": [
+      "cdkFocusInitial",
+      "cdkMonitorElementFocus"
+    ],
+    "nv-hig-marquee": [
+      "nvSpatialNavigation",
+      "tabindex"
+    ],
+    "nv-hig-progress-circular": [
+      "tabindex"
+    ],
+    "nv-hig-rotary": [
+      "cdkFocusInitial",
+      "cdkMonitorElementFocus",
+      "tabindex"
+    ],
+    "nv-hig-sidebar": [
+      "nvSpatialNavigation",
+      "tabindex"
+    ],
+    "nv-hig-slider": [
+      "tabindex"
+    ],
+    "nv-hig-three-quarter-sheet": [
+      "focusEnabled",
+      "nvSpatialNavigation",
+      "nvSpatialNavigationContainer",
+      "nvTrapFocus"
+    ],
+    "nv-information-dialog": [
+      "nvSpatialNavigation",
+      "nvSpatialNavigationContainer",
+      "nvTrapFocus"
+    ],
+    "nv-input": [
+      "focusEnabled",
+      "rotaryButtonSub",
+      "tabindex"
+    ],
+    "nv-item-button": [
+      "focusEnabled",
+      "rotaryButtonSub",
+      "tabindex"
+    ],
+    "nv-keyboard": [
+      "nvSpatialNavigation",
+      "nvSpatialNavigationContainer",
+      "nvTrapFocus"
+    ],
+    "nv-rotary": [
+      "cdkMonitorElementFocus",
+      "rotaryButtonSub",
+      "tabindex"
+    ],
+    "nv-shortcut": [
+      "tabindex"
+    ],
+    "nv-sidebar": [
+      "captureFocusForChild",
+      "nvSpatialNavigation",
+      "nvSpatialNavigationContainer"
+    ],
+    "nv-survey": [
+      "nvTrapFocus"
+    ]
+  },
+  "angularEventInstructionOccurrences": {
+    "agreeButtonClick": 1,
+    "animationend": 1,
+    "backdropClick": 1,
+    "blur": 1,
+    "@bodyExpansion.done": 1,
+    "cdkDragEnded": 1,
+    "cdkObserveContent": 2,
+    "change": 35,
+    "changed": 9,
+    "changedSelection": 1,
+    "click": 144,
+    "clicked": 72,
+    "close": 2,
+    "closeButtonClicked": 3,
+    "created": 1,
+    "dblclick": 1,
+    "error": 1,
+    "focus": 9,
+    "focusin": 1,
+    "@higSidebarOpacityAnimation.done": 1,
+    "indexFocused": 1,
+    "input": 11,
+    "keydown": 12,
+    "keydown.arrowleft": 2,
+    "keydown.escape": 1,
+    "keyup.esc": 1,
+    "leftPositionChange": 1,
+    "load": 4,
+    "loadeddata": 1,
+    "menuOpened": 1,
+    "mousedown": 6,
+    "mouseenter": 4,
+    "mouseleave": 1,
+    "mouseover": 1,
+    "multiSelectMode": 1,
+    "ngModelChange": 36,
+    "_onCentered": 1,
+    "onClosed": 1,
+    "opened": 2,
+    "orientationchange": 1,
+    "primaryButtonClick": 1,
+    "primaryButtonClicked": 5,
+    "rzStart": 1,
+    "scroll": 2,
+    "scrolledIndexChange": 1,
+    "selectedItemChange": 4,
+    "selectionChange": 3,
+    "selectionChanged": 36,
+    "shortcutData": 1,
+    "stringChange": 2,
+    "submit": 2,
+    "swipeleft": 1,
+    "textChange": 10,
+    "@transformPanel.done": 1,
+    "@translateTab.start": 1,
+    "tryAgain": 2,
+    "valueChange": 27
+  },
+  "shimBoundary": {
+    "ipcIntercept": true,
+    "nativeFallback": true,
+    "persistentPolling": true,
+    "persistentRegistration": true,
+    "pageAction": true
+  }
+}

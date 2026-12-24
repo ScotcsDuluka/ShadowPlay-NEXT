@@ -38,7 +38,7 @@ void LauncherApp::OnContextInitialized() {
 
   HWND hwnd = launcherwin::CreateLauncherWindow(
       GetModuleHandleW(NULL), params->show_window, params->width,
-      params->height, L"NVIDIA ShadowPlay");
+      params->height, L"NEXT Launcher", params->native_frame, params->isolated_preview);
   if (!hwnd) {
     // Parenting the browser to a NULL HWND used to leave an invisible,
     // unmanaged browser and a message loop that ran forever (no window,
@@ -59,11 +59,18 @@ void LauncherApp::OnContextInitialized() {
   client->query_handler()->SetSupervisor(LauncherSupervisor::Get());
 
   CefWindowInfo info;
-  RECT bounds = {0, 0, params->width, params->height};
+  RECT client_rect = {};
+  GetClientRect(hwnd, &client_rect);
+  CefRect bounds(0, 0, client_rect.right, client_rect.bottom);
   info.SetAsChild(hwnd, bounds);
+  info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
   CefBrowserSettings settings;
-  CefBrowserHost::CreateBrowser(info, client.get(), params->url, settings,
-                                NULL);
+  if (!CefBrowserHost::CreateBrowser(info, client.get(), params->url, settings,
+                                     nullptr, nullptr)) {
+    launcherutil::LogLine("CreateBrowser failed");
+    DestroyWindow(hwnd);
+    CefQuitMessageLoop();
+  }
 }
 
 void LauncherApp::OnWebKitInitialized() {
@@ -93,11 +100,11 @@ void LauncherApp::OnContextReleased(CefRefPtr<CefBrowser> browser,
 }
 
 bool LauncherApp::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
-                                           CefProcessId source_process,
+                                           CefRefPtr<CefFrame> frame, CefProcessId source_process,
                                            CefRefPtr<CefProcessMessage> message) {
   CEF_REQUIRE_RENDERER_THREAD();
   if (renderer_router_.get()) {
-    return renderer_router_->OnProcessMessageReceived(browser, source_process,
+    return renderer_router_->OnProcessMessageReceived(browser, frame, source_process,
                                                       message);
   }
   return false;

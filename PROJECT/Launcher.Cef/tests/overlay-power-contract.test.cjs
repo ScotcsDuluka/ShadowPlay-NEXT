@@ -15,12 +15,9 @@ const { execFileSync } = require('node:child_process');
 const repoRoot = path.resolve(__dirname, '..', '..', '..'); // Production/
 const uiDir = path.resolve(__dirname, '..', 'ui');
 const srcDir = path.resolve(__dirname, '..', 'src');
-// CBT1's actual development staging tree. Layout-Preview is design-only
-// and must never be counted as an executable/staged runtime payload.
-const stageRoot = path.join(repoRoot, 'Build', 'Build-DEV',
-  'ShadowPlay NEXT [CBT1]');
-const stagedDir = path.join(stageRoot, 'NEXT Launcher', 'Cef',
-  'Resources', 'launcher');
+// The deployed Launcher payload at the Build-DEV product root.
+const stageRoot = path.join(repoRoot, 'Build', 'Build-DEV');
+const stagedDir = path.join(stageRoot, 'NEXT Launcher', 'Resources', 'launcher');
 
 const appJs = fs.readFileSync(path.join(uiDir, 'app.js'), 'utf8');
 const quickJs = fs.readFileSync(path.join(uiDir, 'quick-ui.js'), 'utf8');
@@ -30,7 +27,7 @@ const queryHandler = fs.readFileSync(path.join(srcDir, 'launcher_query_handler.c
 const supervisor = fs.readFileSync(path.join(srcDir, 'launcher_supervisor.cpp'), 'utf8');
 const launcherUtil = fs.readFileSync(path.join(srcDir, 'launcher_util.cpp'), 'utf8');
 const oscMain = fs.readFileSync(path.join(repoRoot, 'PROJECT', 'Overlay On-Screen Control',
-  'NEXT OSC', 'src', 'osc_main.cpp'), 'utf8');
+  'NEXT OSC128', 'src', 'Communication', 'OscLocalServices.inc'), 'utf8');
 
 function handlerBody(src, cmd) {
   const marker = 'if (cmd == "' + cmd + '")';
@@ -51,17 +48,17 @@ test('power ON never auto-shows: SET_OVERLAY handler contains no open-overlay ca
 test('engine overlay chain only waits for ports and never posts /show', () => {
   const chainAt = supervisor.indexOf('void LauncherSupervisor::StartEngineOverlayChain()');
   const chain = supervisor.slice(chainAt, supervisor.indexOf('void LauncherSupervisor::StartEngineOverlayChainAsync'));
-  assert.ok(chain.includes('WaitForTcpPort(59011') && chain.includes('WaitForTcpPort(59013'),
-    'chain readiness = ports 59011 + 59013');
+  assert.ok(chain.includes('WaitForTcpPort(59015') && chain.includes('WaitForTcpPort(59013'),
+    'chain readiness = Overlay Backend :59015 + OSC host :59013');
   assert.ok(!chain.includes('/show') && !chain.includes('SendOpenOverlay'),
     'chain must not show the presenter');
 });
 
-test('SendOpenOverlay posts /show to the OSC toggle port only after power checks', () => {
+test('SendOpenOverlay sends an explicit open intent through Container after power checks', () => {
   const at = supervisor.indexOf('bool LauncherSupervisor::SendOpenOverlay()');
   const body = supervisor.slice(at, supervisor.indexOf('void LauncherSupervisor::InstallerExit'));
-  assert.ok(body.includes('HttpPostLocal(59013, L"/show")'), 'single /show entry point');
-  assert.ok(body.indexOf('UseOverlayEnabled') < body.indexOf('HttpPostLocal(59013'),
+  assert.ok(body.includes('overlay_control::Send("overlay.open")'), 'single Container control entry point');
+  assert.ok(body.indexOf('ReadConfigBool') < body.indexOf('overlay_control::Send'),
     'power check precedes /show (power OFF always wins)');
 });
 
@@ -88,11 +85,12 @@ test('UI never bypasses the cefQuery bridge to reach ports 59011/59013 directly'
   }
 });
 
-test('open overlay request window covers the worst-case chain (2 x 15s + margin)', () => {
+test('OPEN retains an extended bounded RPC timeout independent of chain readiness', () => {
   const m = appJs.match(/timeoutMs = command === 'LAUNCHER_OPEN_OVERLAY' \? (\d+) : (\d+)/);
   assert.ok(m, 'open overlay must use its own longer RPC timeout');
   assert.equal(Number(m[1]), 35000, 'OPEN_OVERLAY window = 35s');
   assert.equal(Number(m[2]), 8000, 'other commands stay bounded at 8s');
+  assert.ok(Number(m[1]) > Number(m[2]), 'OPEN remains longer than ordinary commands');
   assert.ok(Number(m[1]) > 15000 + 15000, 'window exceeds both chain readiness waits');
 });
 
@@ -131,7 +129,7 @@ test('power toggle error path resets the user hold and re-pulls state', () => {
 });
 
 test('first-run offline parity: staged Launcher payload is complete and matches src UI', () => {
-  const dll = path.join(stageRoot, 'NEXT Launcher', 'Cef', 'Launcher.dll');
+  const dll = path.join(stageRoot, 'NEXT Launcher', 'Launcher.dll');
   assert.ok(fs.existsSync(dll), 'staged Launcher.dll exists for first run');
   for (const f of ['index.html', 'app.js', 'quick-ui.js', 'i18n.js']) {
     const staged = path.join(stagedDir, f);

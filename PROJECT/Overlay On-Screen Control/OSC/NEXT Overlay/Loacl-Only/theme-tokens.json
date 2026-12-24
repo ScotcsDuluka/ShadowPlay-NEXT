@@ -1,0 +1,6681 @@
+{
+  "generatedAt": "2026-12-23T14:42:57.888Z",
+  "sourceFiles": [
+    {
+      "file": "index.html",
+      "bytes": 20365,
+      "sha256": "a94b9d2d86bcb4ee44972d27029794a6b9291e520dbe86daf7190ee10dc4a05d",
+      "uniqueTokens": 343
+    },
+    {
+      "file": "styles.ce91e2858f72d1ca.css",
+      "bytes": 280847,
+      "sha256": "0cafcaa989a8fe295f94813e940fedb849e7e5225b124c2efc532168062ece03",
+      "uniqueTokens": 560
+    }
+  ],
+  "uniqueTokenCount": 560,
+  "indexTokenCount": 343,
+  "stylesheetTokenCount": 560,
+  "familyCounts": {
+    "Angular Material / MDC": 368,
+    "Core palette": 55,
+    "Feature surface": 32,
+    "Layout / geometry": 13,
+    "NVIDIA controls": 26,
+    "NVIDIA HIG": 38,
+    "Other": 11,
+    "Overlay / notifier": 8,
+    "Typography": 9
+  },
+  "tokens": [
+    {
+      "name": "mat-bottom-sheet-container-background-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#424242"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#424242",
+          "white"
+        ]
+      }
+    },
+    {
+      "name": "mat-bottom-sheet-container-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "white"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mat-bottom-sheet-container-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "NVIDIA, sans-serif"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mat-bottom-sheet-container-text-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "20px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "20px"
+        ]
+      }
+    },
+    {
+      "name": "mat-bottom-sheet-container-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "14px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "name": "mat-bottom-sheet-container-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          ".0178571429em"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          ".0178571429em"
+        ]
+      }
+    },
+    {
+      "name": "mat-bottom-sheet-container-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "400"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "400"
+        ]
+      }
+    },
+    {
+      "name": "mat-card-subtitle-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .7)",
+          "rgba(0, 0, 0, .54)"
+        ]
+      }
+    },
+    {
+      "name": "mat-card-subtitle-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mat-card-subtitle-text-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "22px"
+        ]
+      }
+    },
+    {
+      "name": "mat-card-subtitle-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "name": "mat-card-subtitle-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          ".0071428571em"
+        ]
+      }
+    },
+    {
+      "name": "mat-card-subtitle-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "500"
+        ]
+      }
+    },
+    {
+      "name": "mat-card-title-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mat-card-title-text-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "32px"
+        ]
+      }
+    },
+    {
+      "name": "mat-card-title-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "20px"
+        ]
+      }
+    },
+    {
+      "name": "mat-card-title-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          ".0125em"
+        ]
+      }
+    },
+    {
+      "name": "mat-card-title-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "500"
+        ]
+      }
+    },
+    {
+      "name": "mat-divider-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .3)",
+          "rgba(255, 255, 255, .12)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .3)",
+          "rgba(255, 255, 255, .12)",
+          "rgba(0, 0, 0, .12)"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-actions-divider-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .12)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .12)",
+          "rgba(0, 0, 0, .12)"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-container-background-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#424242"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#424242",
+          "white"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-container-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "white"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-container-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "NVIDIA, sans-serif"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-container-text-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "20px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "20px"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-container-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "14px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-container-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          ".0178571429em"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          ".0178571429em"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-container-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "400"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "400"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-header-collapsed-state-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "48px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "48px"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-header-description-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .7)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .7)",
+          "rgba(0, 0, 0, .54)"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-header-disabled-state-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .3)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .3)",
+          "rgba(0, 0, 0, .26)"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-header-expanded-state-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "64px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "64px"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-header-focus-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .04)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .04)",
+          "rgba(0, 0, 0, .04)"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-header-hover-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .04)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .04)",
+          "rgba(0, 0, 0, .04)"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-header-indicator-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .7)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .7)",
+          "rgba(0, 0, 0, .54)"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-header-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "white"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-header-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "NVIDIA, sans-serif"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-header-text-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "inherit"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "inherit"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-header-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "14px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-header-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "inherit"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "inherit"
+        ]
+      }
+    },
+    {
+      "name": "mat-expansion-header-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "500"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "500"
+        ]
+      }
+    },
+    {
+      "name": "mat-focus-indicator-display",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "block"
+        ]
+      }
+    },
+    {
+      "name": "mat-form-field-container-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "NVIDIA, sans-serif"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mat-form-field-container-text-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "24px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "24px"
+        ]
+      }
+    },
+    {
+      "name": "mat-form-field-container-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "16px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "16px"
+        ]
+      }
+    },
+    {
+      "name": "mat-form-field-container-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          ".03125em"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          ".03125em"
+        ]
+      }
+    },
+    {
+      "name": "mat-form-field-container-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "400"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "400"
+        ]
+      }
+    },
+    {
+      "name": "mat-form-field-disabled-input-text-placeholder-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .38)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .38)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mat-form-field-outlined-label-text-populated-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "16px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "16px"
+        ]
+      }
+    },
+    {
+      "name": "mat-form-field-subscript-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "NVIDIA, sans-serif"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mat-form-field-subscript-text-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "20px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "20px"
+        ]
+      }
+    },
+    {
+      "name": "mat-form-field-subscript-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "12px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "12px"
+        ]
+      }
+    },
+    {
+      "name": "mat-form-field-subscript-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          ".0333333333em"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          ".0333333333em"
+        ]
+      }
+    },
+    {
+      "name": "mat-form-field-subscript-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "400"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "400"
+        ]
+      }
+    },
+    {
+      "name": "mat-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "inherit"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "inherit",
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mat-legacy-button-toggle-disabled-selected-state-background-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#424242"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#424242",
+          "#bdbdbd"
+        ]
+      }
+    },
+    {
+      "name": "mat-legacy-button-toggle-disabled-state-background-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "black"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "black",
+          "#eeeeee"
+        ]
+      }
+    },
+    {
+      "name": "mat-legacy-button-toggle-disabled-state-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .3)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .3)",
+          "rgba(0, 0, 0, .26)"
+        ]
+      }
+    },
+    {
+      "name": "mat-legacy-button-toggle-selected-state-background-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#212121"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#212121",
+          "#e0e0e0"
+        ]
+      }
+    },
+    {
+      "name": "mat-legacy-button-toggle-selected-state-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .7)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .7)",
+          "rgba(0, 0, 0, .54)"
+        ]
+      }
+    },
+    {
+      "name": "mat-legacy-button-toggle-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .12)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .12)",
+          "rgba(0, 0, 0, .12)"
+        ]
+      }
+    },
+    {
+      "name": "mat-legacy-button-toggle-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .5)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mat-legacy-button-toggle-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "NVIDIA, sans-serif"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mat-mdc-button-persistent-ripple-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fff",
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "#000",
+          "#6200ee",
+          "#018786",
+          "#b00020",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mat-mdc-button-ripple-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .1)",
+          "rgba(41, 41, 41, .1)",
+          "rgba(118, 185, 0, .1)",
+          "rgba(255, 180, 62, .1)",
+          "rgba(0, 0, 0, .1)",
+          "rgba(98, 0, 238, .1)",
+          "rgba(1, 135, 134, .1)",
+          "rgba(176, 0, 32, .1)"
+        ]
+      }
+    },
+    {
+      "name": "mat-mdc-focus-indicator-display",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "block"
+        ]
+      }
+    },
+    {
+      "name": "mat-mdc-form-field-label-transform",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "translateY( -34.75px) scale(var(--mat-mdc-form-field-floating-label-scale, .75))"
+        ]
+      }
+    },
+    {
+      "name": "mat-mdc-slider-focus-ripple-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(41, 41, 41, .2)",
+          "rgba(118, 185, 0, .2)",
+          "rgba(255, 180, 62, .2)",
+          "rgba(255, 255, 255, .2)"
+        ]
+      }
+    },
+    {
+      "name": "mat-mdc-slider-hover-ripple-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(41, 41, 41, .05)",
+          "rgba(118, 185, 0, .05)",
+          "rgba(255, 180, 62, .05)",
+          "rgba(255, 255, 255, .05)"
+        ]
+      }
+    },
+    {
+      "name": "mat-mdc-slider-ripple-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mat-mdc-slider-value-indicator-opacity",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          ".9",
+          ".6"
+        ]
+      }
+    },
+    {
+      "name": "mat-menu-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#424242"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#424242",
+          "white"
+        ]
+      }
+    },
+    {
+      "name": "mat-menu-item-focus-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .08)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .08)",
+          "rgba(0, 0, 0, .04)"
+        ]
+      }
+    },
+    {
+      "name": "mat-menu-item-hover-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .08)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .08)",
+          "rgba(0, 0, 0, .04)"
+        ]
+      }
+    },
+    {
+      "name": "mat-menu-item-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "white"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mat-menu-item-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "white"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mat-menu-item-label-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "NVIDIA, sans-serif"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mat-menu-item-label-text-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "24px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "24px"
+        ]
+      }
+    },
+    {
+      "name": "mat-menu-item-label-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "16px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "16px"
+        ]
+      }
+    },
+    {
+      "name": "mat-menu-item-label-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          ".03125em"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          ".03125em"
+        ]
+      }
+    },
+    {
+      "name": "mat-menu-item-label-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "400"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "400"
+        ]
+      }
+    },
+    {
+      "name": "mat-optgroup-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "white"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mat-option-focus-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .08)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .08)",
+          "rgba(0, 0, 0, .04)"
+        ]
+      }
+    },
+    {
+      "name": "mat-option-hover-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .08)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .08)",
+          "rgba(0, 0, 0, .04)"
+        ]
+      }
+    },
+    {
+      "name": "mat-option-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "white"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mat-option-selected-state-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#292929"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mat-option-selected-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .08)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .08)",
+          "rgba(0, 0, 0, .04)"
+        ]
+      }
+    },
+    {
+      "name": "mat-override-accordian-expansion-panel-expanded-box-shadow",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "none"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "none",
+          "0 0 0 1px #e1e1e1"
+        ]
+      }
+    },
+    {
+      "name": "mat-override-accordian-expansion-panel-expanded-header-bg",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "none"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "none",
+          "#f0f0f0"
+        ]
+      }
+    },
+    {
+      "name": "mat-override-slider-tick-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#191919"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#191919",
+          "#f7f7f7"
+        ]
+      }
+    },
+    {
+      "name": "mat-radio-checked-ripple-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)",
+          "transparent"
+        ]
+      }
+    },
+    {
+      "name": "mat-radio-disabled-label-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .38)",
+          "rgba(255, 255, 255, .38)",
+          "rgba(0, 0, 0, .26)"
+        ]
+      }
+    },
+    {
+      "name": "mat-radio-ripple-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fff",
+          "#000"
+        ]
+      }
+    },
+    {
+      "name": "mat-select-disabled-arrow-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .38)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .38)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mat-select-disabled-trigger-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .38)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .38)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mat-select-enabled-arrow-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .54)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .54)",
+          "rgba(0, 0, 0, .54)"
+        ]
+      }
+    },
+    {
+      "name": "mat-select-enabled-trigger-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .87)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .87)",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mat-select-focused-arrow-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(41, 41, 41, .87)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(41, 41, 41, .87)",
+          "rgba(118, 185, 0, .87)",
+          "rgba(255, 180, 62, .87)",
+          "rgba(255, 255, 255, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mat-select-invalid-arrow-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 180, 62, .87)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 180, 62, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mat-select-panel-background-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#424242"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#424242",
+          "white"
+        ]
+      }
+    },
+    {
+      "name": "mat-select-placeholder-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .6)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .6)",
+          "rgba(0, 0, 0, .6)"
+        ]
+      }
+    },
+    {
+      "name": "mat-select-trigger-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "NVIDIA, sans-serif"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mat-select-trigger-text-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "24px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "24px"
+        ]
+      }
+    },
+    {
+      "name": "mat-select-trigger-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "16px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "16px"
+        ]
+      }
+    },
+    {
+      "name": "mat-select-trigger-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          ".03125em"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          ".03125em"
+        ]
+      }
+    },
+    {
+      "name": "mat-select-trigger-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "400"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "400"
+        ]
+      }
+    },
+    {
+      "name": "mat-sidenav-container-background-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#424242"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#424242",
+          "white"
+        ]
+      }
+    },
+    {
+      "name": "mat-sidenav-container-divider-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .12)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .12)",
+          "rgba(0, 0, 0, .12)"
+        ]
+      }
+    },
+    {
+      "name": "mat-sidenav-container-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "white"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mat-sidenav-content-background-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#303030"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#303030",
+          "#fafafa"
+        ]
+      }
+    },
+    {
+      "name": "mat-sidenav-content-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "white"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mat-sidenav-scrim-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(189, 189, 189, .6)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(189, 189, 189, .6)",
+          "rgba(0, 0, 0, .6)"
+        ]
+      }
+    },
+    {
+      "name": "mat-slide-toggle-label-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mat-slide-toggle-label-text-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "20px"
+        ]
+      }
+    },
+    {
+      "name": "mat-slide-toggle-label-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "name": "mat-slide-toggle-label-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          ".0178571429em"
+        ]
+      }
+    },
+    {
+      "name": "mat-slide-toggle-label-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "400"
+        ]
+      }
+    },
+    {
+      "name": "mat-standard-button-toggle-background-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#424242"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#424242",
+          "white"
+        ]
+      }
+    },
+    {
+      "name": "mat-standard-button-toggle-disabled-selected-state-background-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#424242"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#424242",
+          "#bdbdbd"
+        ]
+      }
+    },
+    {
+      "name": "mat-standard-button-toggle-disabled-selected-state-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "white"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mat-standard-button-toggle-disabled-state-background-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#424242"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#424242",
+          "white"
+        ]
+      }
+    },
+    {
+      "name": "mat-standard-button-toggle-disabled-state-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .3)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .3)",
+          "rgba(0, 0, 0, .26)"
+        ]
+      }
+    },
+    {
+      "name": "mat-standard-button-toggle-divider-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#595959"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#595959",
+          "#e0e0e0"
+        ]
+      }
+    },
+    {
+      "name": "mat-standard-button-toggle-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "48px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "48px"
+        ]
+      }
+    },
+    {
+      "name": "mat-standard-button-toggle-selected-state-background-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#212121"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#212121",
+          "#e0e0e0"
+        ]
+      }
+    },
+    {
+      "name": "mat-standard-button-toggle-selected-state-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "white"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mat-standard-button-toggle-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "white"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "black"
+        ]
+      }
+    },
+    {
+      "name": "mat-standard-button-toggle-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "white"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mat-standard-button-toggle-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "NVIDIA, sans-serif"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mat-tab-header-pagination-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "var(--hig-button-mat-icon-color)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "var(--hig-button-mat-icon-color)"
+        ]
+      }
+    },
+    {
+      "name": "mat-toolbar-container-background-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#212121"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#212121",
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "whitesmoke",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mat-toolbar-container-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "white"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "rgba(255, 255, 255, .8)",
+          "rgba(0, 0, 0, .87)",
+          "#717171"
+        ]
+      }
+    },
+    {
+      "name": "mat-toolbar-mobile-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "56px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "56px"
+        ]
+      }
+    },
+    {
+      "name": "mat-toolbar-standard-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "64px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "64px"
+        ]
+      }
+    },
+    {
+      "name": "mat-toolbar-title-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "NVIDIA, sans-serif"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mat-toolbar-title-text-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "32px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "32px"
+        ]
+      }
+    },
+    {
+      "name": "mat-toolbar-title-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "20px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "20px"
+        ]
+      }
+    },
+    {
+      "name": "mat-toolbar-title-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          ".0125em"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          ".0125em"
+        ]
+      }
+    },
+    {
+      "name": "mat-toolbar-title-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "500"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "500"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-disabled-selected-checkmark-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#303030"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#303030",
+          "#ffffff"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-disabled-selected-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .38)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .38)",
+          "rgba(0, 0, 0, .38)",
+          "rgba(118, 185, 0, .4)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-disabled-unselected-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .38)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .38)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-selected-checkmark-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#000"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#000",
+          "#fff",
+          "#ffffff"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-selected-focus-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#76b900"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#76b900",
+          "#292929",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-selected-focus-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#76b900"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#76b900",
+          "#292929",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-selected-focus-state-layer-opacity",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "0"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-selected-hover-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#76b900"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#76b900",
+          "#292929",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-selected-hover-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#76b900"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#76b900",
+          "#292929",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-selected-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#76b900"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#76b900",
+          "#292929",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-selected-pressed-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#76b900"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#76b900",
+          "#292929",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-selected-pressed-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#76b900"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#76b900",
+          "#292929",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-state-layer-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "40px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "40px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-unselected-focus-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#eeeeee"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#eeeeee",
+          "#212121"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-unselected-focus-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "white"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "black"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-unselected-focus-state-layer-opacity",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "0"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-unselected-hover-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#eeeeee"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#eeeeee",
+          "#212121"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-unselected-hover-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "white"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "black"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-unselected-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .54)",
+          "rgba(255, 255, 255, .7)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .54)",
+          "rgba(0, 0, 0, .54)",
+          "rgba(255, 255, 255, .7)",
+          "#717171"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-unselected-pressed-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .54)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .54)",
+          "rgba(0, 0, 0, .54)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-checkbox-unselected-pressed-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "white"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "black"
+        ]
+      }
+    },
+    {
+      "name": "mdc-chip-container-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "32px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-chip-disabled-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fafafa",
+          "rgba(255, 255, 255, .8)",
+          "white",
+          "#212121",
+          "#717171"
+        ]
+      }
+    },
+    {
+      "name": "mdc-chip-elevated-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#595959",
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "#e0e0e0",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-chip-elevated-disabled-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#595959",
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "#e0e0e0",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-chip-focus-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "black"
+        ]
+      }
+    },
+    {
+      "name": "mdc-chip-focus-state-layer-opacity",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          ".12"
+        ]
+      }
+    },
+    {
+      "name": "mdc-chip-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fafafa",
+          "rgba(255, 255, 255, .8)",
+          "white",
+          "#212121",
+          "#717171"
+        ]
+      }
+    },
+    {
+      "name": "mdc-chip-label-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mdc-chip-label-text-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "20px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-chip-label-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-chip-label-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          ".0178571429em"
+        ]
+      }
+    },
+    {
+      "name": "mdc-chip-label-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "400"
+        ]
+      }
+    },
+    {
+      "name": "mdc-chip-with-icon-disabled-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fafafa",
+          "rgba(255, 255, 255, .8)",
+          "white",
+          "#212121",
+          "#717171"
+        ]
+      }
+    },
+    {
+      "name": "mdc-chip-with-icon-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fafafa",
+          "rgba(255, 255, 255, .8)",
+          "white",
+          "#212121",
+          "#717171"
+        ]
+      }
+    },
+    {
+      "name": "mdc-chip-with-icon-selected-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fafafa",
+          "rgba(255, 255, 255, .8)",
+          "white",
+          "#212121",
+          "#717171"
+        ]
+      }
+    },
+    {
+      "name": "mdc-chip-with-trailing-icon-disabled-trailing-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fafafa",
+          "rgba(255, 255, 255, .8)",
+          "white",
+          "#212121",
+          "#717171"
+        ]
+      }
+    },
+    {
+      "name": "mdc-chip-with-trailing-icon-trailing-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fafafa",
+          "rgba(255, 255, 255, .8)",
+          "white",
+          "#212121",
+          "#717171"
+        ]
+      }
+    },
+    {
+      "name": "mdc-circular-progress-active-indicator-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-dialog-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#424242",
+          "white",
+          "#393939",
+          "#f7f7f7"
+        ]
+      }
+    },
+    {
+      "name": "mdc-dialog-container-shape",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "var(--geometry-border-radius-lg)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-dialog-subhead-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .87)",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-dialog-subhead-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mdc-dialog-subhead-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "32px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-dialog-subhead-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "20px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-dialog-subhead-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          ".0125em"
+        ]
+      }
+    },
+    {
+      "name": "mdc-dialog-subhead-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "500"
+        ]
+      }
+    },
+    {
+      "name": "mdc-dialog-supporting-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .6)",
+          "rgba(0, 0, 0, .6)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-dialog-supporting-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mdc-dialog-supporting-text-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "24px",
+          "20px",
+          "40px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-dialog-supporting-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "16px",
+          "14px",
+          "28px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-dialog-supporting-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          ".03125em",
+          "0"
+        ]
+      }
+    },
+    {
+      "name": "mdc-dialog-supporting-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "400"
+        ]
+      }
+    },
+    {
+      "name": "mdc-elevated-card-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#424242",
+          "white"
+        ]
+      }
+    },
+    {
+      "name": "mdc-elevated-card-container-elevation",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "0px 2px 1px -1px rgba(0, 0, 0, .2), 0px 1px 1px 0px rgba(0, 0, 0, .14), 0px 1px 3px 0px rgba(0, 0, 0, .12)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-button-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#424242",
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .12)",
+          "#fff",
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .12)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-button-disabled-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .12)",
+          "rgba(0, 0, 0, .12)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-button-disabled-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-button-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fff",
+          "#000",
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-active-indicator-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .42)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .42)",
+          "rgba(0, 0, 0, .42)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-caret-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#292929"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#4a4a4a"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#4a4a4a",
+          "whitesmoke"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-disabled-active-indicator-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .06)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .06)",
+          "rgba(0, 0, 0, .06)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-disabled-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#464646"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#464646",
+          "#fafafa"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-disabled-input-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .38)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .38)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-disabled-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .38)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .38)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-error-active-indicator-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#ffb43e"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffb43e"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-error-caret-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#ffb43e"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffb43e"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-error-focus-active-indicator-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#ffb43e"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffb43e"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-error-focus-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#ffb43e"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffb43e"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-error-hover-active-indicator-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#ffb43e"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffb43e"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-error-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#ffb43e"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffb43e"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-focus-active-indicator-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#292929"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-focus-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(41, 41, 41, .87)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(41, 41, 41, .87)",
+          "rgba(118, 185, 0, .87)",
+          "rgba(255, 180, 62, .87)",
+          "rgba(255, 255, 255, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-hover-active-indicator-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .87)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .87)",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-input-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .87)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .87)",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-input-text-placeholder-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .6)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .6)",
+          "rgba(0, 0, 0, .6)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .6)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .6)",
+          "rgba(0, 0, 0, .6)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-label-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "NVIDIA, sans-serif"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-label-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "16px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "16px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-label-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          ".03125em"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          ".03125em"
+        ]
+      }
+    },
+    {
+      "name": "mdc-filled-text-field-label-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "400"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "400"
+        ]
+      }
+    },
+    {
+      "name": "mdc-icon-button-disabled-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-icon-button-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "inherit",
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-icon-button-state-layer-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "48px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-linear-progress-active-indicator-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-linear-progress-track-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(41, 41, 41, .25)",
+          "rgba(118, 185, 0, .25)",
+          "rgba(255, 180, 62, .25)",
+          "rgba(255, 255, 255, 0)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-disabled-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "black"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-disabled-leading-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "black"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-disabled-trailing-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "black"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-focus-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-focus-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "black"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-focus-state-layer-opacity",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          ".24",
+          ".12"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-hover-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-hover-leading-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-hover-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "black"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-hover-state-layer-opacity",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          ".08",
+          ".04"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-hover-trailing-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-label-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-label-text-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "24px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-label-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "16px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-label-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          ".03125em"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-label-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "400"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-leading-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-one-line-container-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "48px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-selected-trailing-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-supporting-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .7)",
+          "rgba(0, 0, 0, .54)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-supporting-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-supporting-text-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "20px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-supporting-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-supporting-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          ".0178571429em"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-supporting-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "400"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-three-line-container-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "88px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-trailing-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-trailing-supporting-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-trailing-supporting-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-trailing-supporting-text-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "20px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-trailing-supporting-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "12px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-trailing-supporting-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          ".0333333333em"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-trailing-supporting-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "400"
+        ]
+      }
+    },
+    {
+      "name": "mdc-list-list-item-two-line-container-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "64px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-button-disabled-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-button-disabled-outline-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .12)",
+          "rgba(0, 0, 0, .12)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-button-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fff",
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)",
+          "#000",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-button-outline-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .12)",
+          "rgba(0, 0, 0, .12)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-card-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#424242",
+          "white"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-card-container-elevation",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "0px 0px 0px 0px rgba(0, 0, 0, .2), 0px 0px 0px 0px rgba(0, 0, 0, .14), 0px 0px 0px 0px rgba(0, 0, 0, .12)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-card-outline-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .12)",
+          "rgba(0, 0, 0, .12)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-caret-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#292929"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-disabled-input-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .38)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .38)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-disabled-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .38)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .38)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-disabled-outline-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .06)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .06)",
+          "rgba(0, 0, 0, .06)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-error-caret-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#ffb43e"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffb43e"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-error-focus-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#ffb43e"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffb43e"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-error-focus-outline-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#ffb43e"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffb43e"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-error-hover-outline-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#ffb43e"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffb43e"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-error-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#ffb43e"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffb43e"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-error-outline-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#ffb43e"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffb43e"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-focus-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(41, 41, 41, .87)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(41, 41, 41, .87)",
+          "rgba(118, 185, 0, .87)",
+          "rgba(255, 180, 62, .87)",
+          "rgba(255, 255, 255, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-focus-outline-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "#292929"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-hover-outline-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .87)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .87)",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-input-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .87)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .87)",
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-input-text-placeholder-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .6)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .6)",
+          "rgba(0, 0, 0, .6)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .6)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .6)",
+          "rgba(0, 0, 0, .6)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-label-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "NVIDIA, sans-serif"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-label-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "16px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "16px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-label-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          ".03125em"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          ".03125em"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-label-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "400"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "400"
+        ]
+      }
+    },
+    {
+      "name": "mdc-outlined-text-field-outline-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .38)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .38)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-plain-tooltip-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#616161",
+          "#636363",
+          "var(--primary-900)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-plain-tooltip-container-shape",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "0",
+          "var(--geometry-border-radius-md)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-plain-tooltip-supporting-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fff",
+          "rgba(255, 255, 255, .9)",
+          "var(--hig-ui-text-primary-color)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-plain-tooltip-supporting-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mdc-plain-tooltip-supporting-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "12px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-plain-tooltip-supporting-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          ".0333333333em"
+        ]
+      }
+    },
+    {
+      "name": "mdc-plain-tooltip-supporting-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "400"
+        ]
+      }
+    },
+    {
+      "name": "mdc-protected-button-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#424242",
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .12)",
+          "#fff",
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .12)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-protected-button-container-elevation",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "0"
+        ]
+      }
+    },
+    {
+      "name": "mdc-protected-button-disabled-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .12)",
+          "rgba(0, 0, 0, .12)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-protected-button-disabled-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-protected-button-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fff",
+          "#000",
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-radio-disabled-selected-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fff",
+          "#000"
+        ]
+      }
+    },
+    {
+      "name": "mdc-radio-disabled-unselected-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fff",
+          "#000"
+        ]
+      }
+    },
+    {
+      "name": "mdc-radio-selected-focus-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)",
+          "#717171"
+        ]
+      }
+    },
+    {
+      "name": "mdc-radio-selected-hover-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-radio-selected-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-radio-selected-pressed-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-radio-state-layer-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "40px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-radio-unselected-focus-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "colors.$white-90p"
+        ]
+      }
+    },
+    {
+      "name": "mdc-radio-unselected-hover-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#eeeeee",
+          "#212121",
+          "#717171"
+        ]
+      }
+    },
+    {
+      "name": "mdc-radio-unselected-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .54)",
+          "rgba(0, 0, 0, .54)",
+          "#717171"
+        ]
+      }
+    },
+    {
+      "name": "mdc-radio-unselected-pressed-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .54)",
+          "rgba(0, 0, 0, .54)",
+          "#717171"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-active-track-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-disabled-active-track-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fff",
+          "#000"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-disabled-handle-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fff",
+          "#000"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-disabled-inactive-track-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fff",
+          "#000"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-focus-handle-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-handle-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-hover-handle-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-inactive-track-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-label-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "white",
+          "black"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-label-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "black",
+          "white"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-label-label-text-font",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "NVIDIA, sans-serif"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-label-label-text-line-height",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "22px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-label-label-text-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "14px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-label-label-text-tracking",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          ".0071428571em"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-label-label-text-weight",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "500"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-with-tick-marks-active-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fff",
+          "#000"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-with-tick-marks-disabled-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fff",
+          "#000"
+        ]
+      }
+    },
+    {
+      "name": "mdc-slider-with-tick-marks-inactive-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-snackbar-container-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "var(--hig-snackbar-container-color)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-snackbar-container-shape",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "var(--geometry-border-radius-lg)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-disabled-handle-elevation-shadow",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "0px 0px 0px 0px rgba(0, 0, 0, .2), 0px 0px 0px 0px rgba(0, 0, 0, .14), 0px 0px 0px 0px rgba(0, 0, 0, .12)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-disabled-selected-handle-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#000",
+          "#424242"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-disabled-selected-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#212121",
+          "#fff"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-disabled-selected-track-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#f5f5f5",
+          "#424242"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-disabled-unselected-handle-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#000",
+          "#424242"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-disabled-unselected-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#212121",
+          "#fff"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-disabled-unselected-track-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#f5f5f5",
+          "#424242"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-handle-elevation-shadow",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "0px 2px 1px -1px rgba(0, 0, 0, .2), 0px 1px 1px 0px rgba(0, 0, 0, .14), 0px 1px 3px 0px rgba(0, 0, 0, .12)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-handle-shadow-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "black"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-handle-surface-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "var(--mdc-theme-surface, #fff)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-selected-focus-handle-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#919191",
+          "#f7f7f7"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-selected-focus-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#828282",
+          "rgba(255, 255, 255, .6)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-selected-focus-track-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#494949"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-selected-handle-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#828282",
+          "rgba(255, 255, 255, .6)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-selected-hover-handle-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#919191",
+          "#f7f7f7"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-selected-hover-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#828282",
+          "rgba(255, 255, 255, .6)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-selected-hover-track-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#494949"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-selected-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#212121",
+          "#fff"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-selected-pressed-handle-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#919191",
+          "#f7f7f7"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-selected-pressed-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#828282",
+          "rgba(255, 255, 255, .6)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-selected-pressed-track-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#494949"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-selected-track-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#494949"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-state-layer-size",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "48px"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-unselected-focus-handle-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fafafa",
+          "#212121"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-unselected-focus-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#f5f5f5",
+          "#424242"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-unselected-focus-track-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#616161",
+          "#e0e0e0"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-unselected-handle-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#9e9e9e",
+          "#616161"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-unselected-hover-handle-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fafafa",
+          "#212121"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-unselected-hover-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#f5f5f5",
+          "#424242"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-unselected-hover-track-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#616161",
+          "#e0e0e0"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-unselected-icon-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#212121",
+          "#fff"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-unselected-pressed-handle-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fafafa",
+          "#212121"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-unselected-pressed-state-layer-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#f5f5f5",
+          "#424242"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-unselected-pressed-track-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#616161",
+          "#e0e0e0"
+        ]
+      }
+    },
+    {
+      "name": "mdc-switch-unselected-track-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#616161",
+          "#e0e0e0"
+        ]
+      }
+    },
+    {
+      "name": "mdc-text-button-disabled-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .5)",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "mdc-text-button-label-text-color",
+      "family": "Angular Material / MDC",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#fff",
+          "#292929",
+          "#76b900",
+          "#ffb43e",
+          "rgba(255, 255, 255, .5)",
+          "#000",
+          "rgba(0, 0, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "accent-320",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(118, 185, 0, .32)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(118, 185, 0, .32)"
+        ]
+      }
+    },
+    {
+      "name": "accent-380",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(118, 185, 0, .38)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(118, 185, 0, .38)"
+        ]
+      }
+    },
+    {
+      "name": "accent-400",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(118, 185, 0, .4)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(118, 185, 0, .4)"
+        ]
+      }
+    },
+    {
+      "name": "accent-500",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "#76b900"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#76b900"
+        ]
+      }
+    },
+    {
+      "name": "accent-contrast-500",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "#ffffff"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffffff"
+        ]
+      }
+    },
+    {
+      "name": "primary-100",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "#a0a0a0"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#a0a0a0"
+        ]
+      }
+    },
+    {
+      "name": "primary-1000",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "black"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "black",
+          "white"
+        ]
+      }
+    },
+    {
+      "name": "primary-200",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "#919191"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#919191"
+        ]
+      }
+    },
+    {
+      "name": "primary-300",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "#828282"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#828282"
+        ]
+      }
+    },
+    {
+      "name": "primary-400",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "#737373"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#737373"
+        ]
+      }
+    },
+    {
+      "name": "primary-50",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "#afafaf"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#afafaf"
+        ]
+      }
+    },
+    {
+      "name": "primary-500",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "#636363"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#636363",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "primary-600",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "#494949"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#494949",
+          "rgba(255, 255, 255, .6)"
+        ]
+      }
+    },
+    {
+      "name": "primary-700",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "#393939"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#393939",
+          "rgba(255, 255, 255, .7)"
+        ]
+      }
+    },
+    {
+      "name": "primary-800",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "#292929"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#f7f7f7"
+        ]
+      }
+    },
+    {
+      "name": "primary-850",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "#222222"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#222222",
+          "#eeeeee"
+        ]
+      }
+    },
+    {
+      "name": "primary-900",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "#191919"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#191919",
+          "#f7f7f7"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-100",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .1)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .1)",
+          "#e0e0e0"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-1000",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "#ffffff"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffffff",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-160",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .16)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .16)",
+          "#e0e0e0"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-200",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .2)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .2)",
+          "#cccccc"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-240",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .24)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .24)",
+          "#cccccc"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-300",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .3)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .3)",
+          "#cccccc"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-320",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .32)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .32)",
+          "#cccccc"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-380",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .38)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .38)",
+          "#cccccc"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-40",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .04)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .04)",
+          "#e0e0e0"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-400",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .4)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .4)",
+          "#717171"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-420",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .42)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .42)",
+          "#717171"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-50",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .05)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .05)",
+          "#e0e0e0"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-500",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .5)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .5)",
+          "#717171"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-600",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .6)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .6)",
+          "#717171"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-700",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .7)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .7)",
+          "#454545"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-750",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .75)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .75)",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-80",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .08)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .08)",
+          "#e0e0e0"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-800",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .8)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .8)",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "primary-contrast-900",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .9)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .9)",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "secondary-1000",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "black"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "black"
+        ]
+      }
+    },
+    {
+      "name": "secondary-120",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .12)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .12)"
+        ]
+      }
+    },
+    {
+      "name": "secondary-140",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .14)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .14)"
+        ]
+      }
+    },
+    {
+      "name": "secondary-200",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .2)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .2)"
+        ]
+      }
+    },
+    {
+      "name": "secondary-240",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .24)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .24)"
+        ]
+      }
+    },
+    {
+      "name": "secondary-250",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .25)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .25)"
+        ]
+      }
+    },
+    {
+      "name": "secondary-300",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .3)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .3)"
+        ]
+      }
+    },
+    {
+      "name": "secondary-500",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .5)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .5)"
+        ]
+      }
+    },
+    {
+      "name": "secondary-600",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .6)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .6)",
+          "rgba(36, 36, 36, .2509803922)"
+        ]
+      }
+    },
+    {
+      "name": "secondary-650",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .65)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .65)"
+        ]
+      }
+    },
+    {
+      "name": "secondary-700",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .7)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .7)"
+        ]
+      }
+    },
+    {
+      "name": "secondary-750",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .75)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .75)"
+        ]
+      }
+    },
+    {
+      "name": "secondary-800",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .8)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .8)"
+        ]
+      }
+    },
+    {
+      "name": "secondary-850",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .85)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .85)"
+        ]
+      }
+    },
+    {
+      "name": "secondary-contrast-40",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .04)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .04)",
+          "#e1e1e1"
+        ]
+      }
+    },
+    {
+      "name": "warn-100",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "#e02828"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#e02828"
+        ]
+      }
+    },
+    {
+      "name": "warn-500",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "#ffb43e"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffb43e"
+        ]
+      }
+    },
+    {
+      "name": "warn-contrast-100",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .87)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .87)"
+        ]
+      }
+    },
+    {
+      "name": "warn-contrast-500",
+      "family": "Core palette",
+      "declarations": {
+        "index.html": [
+          "#ffffff"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffffff"
+        ]
+      }
+    },
+    {
+      "name": "filter-section-expansion-panel-active-bg-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .16)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .16)",
+          "rgba(113, 113, 113, .16)"
+        ]
+      }
+    },
+    {
+      "name": "filter-section-expansion-panel-header-active-bg-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .4)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .4)",
+          "rgba(113, 113, 113, .4)"
+        ]
+      }
+    },
+    {
+      "name": "filter-section-expansion-panel-header-focus-bg-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .32)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .32)",
+          "rgba(113, 113, 113, .32)"
+        ]
+      }
+    },
+    {
+      "name": "filter-section-expansion-panel-header-hover-bg-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .08)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .08)",
+          "rgba(113, 113, 113, .08)"
+        ]
+      }
+    },
+    {
+      "name": "filter-section-filter-item-selectable-hover-bg-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .08)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .08)",
+          "rgba(113, 113, 113, .08)"
+        ]
+      }
+    },
+    {
+      "name": "folderbrowser-text-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .9)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .9)",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "gallery-accordion-expansion-panel-text-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .9)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .9)",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "gallery-item-bg-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "#292929"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#e1e1e1"
+        ]
+      }
+    },
+    {
+      "name": "gallery-item-image-active-bg-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .32)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .32)",
+          "rgba(113, 113, 113, .32)"
+        ]
+      }
+    },
+    {
+      "name": "gallery-item-image-hover-bg-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .08)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .08)",
+          "rgba(113, 113, 113, .16)"
+        ]
+      }
+    },
+    {
+      "name": "gallery-item-image-hover-border-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .7)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .7)",
+          "#eeeeee"
+        ]
+      }
+    },
+    {
+      "name": "gallery-item-overlay-bg-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .5)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .5)",
+          "rgba(255, 255, 255, .5)"
+        ]
+      }
+    },
+    {
+      "name": "gallery-item-overlay-common-text-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "#ffffff"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffffff",
+          "#000000"
+        ]
+      }
+    },
+    {
+      "name": "gallery-item-text-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "#636363"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#636363"
+        ]
+      }
+    },
+    {
+      "name": "gallery-video-overlay-nav-button-bg-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "#191919"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#191919",
+          "rgb(237, 239, 235)"
+        ]
+      }
+    },
+    {
+      "name": "gallery-video-overlay-nav-button-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .7)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .7)",
+          "rgba(113, 113, 113, .7)"
+        ]
+      }
+    },
+    {
+      "name": "gallery-video-overlay-play-button-bg-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "#191919"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#191919",
+          "rgb(247, 247, 247)"
+        ]
+      }
+    },
+    {
+      "name": "gallery-video-overlay-play-button-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "#ffffff"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffffff",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "game-filters-preview-pane-basic-bg-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .9)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .9)",
+          "rgb(225, 225, 225)"
+        ]
+      }
+    },
+    {
+      "name": "gassist-header-btn-text-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .9)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .9)",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "hud-window-bg-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "#393939"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#393939",
+          "rgb(225, 225, 225)"
+        ]
+      }
+    },
+    {
+      "name": "lt-arrow-polygon-fill",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "#ffffff"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffffff"
+        ]
+      }
+    },
+    {
+      "name": "lt-arrow-rect-fill",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "#000000"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#000000"
+        ]
+      }
+    },
+    {
+      "name": "lt-arrow-rect-stroke",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "#ffffff"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffffff"
+        ]
+      }
+    },
+    {
+      "name": "main-menu-item-subtitle-carousal-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .6)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .6)",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "main-menu-item-title-text-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .9)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .9)",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "photo-mode-divider-fixed-bg-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "#191919"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#191919",
+          "rgb(225, 225, 225)"
+        ]
+      }
+    },
+    {
+      "name": "photo-mode-snap-fixed-bg-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "#191919"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#191919",
+          "rgb(225, 225, 225)"
+        ]
+      }
+    },
+    {
+      "name": "preview-component-center-pane-bg-color",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "#191919"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#191919",
+          "#f7f7f7"
+        ]
+      }
+    },
+    {
+      "name": "rt-arrow-polygon-fill",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "#ffffff"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffffff"
+        ]
+      }
+    },
+    {
+      "name": "rt-arrow-rect-fill",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "#000000"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#000000"
+        ]
+      }
+    },
+    {
+      "name": "rt-arrow-rect-stroke",
+      "family": "Feature surface",
+      "declarations": {
+        "index.html": [
+          "#ffffff"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffffff"
+        ]
+      }
+    },
+    {
+      "name": "geometry-border-radius-lg",
+      "family": "Layout / geometry",
+      "declarations": {
+        "index.html": [
+          "8px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "8px"
+        ]
+      }
+    },
+    {
+      "name": "geometry-border-radius-md",
+      "family": "Layout / geometry",
+      "declarations": {
+        "index.html": [
+          "4px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "4px"
+        ]
+      }
+    },
+    {
+      "name": "geometry-border-radius-sm",
+      "family": "Layout / geometry",
+      "declarations": {
+        "index.html": [
+          "2px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "2px"
+        ]
+      }
+    },
+    {
+      "name": "rwd-column-count",
+      "family": "Layout / geometry",
+      "declarations": {
+        "index.html": [
+          "4",
+          "6",
+          "8",
+          "12"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "4",
+          "6",
+          "8",
+          "12"
+        ]
+      }
+    },
+    {
+      "name": "rwd-column-size",
+      "family": "Layout / geometry",
+      "declarations": {
+        "index.html": [
+          "calc((var(--rwd-container-width) - var(--rwd-sidebar-width) - 2 * 16px - 8px * 3 ) / 4)",
+          "calc((var(--rwd-container-width) - var(--rwd-sidebar-width) - 2 * 16px - 8px * 5 ) / 6)",
+          "calc((var(--rwd-container-width) - var(--rwd-sidebar-width) - 2 * 16px - 8px * 7 ) / 8)",
+          "calc((var(--rwd-container-width) - var(--rwd-sidebar-width) - 2 * 24px - 8px * 11 ) / 12)",
+          "calc((var(--rwd-container-width) - var(--rwd-sidebar-width) - 2 * 24px - 16px * 11 ) / 12)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "calc((var(--rwd-container-width) - var(--rwd-sidebar-width) - 2 * 16px - 8px * 3 ) / 4)",
+          "calc((var(--rwd-container-width) - var(--rwd-sidebar-width) - 2 * 16px - 8px * 5 ) / 6)",
+          "calc((var(--rwd-container-width) - var(--rwd-sidebar-width) - 2 * 16px - 8px * 7 ) / 8)",
+          "calc((var(--rwd-container-width) - var(--rwd-sidebar-width) - 2 * 24px - 8px * 11 ) / 12)",
+          "calc((var(--rwd-container-width) - var(--rwd-sidebar-width) - 2 * 24px - 16px * 11 ) / 12)"
+        ]
+      }
+    },
+    {
+      "name": "rwd-container-side-spacing",
+      "family": "Layout / geometry",
+      "declarations": {
+        "index.html": [
+          "16px",
+          "24px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "16px",
+          "24px"
+        ]
+      }
+    },
+    {
+      "name": "rwd-container-width",
+      "family": "Layout / geometry",
+      "declarations": {
+        "index.html": [
+          "100vw"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "100vw"
+        ]
+      }
+    },
+    {
+      "name": "rwd-gutter-count",
+      "family": "Layout / geometry",
+      "declarations": {
+        "index.html": [
+          "3",
+          "5",
+          "7",
+          "11"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "3",
+          "5",
+          "7",
+          "11"
+        ]
+      }
+    },
+    {
+      "name": "rwd-gutter-size",
+      "family": "Layout / geometry",
+      "declarations": {
+        "index.html": [
+          "8px",
+          "16px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "8px",
+          "16px"
+        ]
+      }
+    },
+    {
+      "name": "rwd-sidebar-width",
+      "family": "Layout / geometry",
+      "declarations": {
+        "index.html": [
+          "0px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "0px"
+        ]
+      }
+    },
+    {
+      "name": "sidebar-content-bg-color",
+      "family": "Layout / geometry",
+      "declarations": {
+        "index.html": [
+          "#191919"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#191919",
+          "#f7f7f7"
+        ]
+      }
+    },
+    {
+      "name": "sidebar-content-nativehdr-bg-color",
+      "family": "Layout / geometry",
+      "declarations": {
+        "index.html": [
+          "#393939"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#393939",
+          "#f7f7f7"
+        ]
+      }
+    },
+    {
+      "name": "sidebar-content-rtxhdr-bg-color",
+      "family": "Layout / geometry",
+      "declarations": {
+        "index.html": [
+          "#070707"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#070707",
+          "#f7f7f7"
+        ]
+      }
+    },
+    {
+      "name": "nv-app-bar-active-text-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "#242424"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#242424",
+          "#ffffff"
+        ]
+      }
+    },
+    {
+      "name": "nv-app-bar-default-bg-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "#393939"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#393939",
+          "#eeeeee"
+        ]
+      }
+    },
+    {
+      "name": "nv-app-bar-default-color-game",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "#242424"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#242424",
+          "#636363"
+        ]
+      }
+    },
+    {
+      "name": "nv-app-bar-nativehdr-bg-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "#595959"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#595959",
+          "#eeeeee"
+        ]
+      }
+    },
+    {
+      "name": "nv-app-bar-rtxhdr-bg-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "#272727"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#272727",
+          "#eeeeee"
+        ]
+      }
+    },
+    {
+      "name": "nv-app-bar-supported-game-text-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .9)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .9)",
+          "rgba(0, 0, 0, .9)"
+        ]
+      }
+    },
+    {
+      "name": "nv-app-bar-unsupported-game-text-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .7)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .7)",
+          "rgba(0, 0, 0, .7)"
+        ]
+      }
+    },
+    {
+      "name": "nv-divider-bg-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .24)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .24)",
+          "#e1e1e1"
+        ]
+      }
+    },
+    {
+      "name": "nv-dropdown-bg-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "#393939"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#393939",
+          "rgb(247, 247, 247)"
+        ]
+      }
+    },
+    {
+      "name": "nv-folder-browser-open-btn-bg-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "#191919"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#191919",
+          "rgb(237, 239, 235)"
+        ]
+      }
+    },
+    {
+      "name": "nv-folder-browser-selector-bg-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "#393939"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#393939",
+          "rgb(237, 239, 235)"
+        ]
+      }
+    },
+    {
+      "name": "nv-folder-title-hover-text-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .08)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .08)",
+          "rgba(0, 0, 0, .08)"
+        ]
+      }
+    },
+    {
+      "name": "nv-igo-item-icon-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .7)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .7)",
+          "#454545"
+        ]
+      }
+    },
+    {
+      "name": "nv-input-bg-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "#393939"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#393939",
+          "rgb(237, 239, 235)"
+        ]
+      }
+    },
+    {
+      "name": "nv-input-text-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .75)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .75)",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "nv-item-button-url-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .9)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .9)",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "nv-item-button-url-icon-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .9)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .9)",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "nv-shortcut-box-bg-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "#393939"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#393939",
+          "rgb(237, 239, 235)"
+        ]
+      }
+    },
+    {
+      "name": "nv-shortcut-box-border-bottom-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .3)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .3)",
+          "rgba(0, 0, 0, .3)"
+        ]
+      }
+    },
+    {
+      "name": "nv-shortcut-box-keys-text-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .75)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .75)",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "nv-virtual-grid-checked-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .24)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .24)",
+          "rgba(113, 113, 113, .24)"
+        ]
+      }
+    },
+    {
+      "name": "nv-virtual-grid-container-divider-sticky-bg-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "#191919"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#191919",
+          "rgb(247, 247, 247)"
+        ]
+      }
+    },
+    {
+      "name": "nv-virtual-grid-focused-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .36)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .36)",
+          "rgba(113, 113, 113, .36)"
+        ]
+      }
+    },
+    {
+      "name": "nv-virtual-grid-hover-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .12)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .12)",
+          "rgba(113, 113, 113, .12)"
+        ]
+      }
+    },
+    {
+      "name": "nv-virtual-grid-multi-select-before-text-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .9)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .9)",
+          "#000000"
+        ]
+      }
+    },
+    {
+      "name": "nv-virtual-grid-multi-select-text-color",
+      "family": "NVIDIA controls",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .08)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .08)",
+          "#393939"
+        ]
+      }
+    },
+    {
+      "name": "hig-button-active-focus-overlay-opacity",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          ".4"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          ".4"
+        ]
+      }
+    },
+    {
+      "name": "hig-button-cdk-focus-overlay-opacity",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          ".32"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          ".32"
+        ]
+      }
+    },
+    {
+      "name": "hig-button-hover-focus-overlay-opacity",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          ".08"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          ".08",
+          "0"
+        ]
+      }
+    },
+    {
+      "name": "hig-button-mat-icon-color",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .9)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .9)",
+          "rgba(0, 0, 0, .8)"
+        ]
+      }
+    },
+    {
+      "name": "hig-dialog-bg-color",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "#393939"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#393939",
+          "#f7f7f7"
+        ]
+      }
+    },
+    {
+      "name": "hig-generic-table-content-bg-color-even",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .12)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .12)",
+          "rgba(113, 113, 113, .12)"
+        ]
+      }
+    },
+    {
+      "name": "hig-generic-table-content-bg-color-header",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "#292929"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#292929",
+          "#e1e1e1"
+        ]
+      }
+    },
+    {
+      "name": "hig-generic-table-content-bg-color-odd",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .08)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .08)",
+          "rgba(113, 113, 113, .08)"
+        ]
+      }
+    },
+    {
+      "name": "hig-generic-table-tv-content-bg-color-header",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "#191919"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#191919",
+          "#e1e1e1"
+        ]
+      }
+    },
+    {
+      "name": "hig-link-border-bottom-color",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "transparent"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "transparent",
+          "#76b900"
+        ]
+      }
+    },
+    {
+      "name": "hig-link-border-color",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#76b900"
+        ]
+      }
+    },
+    {
+      "name": "hig-link-hover-border-bottom-color",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "#76b900"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#76b900",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "hig-link-hover-border-bottom-style",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "dotted"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "dotted",
+          "solid"
+        ]
+      }
+    },
+    {
+      "name": "hig-link-hover-color",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "#76b900"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#76b900",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "hig-marquee-container-height",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "calc(var(--hig-marquee-ratio) * 100vw)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "calc(var(--hig-marquee-ratio) * 100vw)"
+        ]
+      }
+    },
+    {
+      "name": "hig-marquee-corner-column",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "56px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "56px"
+        ]
+      }
+    },
+    {
+      "name": "hig-marquee-left-merge-gradient",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "linear-gradient(270deg, rgba(0, 0, 0, 0) 0%, #000000 66.62%, #000000 100%)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "linear-gradient(270deg, rgba(0, 0, 0, 0) 0%, #000000 66.62%, #000000 100%)"
+        ]
+      }
+    },
+    {
+      "name": "hig-marquee-padded-image-first-row",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "calc(var(--hig-marquee-ratio) * (100vw - var(--hig-marquee-corner-column) - var(--hig-marquee-text-column)))"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "calc(var(--hig-marquee-ratio) * (100vw - var(--hig-marquee-corner-column) - var(--hig-marquee-text-column)))"
+        ]
+      }
+    },
+    {
+      "name": "hig-marquee-padded-image-second-row",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "calc(var(--hig-marquee-container-height) - var(--hig-marquee-padded-image-first-row))"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "calc(var(--hig-marquee-container-height) - var(--hig-marquee-padded-image-first-row))"
+        ]
+      }
+    },
+    {
+      "name": "hig-marquee-parent-container-width",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "100vw"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "100vw"
+        ]
+      }
+    },
+    {
+      "name": "hig-marquee-ratio",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          ".3229"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          ".3229"
+        ]
+      }
+    },
+    {
+      "name": "hig-marquee-text-column",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "14vw"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "14vw"
+        ]
+      }
+    },
+    {
+      "name": "hig-marquee-tile-full-bleed-up-down-gradient",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "linear-gradient( rgba(25, 25, 25, 0) 0%, #191919 100% )"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "linear-gradient( rgba(25, 25, 25, 0) 0%, #191919 100% )",
+          "none"
+        ]
+      }
+    },
+    {
+      "name": "hig-mat-button-cdk-focused-menu-ripple-bg",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .32)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .32)",
+          "rgba(113, 113, 113, .24)"
+        ]
+      }
+    },
+    {
+      "name": "hig-mat-button-disabled-wrapper-color",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "inherit"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "inherit",
+          "rgba(0, 0, 0, .5)"
+        ]
+      }
+    },
+    {
+      "name": "hig-mat-button-enabled-focus-overlay-bg",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "#ffffff"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffffff",
+          "rgb(113, 113, 113)"
+        ]
+      }
+    },
+    {
+      "name": "hig-mat-button-hover-non-accent-link-color",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "transparent"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "transparent",
+          "rgba(113, 113, 113, .08)"
+        ]
+      }
+    },
+    {
+      "name": "hig-sidebar-bg",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "#191919"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#191919",
+          "linear-gradient(90deg, rgba(204, 204, 204, 0) 0%, rgba(190, 190, 190, .2) 100%, rgba(173, 173, 173, .2) 100%, rgba(173, 173, 173, .2) 100%) right / 8px 100% no-repeat, #eeeeee"
+        ]
+      }
+    },
+    {
+      "name": "hig-sidebar-item-hover-rgba",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .08)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .08)",
+          "rgba(113, 113, 113, .16)"
+        ]
+      }
+    },
+    {
+      "name": "hig-slider-border-bottom-color",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "#636363"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#636363",
+          "#e1e1e1"
+        ]
+      }
+    },
+    {
+      "name": "hig-slider-track-bg-color",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .3)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .3)",
+          "#cccccc"
+        ]
+      }
+    },
+    {
+      "name": "hig-snackbar-container-color",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "#393939"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#393939",
+          "#fbfbfb"
+        ]
+      }
+    },
+    {
+      "name": "hig-snackbar-surface-before-border-color",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "#e1e1e1"
+        ]
+      }
+    },
+    {
+      "name": "hig-snackbar-surface-before-border-width",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "0px"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "0px",
+          "1px"
+        ]
+      }
+    },
+    {
+      "name": "hig-snackbar-surface-before-box-shadow",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "none"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "none",
+          "0px 5px 5px -3px rgba(0, 0, 0, .2), 0px 8px 10px 1px rgba(0, 0, 0, .14), 0px 3px 14px 2px rgba(0, 0, 0, .12)"
+        ]
+      }
+    },
+    {
+      "name": "hig-ui-text-primary-color",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .9)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .9)",
+          "#000000"
+        ]
+      }
+    },
+    {
+      "name": "hig-ui-text-secondary-color",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .7)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .7)",
+          "rgba(0, 0, 0, .8)"
+        ]
+      }
+    },
+    {
+      "name": "hig-ui-text-tertiary-color",
+      "family": "NVIDIA HIG",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .6)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .6)",
+          "rgba(0, 0, 0, .6)"
+        ]
+      }
+    },
+    {
+      "name": "dummy",
+      "family": "Other",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "0"
+        ]
+      }
+    },
+    {
+      "name": "dummy1",
+      "family": "Other",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "0"
+        ]
+      }
+    },
+    {
+      "name": "dummy2",
+      "family": "Other",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "0"
+        ]
+      }
+    },
+    {
+      "name": "dummy3",
+      "family": "Other",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "0"
+        ]
+      }
+    },
+    {
+      "name": "dummy4",
+      "family": "Other",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "0"
+        ]
+      }
+    },
+    {
+      "name": "dummy5",
+      "family": "Other",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "0"
+        ]
+      }
+    },
+    {
+      "name": "focus-background",
+      "family": "Other",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(118, 185, 0, .32)",
+          "var(--primary-contrast-320)"
+        ]
+      }
+    },
+    {
+      "name": "md-divider-thickness",
+      "family": "Other",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "1px"
+        ]
+      }
+    },
+    {
+      "name": "no-label",
+      "family": "Other",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "not(.mdc-text-field--outlined):not(.mdc-text-field--textarea) .mat-mdc-form-field-infix{padding-top:16px"
+        ]
+      }
+    },
+    {
+      "name": "outset",
+      "family": "Other",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "-1px",
+          "-6px"
+        ]
+      }
+    },
+    {
+      "name": "selected",
+      "family": "Other",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "not(.mdc-list-item--disabled) .mdc-list-item__primary-text,.mat-select-font-body2 .mat-mdc-option.mdc-list-item--selected:not(.mdc-list-item--disabled) .mdc-list-item__primary-text span{color:var(--mat-option-selected-state-label-text-color, #76b900)",
+          "not(.mdc-list-item--disabled) .mdc-list-item__primary-text,.mat-select-font-body3 .mat-mdc-option.mdc-list-item--selected:not(.mdc-list-item--disabled) .mdc-list-item__primary-text span{color:var(--mat-option-selected-state-label-text-color, #76b900)",
+          "not(.mdc-list-item--disabled) .mdc-list-item__primary-text,.mat-select-font-body3-header7 .mat-mdc-option.mdc-list-item--selected:not(.mdc-list-item--disabled) .mdc-list-item__primary-text span{color:var(--mat-option-selected-state-label-text-color, #76b900)",
+          "not(.mdc-list-item--disabled) .mdc-list-item__primary-text,.tv-view div.mat-select-font-body3-header7 .mat-mdc-option.mdc-list-item--selected:not(.mdc-list-item--disabled) .mdc-list-item__primary-text span{color:var(--mat-option-selected-state-label-text-color, #76b900)"
+        ]
+      }
+    },
+    {
+      "name": "osc-icon-disabled-color",
+      "family": "Overlay / notifier",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .6)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .6)",
+          "rgba(0, 0, 0, .6)"
+        ]
+      }
+    },
+    {
+      "name": "osc-icon-normal-color",
+      "family": "Overlay / notifier",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .7)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .7)",
+          "rgba(0, 0, 0, .7)"
+        ]
+      }
+    },
+    {
+      "name": "osc-icon-preview-color",
+      "family": "Overlay / notifier",
+      "declarations": {
+        "index.html": [
+          "#ffffff"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "#ffffff",
+          "#000000"
+        ]
+      }
+    },
+    {
+      "name": "osc-notifier-bg-color",
+      "family": "Overlay / notifier",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .85)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .85)",
+          "#f7f7f7"
+        ]
+      }
+    },
+    {
+      "name": "osc-notifier-bg-color-nativehdr",
+      "family": "Overlay / notifier",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .6)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .6)"
+        ]
+      }
+    },
+    {
+      "name": "osc-notifier-bg-color-rtxhdr",
+      "family": "Overlay / notifier",
+      "declarations": {
+        "index.html": [
+          "rgba(0, 0, 0, .92)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(0, 0, 0, .92)"
+        ]
+      }
+    },
+    {
+      "name": "osc-notifier-icon-color",
+      "family": "Overlay / notifier",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .9)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .9)",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "osc-notifier-text-color",
+      "family": "Overlay / notifier",
+      "declarations": {
+        "index.html": [
+          "rgba(255, 255, 255, .9)"
+        ],
+        "styles.ce91e2858f72d1ca.css": [
+          "rgba(255, 255, 255, .9)",
+          "#242424"
+        ]
+      }
+    },
+    {
+      "name": "font-body-color",
+      "family": "Typography",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "var(--hig-ui-text-secondary-color)",
+          "rgba(255, 255, 255, .85)"
+        ]
+      }
+    },
+    {
+      "name": "font-body-line-height",
+      "family": "Typography",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "20px",
+          "40px",
+          "28px",
+          "56px",
+          "24px",
+          "48px",
+          "16px",
+          "32px"
+        ]
+      }
+    },
+    {
+      "name": "font-body-size",
+      "family": "Typography",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "14px",
+          "28px",
+          "18px",
+          "36px",
+          "16px",
+          "32px",
+          "12px",
+          "24px"
+        ]
+      }
+    },
+    {
+      "name": "font-button-line-height",
+      "family": "Typography",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "20px",
+          "40px"
+        ]
+      }
+    },
+    {
+      "name": "font-button-size",
+      "family": "Typography",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "14px",
+          "28px"
+        ]
+      }
+    },
+    {
+      "name": "font-header-font-size",
+      "family": "Typography",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "96px",
+          "192px",
+          "60px",
+          "120px",
+          "48px",
+          "34px",
+          "68px",
+          "24px",
+          "20px",
+          "40px",
+          "14px",
+          "28px"
+        ]
+      }
+    },
+    {
+      "name": "font-header-line-height",
+      "family": "Typography",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "128px",
+          "256px",
+          "80px",
+          "160px",
+          "64px",
+          "48px",
+          "96px",
+          "32px",
+          "28px",
+          "56px",
+          "20px",
+          "40px"
+        ]
+      }
+    },
+    {
+      "name": "font-sub-shared-font-size",
+      "family": "Typography",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "18px",
+          "36px",
+          "16px",
+          "32px",
+          "14px",
+          "28px",
+          "12px",
+          "24px"
+        ]
+      }
+    },
+    {
+      "name": "font-sub-shared-line-height",
+      "family": "Typography",
+      "declarations": {
+        "styles.ce91e2858f72d1ca.css": [
+          "28px",
+          "56px",
+          "24px",
+          "48px",
+          "20px",
+          "40px",
+          "16px",
+          "32px"
+        ]
+      }
+    }
+  ]
+}

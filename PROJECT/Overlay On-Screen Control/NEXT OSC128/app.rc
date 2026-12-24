@@ -1,4 +1,4 @@
-// NEXT OSC - icon + version info + the default configuration
+// NEXT OSC128 - icon + version info + the default configuration
 1 ICON "NVIDIA ShadowPlay.ico"
 
 // The default OSC.json, written to the user's data folder on first run
@@ -34,7 +34,7 @@ BEGIN
       VALUE "CompanyName",     OSC_RC_COMPANY
       VALUE "FileDescription", "NVIDIA On-Screen Control Services"
       VALUE "FileVersion",     OSC_RC_FILEVERSION_STR
-      VALUE "OriginalFilename", "NEXT OSC.exe"
+      VALUE "OriginalFilename", "NEXT OSC128.exe"
       VALUE "ProductName",     OSC_RC_PRODUCT
       VALUE "LegalCopyright",  OSC_RC_COPYRIGHT
     END

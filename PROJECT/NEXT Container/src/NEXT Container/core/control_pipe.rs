@@ -67,7 +67,7 @@ impl Drop for Handle {
     }
 }
 const PIPE: &str = r"\\.\pipe\Duluka.ShadowPlay.Next.Control.v1";
-const MAX: usize = 1024;
+const MAX: usize = 4096;
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
@@ -262,12 +262,26 @@ fn io_op(
     }
     Ok(n)
 }
+fn hotkey_command(bytes: &[u8]) -> Option<(String, Option<String>)> {
+    let value: Value = serde_json::from_slice(bytes).ok()?;
+    let object = value.as_object()?;
+    if object.get("v")?.as_u64() != Some(1) { return None; }
+    let action = object.get("command")?.as_str()?.strip_prefix("overlay.hotkey.")?;
+    if !super::overlay_control::APPLICATIONS.contains(&action) { return None; }
+    let cursor = match object.get("cursor") {
+        None if object.len() == 2 => None,
+        Some(value) if object.len() == 3 => Some(value.as_str()
+            .filter(|s| super::hotkey_config::valid_cursor(s))?.to_owned()),
+        _ => return None,
+    };
+    Some((action.to_owned(), cursor))
+}
 fn respond(bytes: &[u8]) -> &'static [u8] {
     let parsed = serde_json::from_slice::<Value>(bytes).ok();
     let command = parsed
         .as_ref()
         .and_then(Value::as_object)
-        .filter(|o| o.len() == 2 && o.get("v").and_then(Value::as_u64) == Some(1))
+        .filter(|o| (o.len() == 2 || hotkey_command(bytes).is_some()) && o.get("v").and_then(Value::as_u64) == Some(1))
         .and_then(|o| o.get("command"))
         .and_then(Value::as_str);
     match command {
@@ -349,40 +363,30 @@ fn serve(
                 .ok()
                 .filter(|x| x.len() < MAX)
             });
-            let open_share_intent = serde_json::from_slice::<Value>(request).ok().and_then(|v| {
+                        let open_share_intent = serde_json::from_slice::<Value>(request).ok().and_then(|v| {
                 let o = v.as_object()?;
                 if o.len() != 2 || o.get("v")?.as_u64() != Some(1) {
                     return None;
                 }
                 super::overlay_control::open_share(o.get("command")?.as_str()?)
+                    .filter(|mode| matches!(mode, super::overlay_control::OpenShareIntent::Set(_)))
             });
-            // Power off wins: the command is never relayed while OSC is off or unavailable,
-            // so Alt+Z cannot open a presenter the user switched off.
+            // Only test builds may acknowledge an isolated test pipe without a
+            // Backend. Production always needs the existing power/provider gate.
+            let test_only = cfg!(test) && backend.is_none();
             let failed = open_share_intent.is_some_and(|mode| {
                 !power.load(Ordering::Relaxed)
-                    || backend.as_ref().is_some_and(|node| !node.apply(mode))
+                    || (!test_only && backend.as_ref().map_or(true, |b| !b.apply(mode)))
             });
-            // Every other hotkey reaches the page through the Node service, and only
-            // while OSC is on; the helper's acknowledgement stays the same.
-            let hotkey = serde_json::from_slice::<Value>(request).ok().and_then(|v| {
-                let o = v.as_object()?;
-                if o.len() != 2 || o.get("v")?.as_u64() != Some(1) {
-                    return None;
-                }
-                o.get("command")?
-                    .as_str()?
-                    .strip_prefix("overlay.hotkey.")
-                    .filter(|a| {
-                        *a != "OpenShare" && super::overlay_control::APPLICATIONS.contains(a)
-                    })
-                    .map(str::to_owned)
+            // A production hotkey must carry the exact registration snapshot
+            // cursor. Backend validates it atomically with its runtime gate,
+            // preventing stale in-flight requests from firing after resume.
+            let hotkey_failed = hotkey_command(request).is_some_and(|(action,cursor)| {
+                !power.load(Ordering::Relaxed)
+                    || (!test_only && cursor.as_deref().map_or(true, |cursor|
+                        backend.as_ref().map_or(true, |b| !b.hotkey(&action,cursor))))
             });
-            if let (Some(action), Some(node), true) =
-                (hotkey, backend.as_ref(), power.load(Ordering::Relaxed))
-            {
-                node.hotkey(&action);
-            }
-            let msg = if failed {
+let msg = if failed || hotkey_failed {
                 b"{\"v\":1,\"ok\":false,\"error\":\"overlay_not_applied\"}\n".as_slice()
             } else {
                 match (config_request, response.as_deref()) {
@@ -410,6 +414,19 @@ mod tests {
     use super::*;
     #[test]
     fn command_scope() {
+        let cursor = "0123456789abcdef-1";
+        let request = br#"{"v":1,"command":"overlay.hotkey.OpenShare","cursor":"0123456789abcdef-1"}"#;
+        assert_eq!(hotkey_command(request),Some(("OpenShare".to_owned(),Some(cursor.to_owned()))));
+        assert!(respond(request).ends_with(b"\"mode\":\"toggle\"}\n"));
+        for invalid in [
+            br#"{"v":1,"command":"overlay.hotkey.OpenShare","cursor":"bad"}"#.as_slice(),
+            br#"{"v":1,"command":"overlay.open","cursor":"0123456789abcdef-1"}"#,
+            br#"{"v":1,"command":"overlay.hotkey.Unknown","cursor":"0123456789abcdef-1"}"#,
+            br#"{"v":1,"command":"overlay.hotkey.OpenShare","cursor":"0123456789abcdef-1","extra":1}"#,
+        ] {
+            assert!(hotkey_command(invalid).is_none());
+            assert!(respond(invalid).ends_with(b"\"unsupported_request\"}\n"));
+        }
         assert!(respond(br#"{"v":1,"command":"core.ping"}"#).ends_with(b"\"pong\"}\n"));
         assert!(respond(br#"{"v":1,"command":"overlay.open"}"#).ends_with(b"\"mode\":true}\n"));
         assert!(respond(br#"{"v":1,"command":"overlay.close"}"#).ends_with(b"\"mode\":false}\n"));

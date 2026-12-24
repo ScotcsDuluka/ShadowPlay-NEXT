@@ -7,7 +7,7 @@ use std::{
 
 pub(super) fn snapshot(after: Option<&str>) -> Option<Value> {
     let budget = Duration::from_millis(120);
-    let addr = SocketAddr::from(([127, 0, 0, 1], 59011));
+    let addr = SocketAddr::from(([127, 0, 0, 1], 59015));
     let mut socket = TcpStream::connect_timeout(&addr, budget).ok()?;
     socket.set_write_timeout(Some(budget)).ok()?;
     let path = match after {
@@ -17,7 +17,7 @@ pub(super) fn snapshot(after: Option<&str>) -> Option<Value> {
     };
     write!(
         socket,
-        "GET {path} HTTP/1.0\r\nHost: 127.0.0.1:59011\r\nConnection: close\r\n\r\n"
+        "GET {path} HTTP/1.0\r\nHost: 127.0.0.1:59015\r\nConnection: close\r\n\r\n"
     )
     .ok()?;
     let deadline = Instant::now()

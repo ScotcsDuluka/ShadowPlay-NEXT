@@ -2,6 +2,9 @@
 #include "launcher_query_handler.h"
 
 #include <shellapi.h>
+#include <winhttp.h>
+#include <mutex>
+#pragma comment(lib, "winhttp.lib")
 
 #include <sstream>
 #include <thread>
@@ -24,59 +27,105 @@ volatile LONG g_exit_all_started = 0;
 // Launcher and OSC share an explicit locale list: only the bundled OSC
 // dictionaries. Never accept a caller-controlled path. The two UIs do not
 // share browser cookies/origins.
-bool IsLauncherLanguageSupported(const std::string& language) {
-  const size_t dash = language.find('-');
-  if (dash != 2 || language.size() < 5 || language.size() > 6) return false;
-  for (size_t i = 0; i < language.size(); ++i) {
-    if (i == dash) continue;
-    const char c = language[i];
-    if (i < dash ? (c < 'a' || c > 'z') : (c < 'A' || c > 'Z'))
-      return false;
-  }
-  const std::wstring osc_root = launcherutil::JoinPath(
-      launcherutil::GetRootDir(),
-      L"Overlay On-Screen Control\\OSC\\NEXT ShadowPlay\\osc");
-  const std::wstring locale_path = launcherutil::JoinPath(
-      launcherutil::JoinPath(osc_root, L"l10n"),
-      launcherutil::Utf8ToWide(language + ".json"));
-  const DWORD attrs = GetFileAttributesW(locale_path.c_str());
-  return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
+std::string NormalizeLanguage(std::string code) {
+  if(code.size()!=5 || (code[2]!='_'&&code[2]!='-'))return {};
+  code[2]='-';
+  static const char* allowed[]={"cs-CZ","da-DK","de-DE","el-GR","en-US","en-GB","es-ES","es-MX","fi-FI","fr-FR","hu-HU","it-IT","ja-JP","ko-KR","nl-NL","nb-NO","pl-PL","pt-PT","pt-BR","ru-RU","sk-SK","sl-SI","sv-SE","th-TH","tr-TR","uk-UA","zh-CN","zh-TW"};
+  for(auto* value:allowed)if(code==value)return code;return {};
 }
-
-bool SaveLauncherLanguage(const std::string& language, bool* published) {
-  *published = false;
-  if (!IsLauncherLanguageSupported(language)) return false;
-  if (launcherutil::ReadConfigString(L"Language", L"Locale") != language &&
-      !launcherutil::WriteConfigString(L"Language", L"Locale", language))
-    return false;
-  // The OSC page reads the language state as /launcher-language.json. It is
-  // user data in the roaming folder (it used to sit in the osc web root);
-  // NodeAPI serves the file from there.
-  const std::wstring roaming = launcherutil::GetRoamingDataDir();
-  if (roaming.empty()) return true;
-  const std::wstring target =
-      launcherutil::JoinPath(roaming, L"launcher-language.json");
-  launcherutil::EnsureParentDir(target);
-  const std::wstring temp = target + L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
-  const std::string json = "{\"language\":\"" + language + "\"}\n";
-  HANDLE file = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, NULL,
-                            CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-  if (file == INVALID_HANDLE_VALUE) return true;
-  DWORD written = 0;
-  const bool ok = WriteFile(file, json.data(),
-                            static_cast<DWORD>(json.size()), &written, NULL) != 0 &&
-                  written == json.size() && FlushFileBuffers(file) != 0;
-  CloseHandle(file);
-  if (!ok || !MoveFileExW(temp.c_str(), target.c_str(),
-                           MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-    DeleteFileW(temp.c_str());
-    return true;
+bool IsLauncherLanguageSupported(const std::string& language){return !NormalizeLanguage(language).empty();}
+bool LanguageRequest(const std::string& value,std::string* locale) {
+  // Fixed local Helper route only; backend owns DataOverlay persistence/events.
+  HINTERNET session=WinHttpOpen(L"NEXT Launcher",WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0);
+  if(!session)return false;
+  WinHttpSetTimeouts(session,300,300,750,1200);
+  HINTERNET connect=WinHttpConnect(session,L"127.0.0.1",59014,0);
+  const bool post=!value.empty();
+  HINTERNET req=connect?WinHttpOpenRequest(connect,post?L"POST":L"GET",L"/api/language",NULL,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,0):NULL;
+  bool success=false;std::string body;
+  if(req){
+   DWORD never=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;WinHttpSetOption(req,WINHTTP_OPTION_REDIRECT_POLICY,&never,sizeof(never));
+   std::string payload;
+   if(post){std::string code=value;code[2]='_';payload="{\"locale\":\""+code+"\"}";}
+   if(WinHttpSendRequest(req,post?L"Content-Type: application/json\r\n":WINHTTP_NO_ADDITIONAL_HEADERS,post?DWORD(-1):0,post?const_cast<char*>(payload.data()):WINHTTP_NO_REQUEST_DATA,static_cast<DWORD>(payload.size()),static_cast<DWORD>(payload.size()),0)&&WinHttpReceiveResponse(req,NULL)){
+    DWORD status=0,size=sizeof(status);WinHttpQueryHeaders(req,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,WINHTTP_HEADER_NAME_BY_INDEX,&status,&size,WINHTTP_NO_HEADER_INDEX);
+    if(status==200){char buf[512];DWORD n=0;for(int rounds=0;rounds<32;rounds++){if(!WinHttpReadData(req,buf,sizeof(buf),&n))break;if(n==0){launcherjson::JVal output;if(launcherjson::Parse(body,&output)){const auto* field=output.Find("locale");if(field&&field->type==launcherjson::JVal::kNull){locale->clear();success=!post;}else if(field&&field->type==launcherjson::JVal::kStr){*locale=NormalizeLanguage(field->str);success=!locale->empty()&&(!post||*locale==value);}}break;}body.append(buf,n);if(body.size()>8192)break;}}
+   }
+   WinHttpCloseHandle(req);
   }
-  *published = true;
-  return true;
+  if(connect)WinHttpCloseHandle(connect);WinHttpCloseHandle(session);return success;
 }
-
-
+std::string NormalizeTheme(const std::string& value) { return value=="dark"||value=="light"||value=="system"?value:std::string(); }
+bool ThemeRequest(const std::string& value,std::string* theme) {
+  // Fixed local Helper route only; backend owns DataOverlay persistence/events.
+  HINTERNET session=WinHttpOpen(L"NEXT Launcher",WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0);
+  if(!session)return false;
+  WinHttpSetTimeouts(session,300,300,750,1200);
+  HINTERNET connect=WinHttpConnect(session,L"127.0.0.1",59014,0);
+  const bool post=!value.empty();
+  HINTERNET req=connect?WinHttpOpenRequest(connect,post?L"POST":L"GET",L"/api/theme",NULL,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,0):NULL;
+  bool success=false;std::string body;
+  if(req){
+   DWORD never=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;WinHttpSetOption(req,WINHTTP_OPTION_REDIRECT_POLICY,&never,sizeof(never));
+   std::string payload;
+   if(post){payload="{\"theme\":\""+value+"\"}";}
+   if(WinHttpSendRequest(req,post?L"Content-Type: application/json\r\n":WINHTTP_NO_ADDITIONAL_HEADERS,post?DWORD(-1):0,post?const_cast<char*>(payload.data()):WINHTTP_NO_REQUEST_DATA,static_cast<DWORD>(payload.size()),static_cast<DWORD>(payload.size()),0)&&WinHttpReceiveResponse(req,NULL)){
+    DWORD status=0,size=sizeof(status);WinHttpQueryHeaders(req,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,WINHTTP_HEADER_NAME_BY_INDEX,&status,&size,WINHTTP_NO_HEADER_INDEX);
+    if(status==200){char buf[512];DWORD n=0;for(int rounds=0;rounds<32;rounds++){if(!WinHttpReadData(req,buf,sizeof(buf),&n))break;if(n==0){launcherjson::JVal output;if(launcherjson::Parse(body,&output)){const auto* field=output.Find("theme");if(field&&field->type==launcherjson::JVal::kNull){theme->clear();success=!post;}else if(field&&field->type==launcherjson::JVal::kStr){*theme=NormalizeTheme(field->str);success=!theme->empty()&&(!post||*theme==value);}}break;}body.append(buf,n);if(body.size()>8192)break;}}
+   }
+   WinHttpCloseHandle(req);
+  }
+  if(connect)WinHttpCloseHandle(connect);WinHttpCloseHandle(session);return success;
+}
+std::mutex g_theme_mutex;
+std::string ThemeResult(const std::string& value,bool canonical,bool pending) {
+ return std::string("{\"value\":\"")+(value.empty()?"dark":value)+"\",\"canonical\":"+(canonical?"true":"false")+",\"pending\":"+(pending?"true":"false")+"}";
+}
+std::string ReadLauncherTheme() {
+ std::lock_guard<std::mutex> lock(g_theme_mutex);
+ auto previous=NormalizeTheme(launcherutil::ReadConfigString(L"Launcher",L"Theme"));
+ auto pending=NormalizeTheme(launcherutil::ReadConfigString(L"Launcher",L"PendingTheme"));
+ std::string canonical;
+ if(ThemeRequest("",&canonical)){
+  if(!pending.empty()){
+   std::string written;if(ThemeRequest(pending,&written)){canonical=written;launcherutil::WriteConfigString(L"Launcher",L"PendingTheme","");pending.clear();}
+   else return ThemeResult(pending,false,true);
+  }
+  if(!canonical.empty()){if(previous!=canonical)launcherutil::WriteConfigString(L"Launcher",L"Theme",canonical);return ThemeResult(canonical,true,false);}
+ }
+ return ThemeResult(!pending.empty()?pending:previous,false,!pending.empty());
+}
+std::string SaveLauncherTheme(const std::string& input) {
+ std::lock_guard<std::mutex> lock(g_theme_mutex);
+ auto value=NormalizeTheme(input);if(value.empty())return "{\"ok\":false}";
+ if(!launcherutil::WriteConfigString(L"Launcher",L"Theme",value)||!launcherutil::WriteConfigString(L"Launcher",L"PendingTheme",value))return "{\"ok\":false}";
+ std::string canonical;if(ThemeRequest(value,&canonical)){launcherutil::WriteConfigString(L"Launcher",L"PendingTheme","");return "{\"ok\":true,\"published\":true,\"pending\":false}";}
+ return "{\"ok\":true,\"published\":false,\"pending\":true}";
+}
+std::mutex g_language_mutex;
+std::string LocalLanguage(){return NormalizeLanguage(launcherutil::ReadConfigString(L"Language",L"Locale"));}
+std::string LocaleResult(const std::string& language,bool canonical,bool pending){
+ return std::string("{\"language\":")+(language.empty()?"null":"\""+language+"\"")+",\"canonical\":"+(canonical?"true":"false")+",\"pending\":"+(pending?"true":"false")+"}";
+}
+std::string ReadLauncherLocale(){
+ std::lock_guard<std::mutex> lock(g_language_mutex);
+ auto previous=LocalLanguage(),pending=NormalizeLanguage(launcherutil::ReadConfigString(L"Language",L"PendingLocale"));
+ std::string canonical;
+ if(LanguageRequest("",&canonical)){
+  if(!pending.empty()){std::string written;if(LanguageRequest(pending,&written)){canonical=written;launcherutil::WriteConfigString(L"Language",L"PendingLocale","");pending.clear();}else return LocaleResult(pending,false,true);}
+  if(!canonical.empty()){if(previous!=canonical)launcherutil::WriteConfigString(L"Language",L"Locale",canonical);return LocaleResult(canonical,true,false);}
+ }
+ return LocaleResult(!pending.empty()?pending:previous,false,!pending.empty());
+}
+std::string SaveLauncherLocale(const std::string& input){
+ std::lock_guard<std::mutex> lock(g_language_mutex);
+ auto value=NormalizeLanguage(input);if(value.empty())return "{\"ok\":false}";
+ // Only explicit user selection writes a pending preference. Never promote an unsolicited fallback.
+ if(!launcherutil::WriteConfigString(L"Language",L"Locale",value)||!launcherutil::WriteConfigString(L"Language",L"PendingLocale",value))return "{\"ok\":false}";
+ std::string canonical;if(LanguageRequest(value,&canonical)){launcherutil::WriteConfigString(L"Language",L"PendingLocale","");return "{\"ok\":true,\"published\":true,\"pending\":false}";}
+ return "{\"ok\":true,\"published\":false,\"pending\":true}";
+}
+ 
 // EXIT ALL runs the process shutdown in a worker and posts the final window
 // close back to CEF's UI thread after the owned processes have been handled.
 class QueryHandlerUiTask : public CefTask {
@@ -115,7 +164,7 @@ void LauncherQueryHandler::FireInitialPush() {
 }
 
 bool LauncherQueryHandler::OnQuery(CefRefPtr<CefBrowser> browser,
-                                   CefRefPtr<CefFrame> frame, int64 query_id,
+                                   CefRefPtr<CefFrame> frame, int64_t query_id,
                                    const CefString& request, bool persistent,
                                    CefRefPtr<Callback> callback) {
   // Privileged CEF bridge is usable ONLY from our own ephemeral loopback
@@ -204,19 +253,13 @@ bool LauncherQueryHandler::OnQuery(CefRefPtr<CefBrowser> browser,
   }
 
   if (cmd == "LAUNCHER_GET_LANGUAGE") {
-    const auto lang = launcherutil::ReadConfigString(L"Language", L"Locale");
-    RespondOk(callback, IsLauncherLanguageSupported(lang)
-        ? "{\"language\":\"" + lang + "\"}" : "{\"language\":null}");
+    std::thread([callback](){RespondOk(callback,ReadLauncherLocale());}).detach();
     return true;
   }
 
   if (cmd == "LAUNCHER_SET_LANGUAGE") {
     const std::string lang = launcherjson::GetStr(req, "language");
-    bool published = false;
-    const bool ok = SaveLauncherLanguage(lang, &published);
-    RespondOk(callback, ok ? (published ? "{\"ok\":true,\"published\":true}"
-                                        : "{\"ok\":true,\"published\":false}")
-                           : "{\"ok\":false}");
+    std::thread([callback,lang](){RespondOk(callback,SaveLauncherLocale(lang));}).detach();
     return true;
   }
 
@@ -232,13 +275,20 @@ bool LauncherQueryHandler::OnQuery(CefRefPtr<CefBrowser> browser,
     return true;
   }
 
-  if (cmd == "LAUNCHER_SET_OVERLAY_UI") {
-    const auto value = launcherjson::GetStr(req, "value");
-    const bool ok = (value == "legacy" || value == "next") &&
-        !launcherutil::ReadConfigBool(L"OSC", L"Enabled", true) &&
-        launcherutil::WriteConfigString(L"Overlay", L"OverlayUi", value);
-    RespondOk(callback, ok ? "{\"ok\":true}" : "{\"ok\":false}");
+  if (cmd == "LAUNCHER_GET_THEME") {
+    std::thread([callback](){RespondOk(callback,ReadLauncherTheme());}).detach();
     return true;
+  }
+  if (cmd == "LAUNCHER_SET_THEME") {
+    const auto theme=launcherjson::GetStr(req,"value");
+    std::thread([callback,theme](){RespondOk(callback,SaveLauncherTheme(theme));}).detach();
+    return true;
+  }
+
+  if (cmd == "LAUNCHER_APPLY_FRAME_THEME") {
+    const auto theme=launcherjson::GetStr(req,"value");
+    const bool ok=theme=="dark"||theme=="light";if(ok)launcherwin::SetFrameLightTheme(host_wnd_,theme=="light");
+    RespondOk(callback,ok?"{\"ok\":true}":"{\"ok\":false}");return true;
   }
   if (cmd == "LAUNCHER_SET_OVERLAY") {
     // Power toggle for the complete selected overlay engine. The WinForm

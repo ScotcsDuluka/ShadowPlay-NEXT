@@ -4,6 +4,8 @@
    no intro/countdown or page entrance animation, no external assets. */
 (function () {
   'use strict';
+  // Desktop Launcher uses a static workspace; keep OS pointer responsive.
+  if (document.body.classList.contains('quick-mode')) return;
   var canvas = document.getElementById('particles-canvas');
   var cursor = document.getElementById('cursor');
   var dot = document.getElementById('cursorDot');
