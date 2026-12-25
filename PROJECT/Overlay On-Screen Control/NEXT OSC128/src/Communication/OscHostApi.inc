@@ -948,24 +948,49 @@ private:
 };
 
 // ★ รัน JS ในหน้าจากเธรด HTTP (toggle route) — ต้อง post ไป TID_UI เสมอ
-class JsEvalTask : public CefTask {
+class OscPageActionTask : public CefTask {
 public:
-    CefRefPtr<CefBrowser> browser;
-    std::string js;
-    unsigned long long diagnosticId;
-    JsEvalTask(CefRefPtr<CefBrowser> b, const std::string& j, unsigned long long id = 0)
-        : browser(b), js(j), diagnosticId(id) {}
     void Execute() override {
-        if (browser && browser->GetMainFrame()) {
-            CefString url = browser->GetMainFrame()->GetURL();
-            if (diagnosticId) {
-                OscTransitionTrace("cef_js_dispatch", diagnosticId);
-                g_transition_paint.store(diagnosticId, std::memory_order_release);
+        // CEF UI thread is the sole page-action sender. A task queued before
+        // the browser exists is harmless: loading completion reconciles again.
+        if (!g_browser) return;
+        const auto frame = g_browser->GetMainFrame();
+        if (!frame) return;
+        // Resolve state here, not from the caller: a navigation callback and
+        // a queued window intent may execute in either order during startup.
+        const bool open = g_ui_open_snapshot.load(std::memory_order_acquire);
+        static uint64_t action_epoch = 0;
+        const auto revision = std::to_string(++action_epoch);
+        // A new document has fresh JS globals; within the same document the
+        // same absolute action must not restart a transition or cancel a retry.
+        const std::string js = R"OSC((function(rev,action){
+            if((window.__nextOscActionEpoch||0)>rev)return;
+            window.__nextOscActionEpoch=rev;
+            var tries=0;
+            function deliver(){
+                if(window.__nextOscActionEpoch!==rev)return;
+                var shim=window.__crimsonShim;
+                if(shim&&typeof shim.pageAction==="function"){
+                    var last=window.__nextOscDeliveredPageAction;
+                    if(last&&last.shim===shim&&last.action===action)return;
+                    shim.pageAction(action);
+                    window.__nextOscDeliveredPageAction={shim:shim,action:action};
+                    return;
+                }
+                if(++tries<150)setTimeout(deliver,50);
             }
-            browser->GetMainFrame()->ExecuteJavaScript(js, url, 0);
+            deliver();
+        }))OSC" + std::string("(") + revision + ",'" + (open ? "open" : "close") + "');";
+        const auto id = OscTransitionTraceEnabled() ?
+            g_transition_sample.load(std::memory_order_acquire) : 0;
+        if (id) {
+            OscTransitionTrace("cef_js_dispatch", id);
+            g_transition_paint.store(id, std::memory_order_release);
         }
+        frame->ExecuteJavaScript(js, frame->GetURL(), 0);
+        Log(std::string("[toggle] page action dispatched: ") + (open ? "openOSC" : "closeOSC"));
     }
-    IMPLEMENT_REFCOUNTING(JsEvalTask);
+    IMPLEMENT_REFCOUNTING(OscPageActionTask);
 };
 
 class InvalidatePageTask : public CefTask {
@@ -988,30 +1013,11 @@ static void RequestNotifierFrameRefresh() {
     }
 }
 
-static void QueueOscPageAction(bool open) {
-    if (!g_browser) {
-        g_pending_page_action = open ? 1 : 0;
-        Log(std::string("[toggle] page action pending: ") + (open ? "openOSC" : "closeOSC"));
-        return;
-    }
-
-    const std::string method = open ? "openOSC" : "closeOSC";
-    // NEXT has no legacy AngularJS injector. A newer intent cancels any
-    // retry from this document; the shim queues until its listener registers.
-    static std::atomic<uint64_t> action_epoch{0};
-    const auto revision = std::to_string(action_epoch.fetch_add(1, std::memory_order_relaxed) + 1);
-    const std::string js =
-        "(function(rev,action){if((window.__nextOscActionEpoch||0)>rev)return;"
-        "window.__nextOscActionEpoch=rev;var tries=0;"
-        "function deliver(){if(window.__nextOscActionEpoch!==rev)return;"
-        "var shim=window.__crimsonShim;"
-        "if(shim&&typeof shim.pageAction==='function'){shim.pageAction(action);return;}"
-        "if(++tries<150)setTimeout(deliver,50);}"
-        "deliver();})(" + revision + ",'" + (open ? "open" : "close") + "');";
+static void QueueOscPageAction() {
     const auto id = OscTransitionTraceEnabled() ? g_transition_sample.load(std::memory_order_acquire) : 0;
     OscTransitionTrace("cef_queue", id);
-    CefPostTask(TID_UI, new JsEvalTask(g_browser, js, id));
-    Log(std::string("[toggle] page action dispatched: ") + method);
+    if (!CefPostTask(TID_UI, new OscPageActionTask()))
+        Log("[toggle] failed to schedule page-state reconciliation");
 }
 
 class OscQueryHandler : public CefMessageRouterBrowserSide::Handler {

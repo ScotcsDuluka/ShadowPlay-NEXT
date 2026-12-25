@@ -22,6 +22,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         return 0;
     }
     if (msg == WM_OSC_PRESENTATION_SYNC) {
+        OscSyncOpeningVisibilityTimer(h);
         ApplyPresentationVisibility();
         return 0;
     }
@@ -48,7 +49,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
                 osc::d3d11_frame_publisher::SetForceFullReadbackLocked(true);
                 if (overlayVisible && g_shared_tex) {
                     const std::vector<CefRect> fullFrame{
-                        CefRect(0, 0, g_view_w, g_view_h) };
+                        CefRect(0, 0, static_cast<int>(g_shared_desc.Width),
+                        static_cast<int>(g_shared_desc.Height)) };
                     osc::d3d11_frame_publisher::PublishFrameLocked(g_shared_tex, fullFrame);
                     retainedFrameQueued = true;
                 }
@@ -332,7 +334,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         bool ns = (intent == 1) ? true : (intent == 0) ? false : !was;
         bool external_request = (l != 0);
         if (ns == was) {
-            if (external_request) QueueOscPageAction(ns);
+            if (external_request) QueueOscPageAction();
             if (!ns && g_browser &&
                 !CefPostTask(TID_UI, new InvalidatePageTask(g_browser)))
                 Log("[gpu] failed to schedule CEF repaint after OSC close");
@@ -344,6 +346,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         OscTransitionTrace(ns ? "wm_open" : "wm_close", sampleId);
         g_ui_open = ns;
         g_ui_open_snapshot.store(ns);
+        OscBeginOpeningVisibility(h, ns);
         if (!ns) g_panel_input.store(false,std::memory_order_release);
         // Desktop OSR already receives an explicit repaint on open/close.
         // Reserve the sustained adapter recovery burst for in-game Hook Mode.
@@ -414,7 +417,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             }
             KillTimer(g_hwnd, 2);
         }
-        if (external_request) QueueOscPageAction(ns);
+        if (external_request) QueueOscPageAction();
         if (!ns && g_browser &&
             !CefPostTask(TID_UI, new InvalidatePageTask(g_browser)))
             Log("[gpu] failed to schedule CEF repaint after OSC close");
@@ -445,9 +448,19 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         break;   // CPU/layered path: alpha hit-test ของระบบทำให้อยู่แล้ว
     }
     case WM_TIMER: {
-        if (w == kSurfaceVisibilityTimerId) {
-            std::lock_guard<std::mutex> lock(osc::d3d11_frame_publisher::Mutex());
-            OscPollSurfaceVisibilityProbeLocked();
+        if (w == kSurfaceVisibilityTimerId || w == kOpeningVisibilityTimerId) {
+            // A queued transient timer message after cancel/timeout must not
+            // perform a GPU readback. Steady polling is always preserved.
+            if (w == kOpeningVisibilityTimerId &&
+                !OscOpeningVisibilityActive(GetTickCount64())) {
+                OscSyncOpeningVisibilityTimer(h);
+                return 0;
+            }
+            {
+                std::lock_guard<std::mutex> lock(osc::d3d11_frame_publisher::Mutex());
+                OscPollSurfaceVisibilityProbeLocked();
+            }
+            OscSyncOpeningVisibilityTimer(h);
             return 0;
         }
         // WM_TIMER runs on the HWND thread; CEF MTML callbacks use a separate thread.
@@ -528,7 +541,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
                             g_shared_tex && g_view_w > 0 && g_view_h > 0) {
                             lastBurstFull = now;
                             const std::vector<CefRect> fullFrame{
-                                CefRect(0, 0, g_view_w, g_view_h) };
+                                CefRect(0, 0, static_cast<int>(g_shared_desc.Width),
+                        static_cast<int>(g_shared_desc.Height)) };
                             queuedFullReadback = osc::d3d11_frame_publisher::QueueFrameReadbackLocked(
                                 g_shared_tex, fullFrame);
                         }

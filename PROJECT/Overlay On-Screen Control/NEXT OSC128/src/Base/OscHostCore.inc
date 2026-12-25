@@ -507,7 +507,6 @@ static std::atomic<bool> g_devtools_open{ false };
 static std::atomic<ULONGLONG> g_devtools_close_grace_until{ 0 };
 static std::atomic<unsigned> g_page_retry_attempts{ 0 };
 static std::string g_page_url;          // URL หน้า OSC — กู้คืนเมื่อ renderer ตายกลางทาง
-static std::atomic<int> g_pending_page_action{ -1 }; // cross-thread pre-browser show/hide
 static std::atomic<bool> g_visible{ false };
 static bool g_close_registered = false;
 static CefRefPtr<CefMessageRouterBrowserSide::Callback> g_close_callback;

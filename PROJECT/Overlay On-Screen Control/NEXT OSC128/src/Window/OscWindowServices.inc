@@ -204,6 +204,9 @@ static void ApplyPresentationVisibility() {
         if (!IsWindowVisible(g_hwnd)) {
             ShowWindow(g_hwnd, IsOverlayInputClickThrough()
                 ? SW_SHOWNOACTIVATE : SW_SHOW);
+            if (g_ui_open_snapshot.load(std::memory_order_acquire) &&
+                OscTransitionTraceEnabled() && IsWindowVisible(g_hwnd))
+                OscTransitionTrace("hwnd_visible", g_transition_sample.load(std::memory_order_acquire));
             if (!g_cfg.windowed && g_dcomp_dev) {
                 if (!g_dcomp_bound) BindDcompTarget();
                 else g_dcomp_dev->Commit();

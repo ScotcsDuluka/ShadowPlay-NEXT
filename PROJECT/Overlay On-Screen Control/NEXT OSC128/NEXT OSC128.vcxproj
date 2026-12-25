@@ -75,6 +75,7 @@
     <ClInclude Include="src\Base\OscHostAssembly.inc" />
     <ClInclude Include="src\Base\OscHostCore.inc" />
     <ClInclude Include="src\Base\OscCefAppAndEntry.inc" />
+    <ClInclude Include="src\Rendering\OscOpeningVisibilityPolicy.h" />
     <ClInclude Include="src\Rendering\LegacyGpuPipeline.inc" />
     <ClInclude Include="src\Rendering\LegacyCpuPresentation.inc" />
     <ClInclude Include="src\Window\OscWindowServices.inc" />

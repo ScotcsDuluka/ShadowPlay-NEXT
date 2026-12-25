@@ -1,3 +1,4 @@
+#include "OscOpeningVisibilityPolicy.h"
 // CEF OnAcceleratedPaint ส่ง shared D3D11 texture มา → เปิดใน device ของเรา
 // → premultiply ด้วย pixel shader → วาดลง swapchain (alpha premultiplied)
 // → DComp ผูกกับหน้าต่างเดิม → DWM จัดการต่อ — CPU ~0
@@ -37,7 +38,8 @@ static unsigned g_visibility_probe_next = 0;
 static std::uint64_t g_visibility_probe_serial = 0;
 static std::uint64_t g_visibility_applied_serial = 0;
 static ULONGLONG g_visibility_last_probe_ms = 0;
-static bool g_visibility_probe_ready = false;
+static std::atomic<bool> g_visibility_probe_ready{ false };
+static std::atomic<ULONGLONG> g_visibility_open_until_ms{ 0 };
 static bool g_gpu_shared = false;       // ขอ shared texture จาก CEF (เต็ม GPU)
 static ULONGLONG g_page_loaded_ms = 0;  // เฝ้า: shared ไม่ยิงใน 8 วิ → สลับโหมด upload
 static ID3D11Texture2D* g_up_tex = nullptr;   // texture รับ upload (โหมดกึ่ง GPU)
@@ -140,11 +142,45 @@ static constexpr UINT WM_OSC_GPU_FRAME_READY = WM_APP + 0x42;
 static constexpr UINT WM_OSC_PRESENTATION_SYNC = WM_APP + 0x44;
 static constexpr UINT WM_OSC_CURSOR_REFRESH = WM_APP + 0x45;
 static constexpr UINT kSurfaceVisibilityTimerId = 7;
+static constexpr UINT kOpeningVisibilityTimerId = 8;
+// Only the HWND message thread creates/cancels this transient timer.
+// The existing 50ms GPU readback timer remains the steady fallback.
+static bool g_open_visibility_timer = false;
+
+static bool OscOpeningVisibilityActive(ULONGLONG now) {
+    return g_visibility_probe_ready.load(std::memory_order_acquire) &&
+        osc::OpeningVisibilityPending(now,
+            g_visibility_open_until_ms.load(std::memory_order_acquire),
+            g_ui_open_snapshot.load(std::memory_order_acquire),
+            g_surface_has_content.load(std::memory_order_acquire));
+}
+static void OscSyncOpeningVisibilityTimer(HWND hwnd) {
+    if (!hwnd) return;
+    if (OscOpeningVisibilityActive(GetTickCount64())) {
+        if (!g_open_visibility_timer)
+            g_open_visibility_timer = SetTimer(hwnd, kOpeningVisibilityTimerId,
+                osc::kOpeningVisibilityIntervalMs, nullptr) != 0;
+    } else if (g_open_visibility_timer) {
+        KillTimer(hwnd, kOpeningVisibilityTimerId);
+        g_open_visibility_timer = false;
+    }
+}
+static void OscBeginOpeningVisibility(HWND hwnd, bool open) {
+    g_visibility_open_until_ms.store(
+        open ? osc::OpeningVisibilityDeadline(GetTickCount64()) : 0,
+        std::memory_order_release);
+    OscSyncOpeningVisibilityTimer(hwnd);
+}
 
 static void OscSetSurfaceHasContent(bool hasContent, const char* source) {
     const bool previous = g_surface_has_content.exchange(
         hasContent, std::memory_order_acq_rel);
+    // A genuine positive CEF alpha observation ends the opening acceleration.
+    if (hasContent) g_visibility_open_until_ms.store(0, std::memory_order_release);
     if (previous == hasContent) return;
+    if (hasContent && g_ui_open_snapshot.load(std::memory_order_acquire) &&
+        OscTransitionTraceEnabled())
+        OscTransitionTrace("alpha_visible", g_transition_sample.load(std::memory_order_acquire));
     Log(std::string("[presentation] alpha content -> ") +
         (hasContent ? "visible" : "empty") +
         " source=" + (source ? source : "unknown"));
@@ -700,7 +736,7 @@ static bool InitSurfaceVisibilityProbe() {
 
     g_visibility_probe_ready = true;
     if (g_hwnd)
-        SetTimer(g_hwnd, kSurfaceVisibilityTimerId, 50, nullptr);
+        SetTimer(g_hwnd, kSurfaceVisibilityTimerId, osc::kSteadyVisibilityReadbackMs, nullptr);
     Log("[presentation] GPU alpha probe ready");
     return true;
 }
@@ -746,7 +782,11 @@ static void OscQueueSurfaceVisibilityProbeLocked(
 
     OscPollSurfaceVisibilityProbeLocked();
     const ULONGLONG now = GetTickCount64();
-    if (g_visibility_last_probe_ms && now - g_visibility_last_probe_ms < 100)
+    const auto interval = osc::VisibilityProbeInterval(now,
+        g_visibility_open_until_ms.load(std::memory_order_acquire),
+        g_ui_open_snapshot.load(std::memory_order_acquire),
+        g_surface_has_content.load(std::memory_order_acquire));
+    if (g_visibility_last_probe_ms && now - g_visibility_last_probe_ms < interval)
         return;
 
     int selected = -1;
@@ -1048,10 +1088,11 @@ static bool IsOverlayInputClickThrough() {
 }
 
 // วาด shared texture ของ CEF ลง swapchain (เรียกจาก OnAcceleratedPaint — เธรด UI ของ CEF)
-static ID3D11Texture2D* g_shared_tex = nullptr;   // ★ cache: handle เดิม = เปิด/SRV ใหม่ไม่ต้อง (12:1x)
+// Latest frame owned by HOST128, never a CEF pool texture. Access is
+// serialized by d3d11_frame_publisher::Mutex() including timer/retry readers.
+static ID3D11Texture2D* g_shared_tex = nullptr;
 static ID3D11ShaderResourceView* g_shared_srv = nullptr;
-static uint64_t g_shared_handle_cached = 0;
-static D3D11_TEXTURE2D_DESC g_shared_desc{}; // Immutable for the cached texture lifetime.
+static D3D11_TEXTURE2D_DESC g_shared_desc{};
 
 static ID3D11Device* OscHostGpuDevice() { return g_gpu_dev; }
 static ID3D11DeviceContext* OscHostGpuContext() { return g_gpu_ctx; }
@@ -1065,60 +1106,104 @@ static void OscHostD3D11PublisherLog(const std::string& message) { Log(message);
 
 // Native FrameSink buffers are consumed directly by the Hook publisher.
 // Do not create an SRV or run Desktop alpha/composition work on this path.
-static OscPresentResult GpuAcquireNativeSharedTexture(
-    uint64_t shared_handle, int& width, int& height) {
-    if (!g_gpu_capture_device_ready || !g_gpu_dev || !g_gpu_ctx || !shared_handle)
-        return OscPresentResult::Failed;
+// CEF 128 (Chromium 6613) returns the pool resource when the callback
+// ends: open every callback, submit a GPU copy to a Host-owned texture,
+// and release the imported resource before returning to CEF. Never retain
+// a numeric HANDLE as identity and never read the pool from a timer.
+static bool CaptureCefOwnedTexture(uint64_t shared_handle,
+    bool nativeCapture, int& width, int& height) {
+    if (!g_gpu_dev || !g_gpu_ctx || !shared_handle)
+        return false;
 
-    // FrameSink capture may rotate through a pool of GPU memory buffers. A raw
-    // HANDLE value can be recycled after FrameSinkVideoConsumerFrameCallbacks::Done,
-    // so do not use handle equality as a persistent-resource identity here.
-    if (g_shared_srv) { g_shared_srv->Release(); g_shared_srv = nullptr; }
-    if (g_shared_tex) { g_shared_tex->Release(); g_shared_tex = nullptr; }
-    g_shared_handle_cached = 0;
-    g_shared_desc = {};
-
-    ID3D11Texture2D* texture = nullptr;
+    ID3D11Texture2D* imported = nullptr;
     ID3D11Device1* device1 = nullptr;
-    bool opened = false;
+    const HANDLE handle = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(shared_handle));
+    HRESULT hr = E_FAIL;
     if (SUCCEEDED(g_gpu_dev->QueryInterface(
             __uuidof(ID3D11Device1), reinterpret_cast<void**>(&device1)))) {
-        opened = SUCCEEDED(device1->OpenSharedResource1(
-            reinterpret_cast<HANDLE>(static_cast<uintptr_t>(shared_handle)),
-            __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&texture)));
+        hr = device1->OpenSharedResource1(handle, __uuidof(ID3D11Texture2D),
+            reinterpret_cast<void**>(&imported));
         device1->Release();
     }
-    if (!opened) {
-        opened = SUCCEEDED(g_gpu_dev->OpenSharedResource(
-            reinterpret_cast<HANDLE>(static_cast<uintptr_t>(shared_handle)),
-            __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&texture)));
+    if (FAILED(hr)) {
+        hr = g_gpu_dev->OpenSharedResource(handle, __uuidof(ID3D11Texture2D),
+            reinterpret_cast<void**>(&imported));
     }
-    if (!opened || !texture) {
-        if (texture) texture->Release();
+    if (FAILED(hr) || !imported) {
+        if (imported) imported->Release();
         static int failures = 0;
-        if (failures++ < 8)
-            Log("[gpu-capture] OpenSharedResource failed handle=0x" +
-                std::to_string(static_cast<unsigned long long>(shared_handle)));
-        return OscPresentResult::Failed;
+        if (failures++ < 8) Log("[gpu] CEF shared resource open failed");
+        return false;
     }
-    g_shared_tex = texture;
-    g_shared_handle_cached = shared_handle;
-    texture->GetDesc(&g_shared_desc);
-    if (!g_shared_desc.Width || !g_shared_desc.Height ||
-        g_shared_desc.ArraySize != 1 || g_shared_desc.SampleDesc.Count != 1 ||
-        (g_shared_desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM &&
-         g_shared_desc.Format != DXGI_FORMAT_B8G8R8A8_TYPELESS)) {
-        Log("[gpu-capture] unsupported Native FrameSink texture descriptor");
-        g_shared_tex->Release();
-        g_shared_tex = nullptr;
-        g_shared_handle_cached = 0;
-        g_shared_desc = {};
-        return OscPresentResult::Failed;
+    const auto releaseImport = [](ID3D11Texture2D* texture) { texture->Release(); };
+    const std::unique_ptr<ID3D11Texture2D, decltype(releaseImport)> source(imported, releaseImport);
+    D3D11_TEXTURE2D_DESC desc{};
+    source->GetDesc(&desc);
+    DXGI_FORMAT viewFormat = desc.Format;
+    if (viewFormat == DXGI_FORMAT_B8G8R8A8_TYPELESS)
+        viewFormat = DXGI_FORMAT_B8G8R8A8_UNORM;
+    else if (viewFormat == DXGI_FORMAT_R8G8B8A8_TYPELESS)
+        viewFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
+    const bool bgra = viewFormat == DXGI_FORMAT_B8G8R8A8_UNORM;
+    if (!desc.Width || !desc.Height || desc.ArraySize != 1 ||
+        desc.MipLevels != 1 || desc.SampleDesc.Count != 1 ||
+        desc.SampleDesc.Quality != 0 ||
+        (!bgra && (nativeCapture || viewFormat != DXGI_FORMAT_R8G8B8A8_UNORM))) {
+        static int failures = 0;
+        if (failures++ < 8) Log("[gpu] unsupported CEF texture descriptor");
+        return false;
     }
-
-    width = static_cast<int>(g_shared_desc.Width);
-    height = static_cast<int>(g_shared_desc.Height);
+    if (!nativeCapture && (static_cast<int>(desc.Width) != width ||
+        static_cast<int>(desc.Height) != height)) {
+        static int failures = 0;
+        if (failures++ < 8) Log("[gpu] CEF texture size mismatch");
+        return false;
+    }
+    // Reuse only our own texture/SRV with matching descriptor. Source handles
+    // can be recycled even when adjacent numeric values are identical.
+    if (!g_shared_tex || !g_shared_srv ||
+        g_shared_desc.Width != desc.Width || g_shared_desc.Height != desc.Height ||
+        g_shared_desc.Format != desc.Format) {
+        D3D11_TEXTURE2D_DESC ownedDesc = desc;
+        ownedDesc.Usage = D3D11_USAGE_DEFAULT;
+        ownedDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        ownedDesc.CPUAccessFlags = 0;
+        ownedDesc.MiscFlags = 0;
+        ID3D11Texture2D* owned = nullptr;
+        if (FAILED(g_gpu_dev->CreateTexture2D(&ownedDesc, nullptr, &owned)) || !owned)
+            return false;
+        D3D11_SHADER_RESOURCE_VIEW_DESC sd{};
+        sd.Format = viewFormat;
+        sd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+        sd.Texture2D.MipLevels = 1;
+        ID3D11ShaderResourceView* srv = nullptr;
+        if (FAILED(g_gpu_dev->CreateShaderResourceView(owned, &sd, &srv)) || !srv) {
+            owned->Release();
+            return false;
+        }
+        if (g_shared_srv) g_shared_srv->Release();
+        if (g_shared_tex) g_shared_tex->Release();
+        g_shared_tex = owned;
+        g_shared_srv = srv;
+        g_shared_desc = ownedDesc;
+        Log("[gpu] Host-owned CEF frame allocated " + std::to_string(desc.Width) +
+            "x" + std::to_string(desc.Height));
+    }
+    // OnAcceleratedPaint supplies the full texture. Copy on the same GPU,
+    // not through CPU staging; flush submission before CEF may recycle it.
+    g_gpu_ctx->CopyResource(g_shared_tex, source.get());
+    g_gpu_ctx->Flush();
+    width = static_cast<int>(desc.Width);
+    height = static_cast<int>(desc.Height);
     g_last_cef_gpu_shared_tick.store(GetTickCount64(), std::memory_order_relaxed);
+    return true;
+}
+
+static OscPresentResult GpuAcquireNativeSharedTexture(
+    uint64_t shared_handle, int& width, int& height) {
+    if (!g_gpu_capture_device_ready ||
+        !CaptureCefOwnedTexture(shared_handle, true, width, height))
+        return OscPresentResult::Failed;
     g_gpu_frame.store(true, std::memory_order_release);
     return OscPresentResult::Queued;
 }
@@ -1140,55 +1225,10 @@ static OscPresentResult GpuComposite(uint64_t shared_handle, int w, int h,
             Log(b); b1 = b2 = b3 = b4 = 0; n = 0;
         }
     }
-    ID3D11Texture2D* tex = nullptr;
-    ID3D11ShaderResourceView* srv = nullptr;
-    if (g_shared_tex && g_shared_srv && g_shared_handle_cached == shared_handle) {
-        // ★ cache hit: CEF ใช้ handle เดิมทุกเฟรม — ไม่ต้อง open+SRV ใหม่ (คอขวด 6-14fps)
-        tex = g_shared_tex; srv = g_shared_srv;
-    } else {
-        if (g_shared_tex) { g_shared_tex->Release(); g_shared_tex = nullptr; }
-        if (g_shared_srv) { g_shared_srv->Release(); g_shared_srv = nullptr; }
-        g_shared_handle_cached = 0;
-        g_shared_desc = {};
-        {
-            // CEF มอบ NT shared handle → เปิดผ่าน OpenSharedResource1 (แบบ legacy ล้มกับ NT)
-            ID3D11Device1* dev1 = nullptr;
-            bool opened = false;
-            if (SUCCEEDED(g_gpu_dev->QueryInterface(__uuidof(ID3D11Device1), (void**)&dev1))) {
-                opened = SUCCEEDED(dev1->OpenSharedResource1((HANDLE)(uintptr_t)shared_handle,
-                    __uuidof(ID3D11Texture2D), (void**)&tex));
-                if (!opened)   // บางแหล่งส่ง legacy handle — ลองแบบเก่าคือถูก
-                    opened = SUCCEEDED(g_gpu_dev->OpenSharedResource((HANDLE)(uintptr_t)shared_handle,
-                        __uuidof(ID3D11Texture2D), (void**)&tex));
-                dev1->Release();
-            }
-            if (!opened) {
-                static int fails = 0;
-                if (fails++ < 5) Log("[gpu] open shared handle FAILED handle=0x" +
-                    std::to_string((unsigned long long)shared_handle));
-                return OscPresentResult::Failed;
-            }
-        }
-        // shared texture ของ CEF อาจถูกสร้างเป็น TYPELESS — SRV desc ต้องบังคับรูปแบบจริง
-        {
-            D3D11_SHADER_RESOURCE_VIEW_DESC sd{};
-            sd.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-            sd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-            sd.Texture2D.MipLevels = 1;
-            if (FAILED(g_gpu_dev->CreateShaderResourceView(tex, &sd, &srv)) &&
-                FAILED(g_gpu_dev->CreateShaderResourceView(tex, nullptr, &srv))) {
-                static int srf = 0;
-                if (srf++ < 3) Log("[gpu] shared SRV create FAILED");
-                tex->Release(); return OscPresentResult::Failed;
-            }
-        }
-        g_shared_tex = tex;
-        tex->GetDesc(&g_shared_desc);
-        g_shared_srv = srv;
-        g_shared_handle_cached = shared_handle;
-        Log("[gpu] shared texture cached handle=0x" + std::to_string((unsigned long long)shared_handle));
-    }
-    g_last_cef_gpu_shared_tick.store(GetTickCount64(), std::memory_order_relaxed);
+    if (!CaptureCefOwnedTexture(shared_handle, false, w, h))
+        return OscPresentResult::Failed;
+    ID3D11Texture2D* tex = g_shared_tex;
+    ID3D11ShaderResourceView* srv = g_shared_srv;
     // ★ วินิจฉัย: อ่านพิกเซลจริงจาก shared texture — เฉพาะ OSC_GPUDUMP=1
     //   [P2#7 Copilot] อ่านเป็น y*RowPitch + x*4 พร้อม bounds check (เดิมสลับแกน+อ่านเกิน)
     {

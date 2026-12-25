@@ -1,5 +1,5 @@
 {
-  "revision": 56,
+  "revision": 57,
   "schemaVersion": 1,
   "values": {
     "hotkeys": {
@@ -26,7 +26,7 @@
         "secondary": null,
         "text": null
       },
-      "slots": 1
+      "slots": 3
     },
     "theme": "dark"
   }

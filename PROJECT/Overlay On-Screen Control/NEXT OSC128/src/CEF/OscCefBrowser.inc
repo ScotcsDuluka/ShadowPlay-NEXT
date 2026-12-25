@@ -116,11 +116,9 @@ public:
                     "})();",
                     browser->GetMainFrame()->GetURL(), 0);
             }
-            const int pendingAction = g_pending_page_action.exchange(-1);
-            if (pendingAction >= 0)
-                QueueOscPageAction(pendingAction != 0);
-            else if (g_ui_open_snapshot.load(std::memory_order_acquire))
-                QueueOscPageAction(true); // A new document must receive the current open state.
+            // A completed navigation must reconcile the latest authoritative state.
+            // Never replay the pre-browser closed intent after a newer external open.
+            QueueOscPageAction();
             // NEXT Helper serves the Overlay page on :59014 and injects the
             // independent Crimson adapter before the app scripts.
         }
@@ -342,8 +340,8 @@ public:
         // ★ buffer ของ accelerated frame = view(css) × dsf — ต้องแมตช์ texture จริงเป๊ะ
         //   (GpuComposite ตรวจขนาดเข้มงวด: ผิด = "shared texture size mismatch" ทิ้งเฟรม)
         //   จอ 1680×1050: view 1920×1200 × dsf 0.875 = 1680×1050 = ขนาดจอ (วิธี Chrome)
-        // Keep shared-texture access and draw submission inside CEF's callback;
-        // Desktop queues our persistent ownRT; CEF handles never leave this callback.
+        // Import and copy CEF pool textures inside the callback;
+        // Desktop and Hook consume only Host-owned textures; raw handles never escape.
         {
             std::lock_guard<std::mutex> lock(osc::d3d11_frame_publisher::Mutex());
             const auto compositeStartUs = OscPerfNowUs();
@@ -365,9 +363,9 @@ public:
                 // serial. Idle timers, focus metadata and retry readbacks do not.
                 if (compositeResult != OscPresentResult::Failed)
                     osc::d3d11_frame_publisher::MarkCefContentUpdatedLocked();
-                // CEF shared_handle is callback-scoped: copy GPU pixels into
+                // The source here is now Host-owned; copy GPU pixels into
                 // one of two Host-owned textures BEFORE returning to CEF.
-                // Never queue the raw CEF handle or wait on GPU completion.
+                // Never queue a raw CEF pool texture or handle.
                 if (compositeResult != OscPresentResult::Failed)
                     osc::d3d11_frame_publisher::QueueD3D9ExGpuFrameLocked(
                         g_shared_tex);
