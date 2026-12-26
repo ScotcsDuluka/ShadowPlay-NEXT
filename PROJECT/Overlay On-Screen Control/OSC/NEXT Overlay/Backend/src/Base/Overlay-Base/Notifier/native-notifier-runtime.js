@@ -56,7 +56,18 @@ function applyAppearance(value){
     for(const s of excess)if(s.state==='active'&&s.settle==null&&s.updateStart==null){s.pending=null;s.deferred=null;close(s.c);}
     drain();
 }
-function sizeKey(s){const e=elem(s.c);return (e.classList.contains('notifier-tall')?'tall':e.classList.contains('notifier-large')?'large':'small')+'|'+!!s.c.tvMode+'|'+global.innerWidth+'x'+global.innerHeight}
+// Old adapter geometry: measure translated title + subtitle with one reusable
+// canvas, and constrain to the available viewport without polling.
+let gpuMeasureContext;
+function configureGpuGeometry(s){
+ const c=s.c,e=elem(c);if(!c.nextGpuCard){if(s.gpuWidth!==undefined){c.renderer.removeClass(e,'next-notifier-gpu');e.style.removeProperty('--next-gpu-width');cachedNode(c,'text','.notifier-text')?.removeAttribute?.('title');delete s.gpuWidth;}return;}
+ cachedNode(c,'text','.notifier-text')?.setAttribute?.('title',[c.notifierMessage,c.nextGpuSubtext].filter(Boolean).join('\n'));
+ if(gpuMeasureContext===undefined){try{gpuMeasureContext=global.document.createElement('canvas').getContext('2d')}catch(_){gpuMeasureContext=null}}
+ const measure=(value,size)=>{if(gpuMeasureContext){gpuMeasureContext.font=size+'px Segoe UI';return gpuMeasureContext.measureText(value||'').width}return String(value||'').length*size*.6};
+ const limit=Math.max(1,global.innerWidth-40),desired=Math.ceil(Math.max(measure(c.notifierMessage,16),measure(c.nextGpuSubtext,14))+124),width=Math.max(Math.min(380,limit),Math.min(desired,limit));
+ if(s.gpuWidth!==width){c.renderer.addClass(e,'next-notifier-gpu');e.style.setProperty('--next-gpu-width',width+'px');s.gpuWidth=width;}
+}
+function sizeKey(s){const e=elem(s.c);return (e.classList.contains('notifier-tall')?'tall':e.classList.contains('notifier-large')?'large':'small')+'|'+!!s.c.tvMode+'|'+global.innerWidth+'x'+global.innerHeight+'|'+(s.gpuWidth||'')}
 function measure(s){
     const n=card(s.c);if(!n)return null;
     let width=n.offsetWidth,height=n.offsetHeight;
@@ -190,6 +201,7 @@ function prepareOpen(c){
     // Native setup has already selected small/large/tall while the open
     // class is absent. Set the final stack offset before horizontal entry
     // and flush style/layout, so native top compaction cannot animate entry.
+    configureGpuGeometry(s);
     const n=card(c);
     if(s.state==='entering')n?.style.setProperty('transition','none');
     if(s.state==='entering'||s.geometry?.key!==sizeKey(s)){layout(s);n?.getBoundingClientRect();}
@@ -444,7 +456,7 @@ async function deliverGpu(event,kind){
   if(gpuObserved.get(identity)===adapter)return;
   gpuObserved.set(identity,adapter);if(gpuObserved.size>256)gpuObserved.delete(gpuObserved.keys().next().value);
  }
- dispatch({selection:kind==="runtime"?110:109,arg1:name,arg2:gpu,thumb:iconOnly(profile?.iconDataUri),flip:false,alternateNotificationData:alt(),nextGroup:"gpu-"+kind+":"+event.exePath.toLowerCase(),nextGpu:true});
+ dispatch({selection:kind==="runtime"?110:109,arg1:name,arg2:gpu,thumb:iconOnly(profile?.iconDataUri),flip:false,alternateNotificationData:alt(),nextGroup:"gpu-"+kind+":"+event.exePath.toLowerCase(),nextGpu:true,nextGpuDefault:kind==='preference'&&event.isSystemDefault,nextGpuAdapter:kind==='runtime'?gpu:clean(event.adapterName,256)});
 }
 function flushGpu(){if(!baselineReady||!gpuLoaded)return;const items=gpuBuffer;gpuBuffer=[];items.forEach(({event,kind})=>deliverGpu(event,kind))}
 function acceptGpu(raw,kind){
@@ -511,7 +523,7 @@ function register(c){
     if(slots.length===1)start(c);drain();
     return {unsubscribe:()=>unregister(s)};
 }
-global.addEventListener?.('resize',()=>layout(null,true));
+global.addEventListener?.('resize',()=>{for(const s of active())configureGpuGeometry(s);layout(null,true)});
 global.__nextNotifierPreferences?.subscribe(applyAppearance);global.__nextNotifierPreferences?.ensureLoaded();
 global.__nextNativeNotifier=Object.freeze({register,opened,close,reuseSlot,prepareOpen,preview,gpuPreferences,snapshot:()=>({slots:slots.length,active:order.map(s=>({group:s.group,state:s.state})),queued:queue.length,baselineReady})});
 })(window);

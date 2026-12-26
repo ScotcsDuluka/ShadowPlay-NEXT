@@ -40,6 +40,9 @@ static unsigned g_visibility_probe_next = 0;
 static std::uint64_t g_visibility_probe_serial = 0;
 static std::uint64_t g_visibility_applied_serial = 0;
 static ULONGLONG g_visibility_last_probe_ms = 0;
+// Pending latest-frame reduction; all non-atomic fields guarded by GPU mutex.
+static bool g_visibility_deferred = false;
+static std::atomic<bool> g_visibility_work_needed{ false };
 static std::atomic<bool> g_visibility_probe_ready{ false };
 static std::atomic<ULONGLONG> g_visibility_open_until_ms{ 0 };
 static bool g_gpu_shared = false;       // ขอ shared texture จาก CEF (เต็ม GPU)
@@ -86,18 +89,27 @@ static bool OscDx9WindowedGpuRect(RECT& rect) {
 }
 static std::atomic<bool> g_ui_open_snapshot{ false };
 static std::atomic<bool> g_notifier_overlay_visible{ false };
+static std::atomic<bool> g_osd_overlay_visible{ false };
+// Native OSD (Statistics, performance, indicators) and toast demand are independent of interactive panel state.
+static bool OscPassiveVisualDemand() noexcept {
+    return g_notifier_overlay_visible.load(std::memory_order_acquire) ||
+           g_osd_overlay_visible.load(std::memory_order_acquire);
+}
 // CEF reports cursor handles on its UI thread. Apply them only from the HWND
 // thread through WM_SETCURSOR to avoid Windows replacing the CSS cursor.
+static bool OscAnyVisualIntent() noexcept {
+    return g_ui_open_snapshot.load(std::memory_order_acquire) || OscPassiveVisualDemand();
+}
 static std::atomic<HCURSOR> g_cef_cursor{ nullptr };
 static std::atomic<bool> g_cef_cursor_hidden{ false };
 static bool OscFramePublisherOverlayVisible() {
     if (g_surface_has_content.load(std::memory_order_acquire))
         return true;
     // Native child-HWND capture has no Desktop alpha-probe compositor.
-    // The UI/notifier visibility state is its publish gate instead.
+    // The interactive panel and independent passive surfaces provide its publish gate instead.
     return g_cfg.windowed &&
         (g_ui_open_snapshot.load(std::memory_order_acquire) ||
-         g_notifier_overlay_visible.load(std::memory_order_acquire));
+         OscPassiveVisualDemand());
 }
 
 static constexpr UINT WM_OSC_DESKTOP_MONITOR = WM_APP + 0x43;
@@ -143,6 +155,11 @@ static constexpr UINT WM_OSC_FOCUS_MODE = WM_APP + 0x41;
 static constexpr UINT WM_OSC_GPU_FRAME_READY = WM_APP + 0x42;
 static constexpr UINT WM_OSC_PRESENTATION_SYNC = WM_APP + 0x44;
 static constexpr UINT WM_OSC_CURSOR_REFRESH = WM_APP + 0x45;
+static constexpr UINT WM_OSC_VISIBILITY_WORK = WM_APP + 0x46;
+static void OscRequestVisibilityReadback() {
+    if (!g_visibility_work_needed.exchange(true,std::memory_order_acq_rel) && g_hwnd)
+        PostMessageW(g_hwnd,WM_OSC_VISIBILITY_WORK,0,0);
+}
 static constexpr UINT kSurfaceVisibilityTimerId = 7;
 static constexpr UINT kOpeningVisibilityTimerId = 8;
 // Only the HWND message thread creates/cancels this transient timer.
@@ -153,7 +170,7 @@ static bool OscOpeningVisibilityActive(ULONGLONG now) {
     return g_visibility_probe_ready.load(std::memory_order_acquire) &&
         osc::OpeningVisibilityPending(now,
             g_visibility_open_until_ms.load(std::memory_order_acquire),
-            g_ui_open_snapshot.load(std::memory_order_acquire),
+            OscAnyVisualIntent(),
             g_surface_has_content.load(std::memory_order_acquire));
 }
 static void OscSyncOpeningVisibilityTimer(HWND hwnd) {
@@ -172,6 +189,18 @@ static void OscBeginOpeningVisibility(HWND hwnd, bool open) {
         open ? osc::OpeningVisibilityDeadline(GetTickCount64()) : 0,
         std::memory_order_release);
     OscSyncOpeningVisibilityTimer(hwnd);
+}
+
+// All visibility-bearing surfaces use the same bounded opening probe.
+// CEF query threads publish intent; only the HWND thread owns the timer.
+static void OscPassiveVisibilityTransition(bool added) {
+    if (added && !g_surface_has_content.load(std::memory_order_acquire)) {
+        g_visibility_open_until_ms.store(osc::OpeningVisibilityDeadline(GetTickCount64()),std::memory_order_release);
+        Log("[presentation] passive opening acceleration armed");
+    } else if (!OscAnyVisualIntent()) {
+        g_visibility_open_until_ms.store(0,std::memory_order_release);
+    }
+    if (g_hwnd) PostMessageW(g_hwnd, WM_OSC_PRESENTATION_SYNC, 0, 0);
 }
 
 static void OscSetSurfaceHasContent(bool hasContent, const char* source) {
@@ -234,7 +263,7 @@ static void StartAdapterFrameBurst(const char* reason,
         g_adapter_frame_burst_force_until_deadline;
     const bool overlayVisible =
         g_ui_open_snapshot.load(std::memory_order_acquire) ||
-        g_notifier_overlay_visible.load(std::memory_order_acquire);
+        OscPassiveVisualDemand();
     if (!forceUntilDeadline && !burstAlreadyForced && !overlayVisible)
         return;
 
@@ -656,6 +685,8 @@ static void ReleaseSurfaceVisibilityProbe() {
     g_visibility_probe_serial = 0;
     g_visibility_applied_serial = 0;
     g_visibility_last_probe_ms = 0;
+    g_visibility_deferred = false;
+    g_visibility_work_needed.store(false,std::memory_order_release);
 }
 
 static bool InitSurfaceVisibilityProbe() {
@@ -756,9 +787,8 @@ static bool InitSurfaceVisibilityProbe() {
     }
 
     g_visibility_probe_ready = true;
-    if (g_hwnd)
-        SetTimer(g_hwnd, kSurfaceVisibilityTimerId, osc::kSteadyVisibilityReadbackMs, nullptr);
-    Log("[presentation] GPU alpha probe ready");
+    // Arm the readback timer only when an actual CEF frame is queued.
+    Log("[presentation] GPU alpha probe ready (frame-driven)");
     return true;
 }
 
@@ -810,12 +840,12 @@ static void OscQueueSurfaceVisibilityProbeLocked(
 
     OscPollSurfaceVisibilityProbeLocked();
     const ULONGLONG now = GetTickCount64();
-    const auto interval = osc::VisibilityProbeInterval(now,
-        g_visibility_open_until_ms.load(std::memory_order_acquire),
-        g_ui_open_snapshot.load(std::memory_order_acquire),
-        g_surface_has_content.load(std::memory_order_acquire));
-    if (g_visibility_last_probe_ms && now - g_visibility_last_probe_ms < interval)
-        return;
+    // Coalesce real CEF callbacks at 60 Hz while hidden/revealing, 30 Hz
+    // while visibly steady. Always finish the latest skipped frame.
+    const auto interval = g_surface_has_content.load(std::memory_order_acquire) && OscAnyVisualIntent() ? 33u : 16u;
+    if (g_visibility_last_probe_ms && now - g_visibility_last_probe_ms < interval) {
+        g_visibility_deferred=true; OscRequestVisibilityReadback(); return;
+    }
 
     int selected = -1;
     for (unsigned n = 0; n < _countof(g_visibility_readback); ++n) {
@@ -827,7 +857,7 @@ static void OscQueueSurfaceVisibilityProbeLocked(
             break;
         }
     }
-    if (selected < 0) return;
+    if (selected < 0) {g_visibility_deferred=true; OscRequestVisibilityReadback(); return;}
 
     const UINT clear[4] = { 0, 0, 0, 0 };
     g_gpu_ctx->ClearUnorderedAccessViewUint(g_visibility_result_uav, clear);
@@ -863,6 +893,8 @@ static void OscQueueSurfaceVisibilityProbeLocked(
     g_visibility_probe_next =
         (static_cast<unsigned>(selected) + 1u) % _countof(g_visibility_readback);
     g_visibility_last_probe_ms = now;
+    g_visibility_deferred=false;
+    OscRequestVisibilityReadback();
 }       // shared texture ของ CEF = premultiplied มาแล้ว ห้ามซ้ำ
 
 static bool DrawSharedTexture(ID3D11ShaderResourceView* srv,
@@ -1125,6 +1157,18 @@ static ID3D11Texture2D* g_shared_tex = nullptr;
 static ID3D11ShaderResourceView* g_shared_srv = nullptr;
 static D3D11_TEXTURE2D_DESC g_shared_desc{};
 
+// Called by the HWND thread under the publisher mutex. The retained SRV
+// is our own newest complete CEF texture, never a recycled CEF pool handle.
+static bool OscDrainVisibilityWorkLocked() {
+    OscPollSurfaceVisibilityProbeLocked();
+    if (g_visibility_deferred && g_shared_srv && g_visibility_probe_ready.load(std::memory_order_acquire))
+        OscQueueSurfaceVisibilityProbeLocked(g_shared_srv,static_cast<int>(g_shared_desc.Width),static_cast<int>(g_shared_desc.Height));
+    if (g_visibility_deferred) return true;
+    for (const auto& slot:g_visibility_readback) if(slot.pending)return true;
+    g_visibility_work_needed.store(false,std::memory_order_release);
+    return false;
+}
+
 static ID3D11Device* OscHostGpuDevice() { return g_gpu_dev; }
 static ID3D11DeviceContext* OscHostGpuContext() { return g_gpu_ctx; }
 static ID3D11Texture2D* OscHostSharedTexture() { return g_shared_tex; }
@@ -1334,7 +1378,7 @@ static OscPresentResult GpuComposite(uint64_t shared_handle, int w, int h,
     const bool transitionDraw = OscOpeningVisibilityActive(GetTickCount64()) ||
         (!g_ui_open_snapshot.load(std::memory_order_acquire) &&
          g_surface_has_content.load(std::memory_order_acquire) &&
-         !g_notifier_overlay_visible.load(std::memory_order_acquire));
+         !OscPassiveVisualDemand());
     if (transitionDraw) {
         const auto transitionStartUs = OscPerfNowUs();
         if (!DrawSharedTexture(srv, w, h)) return OscPresentResult::Failed;

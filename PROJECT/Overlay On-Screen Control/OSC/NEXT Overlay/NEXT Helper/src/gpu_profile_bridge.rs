@@ -1,19 +1,17 @@
 use super::{request_is_authorized, send_json, Request};
-use serde_json::{json, Value};
-use std::{
-    io::{self, Read, Write},
-    net::{SocketAddr, TcpStream},
-    time::{Duration, Instant},
-};
+use serde_json::json;
+use std::{io,net::{SocketAddr,TcpStream}};
+#[path = "../../Backend/NEXT Worker/src/gpu_http.rs"]
+mod gpu_http;
+use gpu_http::{payload,response,request_upstream};
 
 const CONTAINER_ADDR: &str = "127.0.0.1:59012";
 const PREFIX: &str = "/Duluka/v1/gpu/";
-const MAX_BODY: usize = 8192;
-const MAX_RESPONSE: usize = 8 * 1024 * 1024;
 
 fn target(method: &str, path: &str) -> Option<&'static str> {
     match (method, path) {
         ("GET", "/Duluka/v1/gpu/manager") => Some("/v1/gpu/manager"),
+        ("GET", "/Duluka/v1/gpu/manager-fresh") => Some("/v1/gpu/manager-fresh"),
         ("GET", "/Duluka/v1/gpu/profiles") => Some("/v1/gpu/profiles"),
         ("GET", "/Duluka/v1/gpu/running-games") => Some("/v1/gpu/running-games"),
         ("GET", "/Duluka/v1/gpu/running-profile-paths") => Some("/v1/gpu/running-profile-paths"),
@@ -23,104 +21,23 @@ fn target(method: &str, path: &str) -> Option<&'static str> {
         ("POST", "/Duluka/v1/gpu/profiles/remove") => Some("/v1/gpu/profiles/remove"),
         ("POST", "/Duluka/v1/gpu/preference/apply") => Some("/v1/gpu/preference/apply"),
         ("POST", "/Duluka/v1/gpu/preference/remove") => Some("/v1/gpu/preference/remove"),
+        ("POST", "/Duluka/v1/gpu/restart") => Some("/v1/gpu/restart"),
         _ => None,
     }
 }
 pub(super) fn handles(path: &str) -> bool {
     path.starts_with(PREFIX)
 }
-fn payload(route: &str, method: &str, input: &[u8]) -> Option<Vec<u8>> {
-    if method == "GET" {
-        return input.is_empty().then(Vec::new);
-    }
-    if input.len() > MAX_BODY {
-        return None;
-    }
-    let value: Value = serde_json::from_slice(input).ok()?;
-    let fields = value.as_object()?;
-    let allowed: &[&str] = match route {
-        "/v1/gpu/profiles/save" => &["exePath", "name", "selectedAdapterId"],
-        "/v1/gpu/preference/apply" => &["exePath", "selectedAdapterId"],
-        _ => &["exePath"],
-    };
-    if fields.keys().any(|key| !allowed.contains(&key.as_str())) ||
-        allowed.iter().any(|key| {
-            let Some(s) = fields.get(*key).and_then(Value::as_str) else {
-                return *key != "selectedAdapterId" || route != "/v1/gpu/profiles/save";
-            };
-            let limit = if *key == "exePath" { 512 } else { 128 };
-            s.chars().count() > limit || s.chars().any(char::is_control)
-                || (s.is_empty() && !(*key == "selectedAdapterId" && route == "/v1/gpu/profiles/save"))
-        }) {
-        return None;
-    }
-    let exe = fields.get("exePath")?.as_str()?;
-    let b = exe.as_bytes();
-    // Only ordinary absolute executable paths; the Container validates the
-    // filesystem and profile/adapter ownership, and backs up registry edits.
-    if b.len() < 7 || !b[0].is_ascii_alphabetic() || b[1] != b':' ||
-        !matches!(b[2], b'\\' | b'/') || !exe.to_ascii_lowercase().ends_with(".exe") {
-        return None;
-    }
-    serde_json::to_vec(&value).ok()
-}
-fn response(bytes: &[u8]) -> Option<(u16, Value)> {
-    let split = bytes.windows(4).position(|w| w == b"\r\n\r\n")?;
-    if split > 16 * 1024 {
-        return None;
-    }
-    let head = std::str::from_utf8(&bytes[..split]).ok()?;
-    let mut lines = head.split("\r\n");
-    let mut status_line = lines.next()?.split_whitespace();
-    if status_line.next()? != "HTTP/1.1" { return None; }
-    let status = status_line.next()?.parse::<u16>().ok()?;
-    if !(200..=599).contains(&status) { return None; }
-    let mut length = None;
-    let mut json_type = false;
-    for header in lines {
-        let (key, value) = header.split_once(':')?;
-        if key.eq_ignore_ascii_case("transfer-encoding") { return None; }
-        if key.eq_ignore_ascii_case("content-length") {
-            if length.is_some() { return None; }
-            length = Some(value.trim().parse::<usize>().ok()?);
-        }
-        if key.eq_ignore_ascii_case("content-type") {
-            json_type = value.trim().to_ascii_lowercase().starts_with("application/json");
-        }
-    }
-    let body = &bytes[split+4..];
-    if !json_type || length != Some(body.len()) { return None; }
-    let value: Value = serde_json::from_slice(body).ok()?;
-    value.is_object().then_some((status, value))
-}
-fn request_upstream(address: SocketAddr, method: &str, route: &str, body: &[u8]) -> io::Result<Vec<u8>> {
-    let timeout = if route.ends_with("/file-picker/executable") {
-        Duration::from_secs(120)
-    } else {
-        Duration::from_secs(8)
-    };
-    let deadline = Instant::now() + timeout;
-    let mut upstream = TcpStream::connect_timeout(&address, Duration::from_secs(2))?;
-    upstream.set_write_timeout(Some(Duration::from_secs(2)))?;
-    write!(upstream, "{method} {route} HTTP/1.1\r\nHost: 127.0.0.1:59012\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n", body.len())?;
-    upstream.write_all(body)?;
-    upstream.flush()?;
-    let mut out = Vec::new();
-    let mut block = [0u8; 8192];
-    loop {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() { return Err(io::ErrorKind::TimedOut.into()); }
-        upstream.set_read_timeout(Some(remaining))?;
-        let n = upstream.read(&mut block)?;
-        if n == 0 { return Ok(out); }
-        if out.len() + n > MAX_RESPONSE { return Err(io::ErrorKind::InvalidData.into()); }
-        out.extend_from_slice(&block[..n]);
-    }
-}
 pub(super) fn proxy(stream: &mut TcpStream, req: &Request) -> io::Result<()> {
-    proxy_to(stream, req, CONTAINER_ADDR.parse().expect("fixed loopback address"))
+    // Manager reads and mutations share the Backend-owned NEXT Worker cache.
+    // Other explicit reads go to the original Container USER bridge.
+    proxy_impl(stream, req, CONTAINER_ADDR.parse().expect("fixed loopback address"), true)
 }
+#[cfg(test)]
 fn proxy_to(stream: &mut TcpStream, req: &Request, address: SocketAddr) -> io::Result<()> {
+    proxy_impl(stream, req, address, false)
+}
+fn proxy_impl(stream: &mut TcpStream, req: &Request, address: SocketAddr, use_worker: bool) -> io::Result<()> {
     if !request_is_authorized(req) || req.game_profile_header.as_deref() != Some("1") ||
         req.sec_fetch_site.as_deref().is_some_and(|s| s != "same-origin") {
         return send_json(stream, 403, json!({"error":"game_profile_origin_denied"}));
@@ -132,10 +49,26 @@ fn proxy_to(stream: &mut TcpStream, req: &Request, address: SocketAddr) -> io::R
         !req.content_type.as_deref().is_some_and(|v| v == "application/json" || v.starts_with("application/json;")) {
         return send_json(stream, 415, json!({"error":"game_profile_json_required"}));
     }
+    if route=="/v1/gpu/restart" && (!use_worker || !req.origin.as_deref().is_some_and(|o|matches!(o,"http://localhost:59014"|"http://127.0.0.1:59014"))) {
+        return send_json(stream,403,json!({"error":"restart_denied","code":"restart_denied"}));
+    }
     let Some(body) = payload(route, &req.method, &req.body) else {
         return send_json(stream, 400, json!({"error":"invalid_game_profile_request"}));
     };
-    match request_upstream(address,&req.method,route,&body) {
+    let result = if use_worker && (matches!(route, "/v1/gpu/manager" | "/v1/gpu/manager-fresh" | "/v1/gpu/file-picker/executable") || req.method == "POST") {
+        match super::read_control_token() {
+            Ok(Some(token)) => {
+                let internal=format!("/v1/internal/game-profiles/{}", route.trim_start_matches("/v1/gpu/"));
+                gpu_http::request_backend(super::BACKEND_ADDR.parse().expect("fixed backend address"), &req.method, &internal, &body, &token)
+            },
+            // A standalone Helper without the launch token retains its old direct,
+            // same-origin bridge; it cannot reach a protected worker endpoint.
+            Ok(None) if route=="/v1/gpu/restart"=>return send_json(stream,403,json!({"error":"restart_denied","code":"restart_denied"})),
+            Ok(None) => request_upstream(address,&req.method,if route=="/v1/gpu/manager-fresh" {"/v1/gpu/manager"}else{route},&body),
+            Err(e) => Err(e),
+        }
+    } else { request_upstream(address,&req.method,if route=="/v1/gpu/manager-fresh" {"/v1/gpu/manager"}else{route},&body) };
+    match result {
         Ok(bytes) => match response(&bytes) {
             // Only the game/GPU API allowlist is reachable; its status is kept.
             Some((status, value)) => send_json(stream,status,value),
@@ -149,6 +82,7 @@ fn proxy_to(stream: &mut TcpStream, req: &Request, address: SocketAddr) -> io::R
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{io::{Read,Write},time::Duration};
     #[test]
     fn fixed_routes_only() {
         assert_eq!(target("GET","/Duluka/v1/gpu/manager"),Some("/v1/gpu/manager"));

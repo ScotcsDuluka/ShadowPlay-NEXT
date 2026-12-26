@@ -21,6 +21,11 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         g_first_composite_message_queued.store(false, std::memory_order_release);
         return 0;
     }
+    if (msg == WM_OSC_VISIBILITY_WORK) {
+        if (g_visibility_work_needed.load(std::memory_order_acquire))
+            SetTimer(h,kSurfaceVisibilityTimerId,osc::kOpeningVisibilityIntervalMs,nullptr);
+        return 0;
+    }
     if (msg == WM_OSC_PRESENTATION_SYNC) {
         OscSyncOpeningVisibilityTimer(h);
         ApplyPresentationVisibility();
@@ -42,7 +47,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         if (hookMode) {
             const bool overlayVisible =
                 g_ui_open_snapshot.load(std::memory_order_acquire) ||
-                g_notifier_overlay_visible.load(std::memory_order_acquire);
+                OscPassiveVisualDemand();
             bool retainedFrameQueued = false;
             {
                 std::lock_guard<std::mutex> lock(osc::d3d11_frame_publisher::Mutex());
@@ -60,8 +65,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             } else {
                 Log(std::string("[adapter-bridge] no visible page overlay on game focus; menu=") +
                     (g_ui_open_snapshot.load(std::memory_order_acquire) ? "1" : "0") +
-                    " notifier=" +
-                    (g_notifier_overlay_visible.load(std::memory_order_acquire)
+                    " passive=" +
+                    (OscPassiveVisualDemand()
                         ? "1" : "0"));
             }
         } else {
@@ -365,7 +370,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         if(!ns || l!=3) { g_specialist_panel_ack.store(false); g_backend_panel_requested.store(false); }
 #endif
         g_ui_open_snapshot.store(ns);
-        OscBeginOpeningVisibility(h, ns);
+        OscBeginOpeningVisibility(h, OscAnyVisualIntent());
         if (!ns) g_panel_input.store(false,std::memory_order_release);
         // Desktop OSR already receives an explicit repaint on open/close.
         // Reserve the sustained adapter recovery burst for in-game Hook Mode.
@@ -481,7 +486,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             }
             {
                 std::lock_guard<std::mutex> lock(osc::d3d11_frame_publisher::Mutex());
-                OscPollSurfaceVisibilityProbeLocked();
+                if (!OscDrainVisibilityWorkLocked())
+                    KillTimer(h,kSurfaceVisibilityTimerId);
             }
             OscSyncOpeningVisibilityTimer(h);
             return 0;
@@ -518,7 +524,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
                     g_game_focused.load(std::memory_order_acquire);
                 const bool overlayStillVisible =
                     g_ui_open_snapshot.load(std::memory_order_acquire) ||
-                    g_notifier_overlay_visible.load(std::memory_order_acquire);
+                    OscPassiveVisualDemand();
                 if (hookStillActive && overlayStillVisible) {
                     g_adapter_frame_burst_deadline =
                         now + AdapterFrameBurstDurationMs;
@@ -540,7 +546,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
                 g_game_focused.load(std::memory_order_acquire);
             const bool overlayVisible =
                 g_ui_open_snapshot.load(std::memory_order_acquire) ||
-                g_notifier_overlay_visible.load(std::memory_order_acquire);
+                OscPassiveVisualDemand();
 
             // A metadata-only frame counter can make a frozen texture look alive.
             // During a mode transition, force fresh CEF paints and full-frame uploads
@@ -673,7 +679,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             const bool sharedRenderDemand =
                 g_surface_has_content.load(std::memory_order_acquire) ||
                 g_ui_open_snapshot.load(std::memory_order_acquire) ||
-                g_notifier_overlay_visible.load(std::memory_order_acquire);
+                OscPassiveVisualDemand();
             const bool waitingForSharedFrame = g_gpu_ok && g_gpu_shared &&
                 !g_gpu_frame.load(std::memory_order_acquire) &&
                 pageLoadedMs && sharedRenderDemand;

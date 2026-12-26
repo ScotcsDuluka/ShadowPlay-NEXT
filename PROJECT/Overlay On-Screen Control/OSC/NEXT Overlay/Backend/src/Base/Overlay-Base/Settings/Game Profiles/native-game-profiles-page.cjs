@@ -29,7 +29,7 @@ module.exports=function(add,vendorText){
     const rowFn='function NextGameProfilesMainRow(bt,bn){if(1&bt){const Pt=f.RV6();f.j41(0,"nv-item-button",'+rowConst+'),f.bIt("clicked",function(){f.eBV(Pt);const gn=f.XpG();return f.Njj(gn.onGameProfilesClicked())}),f.k0s()}2&bt&&f.Y8G("chevron",!0)("subtitleVisible",!0)}';
     add("native Game Profiles main menu row template","function rt(bt,bn){",rowFn+"function rt(bt,bn){");
     const mainTail='(8,be,1,1,"nv-item-button",6),f.k0s(),f.qex(9),f.nrm(10,"nv-divider",7)';
-    add("native Game Profiles main menu insert",mainTail,mainTail.replace("f.k0s(),f.qex(9)",'f.k0s(),f.DNE(18,NextGameProfilesMainRow,1,2,"ng-container",3),f.qex(9)'));
+    add("native Game Profiles main menu insert",mainTail,mainTail.replace('f.nrm(10,"nv-divider",7)','f.nrm(10,"nv-divider",7),f.DNE(18,NextGameProfilesMainRow,1,2,"ng-container",3)'));
     const bindings='f.R7$(),f.Y8G("ngIf",gn.gfnIntegration))},dependencies:[n.YU,n.bT,N.DJ,N.UI,L.PW,E.$,g.j,R.X,B.I,X.P2,H.tG,Me,G]';
     add("native Game Profiles main menu visibility",bindings,bindings.replace('gn.gfnIntegration))','gn.gfnIntegration),f.R7$(3),f.Y8G("ngIf",!gn.isGfn))'));
     const menuNav='onSettingsClicked(){this.logger.info("Settings clicked"),this.navigationService.navigate(["../settings/settings"],{relativeTo:this.route.parent,skipLocationChange:!0},M.jby.settings)}';
@@ -47,10 +47,10 @@ module.exports=function(add,vendorText){
         '.next-gp-list[_ngcontent-%COMP%]{display:flex;flex-direction:column;gap:0;min-width:0}'+
         '.next-gp-list[_ngcontent-%COMP%] nv-item-button[_ngcontent-%COMP%]{display:flex;min-width:0;width:100%;align-self:stretch}'+
         '.next-gp-heading[_ngcontent-%COMP%]{font-weight:600;overflow-wrap:anywhere;padding:8px 0 4px}'+
-        '.next-gp-heading-row[_ngcontent-%COMP%]{display:flex;align-items:center;justify-content:space-between;gap:8px}'+
-        '.next-gp-game-row[_ngcontent-%COMP%]{display:flex;align-items:center;min-width:0}'+
-        '.next-gp-game-icon[_ngcontent-%COMP%]{width:40px;height:40px;object-fit:contain;flex:none}.next-gp-icon-slot[_ngcontent-%COMP%]{width:40px;height:40px;display:flex;align-items:center;justify-content:center;flex:none;margin-inline-start:12px}.next-gp-detail-icon[_ngcontent-%COMP%]{width:56px;height:56px;object-fit:contain;align-self:center;margin:4px 0 8px}'+
-        '.next-gp-game-row[_ngcontent-%COMP%] nv-item-button[_ngcontent-%COMP%]{flex:1}'+
+        '.next-gp-heading-row[_ngcontent-%COMP%]{display:flex;align-items:center;justify-content:space-between;gap:8px}.next-gp-heading-row[_ngcontent-%COMP%] .next-gp-label[_ngcontent-%COMP%]{padding-top:0}.next-gp-heading-row[_ngcontent-%COMP%] button[_ngcontent-%COMP%]{min-width:0;padding-inline:12px}'+
+        '.next-gp-game-row[_ngcontent-%COMP%]{display:flex;align-items:center;min-width:0;position:relative;min-height:56px}'+
+        '.next-gp-game-icon[_ngcontent-%COMP%]{width:40px;height:40px;object-fit:contain;flex:none}.next-gp-icon-slot[_ngcontent-%COMP%]{width:40px;height:40px;display:flex;align-items:center;justify-content:center;position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);z-index:2;pointer-events:none}.next-gp-detail-icon[_ngcontent-%COMP%]{width:64px;height:64px;object-fit:contain;flex:none;align-self:center}.next-gp-detail-header[_ngcontent-%COMP%]{display:flex;align-items:stretch;gap:16px;min-width:0}.next-gp-detail-name[_ngcontent-%COMP%]{display:flex;flex:1;min-width:0;flex-direction:column;gap:8px}.next-gp-detail-name[_ngcontent-%COMP%] .next-gp-label[_ngcontent-%COMP%]{padding-top:0}.next-gp-editor[_ngcontent-%COMP%] nv-dropdown[_ngcontent-%COMP%]{display:block;width:100%}'+
+        '.next-gp-game-row[_ngcontent-%COMP%] nv-item-button[_ngcontent-%COMP%]{flex:1;width:100%;min-height:56px}.next-gp-game-row[_ngcontent-%COMP%] nv-item-button[_ngcontent-%COMP%] button{min-height:56px;padding-inline-start:64px!important}'+
         '.next-gp-actions[_ngcontent-%COMP%]{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:4px 0}'+
         '.next-gp-detail[_ngcontent-%COMP%]{overflow-wrap:anywhere;word-break:break-word}'+
         'nv-dropdown[_ngcontent-%COMP%],nv-input[_ngcontent-%COMP%]{min-width:0;flex:0 0 auto}'+
@@ -59,7 +59,7 @@ module.exports=function(add,vendorText){
         ["fxLayout","column",1,"next-gp-panel","nv-hig"],
         [1,"font-body1","font-color-primary","next-gp-label"],
         [1,"font-body2","font-color-secondary","next-gp-detail"],
-        [3,"selectionChanged","selection","input","disabled"],
+        [3,"selectionChanged","selection","input","disabled","maxHeight"],
         [3,"stringChange","text","textMaxLength","disabled"],
         ["fxLayout","row",1,"next-gp-actions"],
         ["mat-raised-button","","color","accent",1,"font-button2",3,"click","disabled"],
@@ -88,7 +88,7 @@ module.exports=function(add,vendorText){
         ["svgIcon","add","titleString","nextGameProfiles.browseFile",3,"clicked","disabled","chevron","tvRightIconExtraPadding"],
         [1,"next-gp-icon-slot"],
         ["class","next-gp-detail-icon",3,"src",4,"ngIf"],
-        [1,"next-gp-detail-icon",3,"src"]
+        [1,"next-gp-detail-icon",3,"src"],[1,"next-gp-detail-header"],[1,"next-gp-detail-name"]
     ];
     const create=[],update=[],pipes=[];let decls=0,vars=0,previous=0;
     function open(tag,c){const idx=decls++;create.push('i.j41('+idx+','+JSON.stringify(tag)+(c===undefined?'':','+c)+')');return idx}
@@ -117,7 +117,7 @@ module.exports=function(add,vendorText){
     }
     function dropdown(labels,index,handler,disabled){
         const idx=open('nv-dropdown',3);listen('selectionChanged','Rt.'+handler+'(value)');close();
-        bind(idx,'i.Y8G("input",Rt.'+labels+')("selection",Rt.'+index+')("disabled",'+disabled+')',3);
+        bind(idx,'i.Y8G("input",Rt.'+labels+')("selection",Rt.'+index+')("disabled",'+disabled+')("maxHeight",300)',4);
     }
     function action(c,key,method,disabled,translated=false){
         const idx=open('button',c);listen('click','Rt.'+method+'()');
@@ -145,42 +145,35 @@ module.exports=function(add,vendorText){
     detail('refreshNotice',2,true);
     close();
     section('Rt.pageKind!=="running"');
-    open('div',11);
-    action(7,'nextGameProfiles.refresh','refreshRunningGames','Rt.busy||!Rt.loaded',true);
-    close();
+    // Same native list layout as the first page: primary browse row, divider,
+    // compact list heading and a real secondary refresh action.
+    open('div',13);item(29,'pickExecutable');close();
+    bare('nv-divider',8);
+    open('div',25);label('nextGameProfiles.running',true);
+    action(7,'nextGameProfiles.refresh','refreshRunningGames','Rt.busy||!Rt.loaded',true);close();
     open('div',13);
     rows('NextGPRunningRow','Rt.games',4,7);
     close();
     detail('statusText',9,true,'statusDetail');
-    bare('nv-divider',8);
-    open('div',13);item(29,'pickExecutable');close();
     close();
     const editor=open('section',26);bind(editor,'i.Y8G("hidden",Rt.pageKind!=="detail"||!Rt.exePath)',1);
-    const detailIcon=decls++;create.push('i.DNE('+detailIcon+',NextGPDetailIcon,1,1,"img",31)');bind(detailIcon,'i.Y8G("ngIf",Rt.safeIcon({iconDataUri:Rt.selectedIcon}))',1);
-    label('nextGameProfiles.profileName',true);
+    open('div',33);const detailIcon=decls++;create.push('i.DNE('+detailIcon+',NextGPDetailIcon,1,1,"img",31)');bind(detailIcon,'i.Y8G("ngIf",Rt.safeIcon({iconDataUri:Rt.selectedIcon}))',1);
+    open('div',34);label('nextGameProfiles.profileName',true);
     const name=open('nv-input',4);listen('stringChange','Rt.editName(value)');close();
     bind(name,'i.Y8G("text",Rt.name)("textMaxLength",128)("disabled",Rt.busy||!Rt.exePath)',3);
-    label('nextGameProfiles.path',true);
+    close();close();label('nextGameProfiles.path',true);
     detail('exePath');
     bare('nv-divider',8);
     label('nextGameProfiles.preference',true);
-    open('div',13);
-    rows('NextGPGpuRow','Rt.adapterRows',1,4);
-    close();
-    label('nextGameProfiles.restart',true,2);
+    dropdown('adapterLabels','adapterIndex','selectAdapter','Rt.busy||!Rt.loaded');
+
     detail('statusText',9,true,'statusDetail');
     detail('statusNotice',2,true);
     detail('refreshNotice',2,true);
-    section('!Rt.confirmRemove');
-    label('nextGameProfiles.confirmRemove',true,2);
-    open('div',5);
-    action(7,'confirmation.cancel','cancelRemove','Rt.busy',true);
-    action(6,'confirmation.remove','remove','!Rt.canRemove()||!Rt.confirmRemove',true);
-    close();close();
+    // Native modal owns confirmation. Do not insert another confirmation block into the page.
     const footer=open('div',27);
-    const removeSection=open('div',28);bind(removeSection,'i.Y8G("hidden",!Rt.profileExists||Rt.confirmRemove)',1);
-    action(7,'confirmation.remove','removeSelected','!Rt.canRemove()||Rt.confirmRemove',true);close();
-    const editActions=open('div',28);bind(editActions,'i.Y8G("hidden",!Rt.profileExists||Rt.confirmRemove)',1);
+    const editActions=open('div',28);bind(editActions,'i.Y8G("hidden",!Rt.profileExists)',1);
+    action(7,'confirmation.remove','removeSelected','!Rt.canRemove()||Rt.confirmRemove',true);
     action(6,'nextGameProfiles.apply','apply','!Rt.canSave()||Rt.confirmRemove',true);close();
     const addActions=open('div',28);bind(addActions,'i.Y8G("hidden",Rt.profileExists)',1);
     action(6,'nextGameProfiles.add','apply','!Rt.canSave()',true);close();
@@ -189,18 +182,19 @@ module.exports=function(add,vendorText){
         'function NextGPDetailIcon(F,C){if(1&F)i.nrm(0,"img",32);if(2&F){const page=i.XpG();i.Y8G("src",page.selectedIcon)}}'+
         'function NextGPIcon(F,C){if(1&F)i.nrm(0,"img",23);if(2&F){const row=i.XpG().$implicit;i.Y8G("src",row.iconDataUri)}}'+
         'function NextGPProfileRow(F,C){if(1&F){const v=i.RV6();i.j41(0,"div",21);i.j41(1,"div",30);i.DNE(2,NextGPIcon,1,1,"img",22);i.k0s();i.j41(3,"nv-item-button",24);i.bIt("clicked",function(){const row=i.eBV(v).$implicit;return i.Njj(i.XpG().pickSaved(row))});i.k0s()()}if(2&F){const row=C.$implicit,p=i.XpG(),icon=p.safeIcon(row);i.R7$(2);i.Y8G("ngIf",icon);i.R7$();i.Y8G("svgIcon",undefined)("titleString",row.name||p.plainName(row.exePath))("subTitle",p.profileGpu(row))("chevron",!0)("disabled",p.busy)("tvRightIconExtraPadding",!1)}}'+
-        'function NextGPRunningRow(F,C){if(1&F){const v=i.RV6();i.j41(0,"div",21);i.j41(1,"div",30);i.DNE(2,NextGPIcon,1,1,"img",22);i.k0s();i.j41(3,"nv-item-button",24);i.bIt("clicked",function(){const row=i.eBV(v).$implicit;return i.Njj(i.XpG().pickRunning(row))});i.k0s()()}if(2&F){const row=C.$implicit,p=i.XpG(),icon=p.safeIcon(row);i.R7$(2);i.Y8G("ngIf",icon);i.R7$();i.Y8G("svgIcon",undefined)("titleString",row.name||p.plainName(row.exePath))("subTitle","")("chevron",!0)("disabled",p.busy)("tvRightIconExtraPadding",!1)}}'+
+        'function NextGPRunningRow(F,C){if(1&F){const v=i.RV6();i.j41(0,"div",21);i.j41(1,"div",30);i.DNE(2,NextGPIcon,1,1,"img",22);i.k0s();i.j41(3,"nv-item-button",24);i.bIt("clicked",function(){const row=i.eBV(v).$implicit;return i.Njj(i.XpG().pickRunning(row))});i.k0s()()}if(2&F){const row=C.$implicit,p=i.XpG(),icon=p.safeIcon(row);i.R7$(2);i.Y8G("ngIf",icon);i.R7$();i.Y8G("svgIcon",undefined)("titleString",row.name||p.plainName(row.exePath))("subTitle",String(row.exePath||"").replaceAll(String.fromCharCode(92),"/").split("/").pop()||"")("chevron",!0)("disabled",p.busy)("tvRightIconExtraPadding",!1)}}'+
         'function NextGPGpuRow(F,C){if(1&F){const v=i.RV6();i.j41(0,"nv-item-button",16);i.bIt("clicked",function(){const row=i.eBV(v).$implicit;return i.Njj(i.XpG().selectAdapter(row.index))});i.k0s()}if(2&F){const row=C.$implicit,p=i.XpG();i.Y8G("titleString",row.label)("subText",p.adapterIndex===row.index?"✓":"")("disabled",p.busy||row.unavailable)("tvRightIconExtraPadding",!1)}}';
     let updateCode=update.join(',');
     pipes.forEach((placeholder,idx)=>{updateCode=updateCode.replace(placeholder,String(vars+idx*2))});
     vars+=pipes.length*2;
-    const page=rowTemplates+'let NextGPTransfer=null;let NextGameProfilesPage=(()=>{class rn extends r{constructor(nav,route,appbar,injector){super(nav,route,appbar);this.zone=injector?.get(i.SKi);this.pageKind=route.snapshot.data.gpPage||"main";this.originPage="main";super.bar(({main:"nextGameProfiles.title",running:"nextGameProfiles.running",detail:"nvcamera.Details"})[this.pageKind])}'+
-        'ngOnInit(){super.ngOnInit();this.initProfiles()}ngOnDestroy(){this.stopProfiles();super.ngOnDestroy()}'+
+    const selectionLease='function NextGPSelectLease(){if(!window.__nextGameProfilePreview)return {acquire:async()=>true,adopt:()=>{},release:()=>{}};const leaseId=window.crypto?.randomUUID?.()||("gp-select-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));let sequence=0,active=true,timer=null,adopted=false;const send=enable=>window.fetch("/__crimson/ShareServer/SetHotkeyMonitoring",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({enable,leaseId,leaseSeq:++sequence}),keepalive:true}).then(async r=>r.ok&&(await r.json())?._return_internal===0).catch(()=>false);const release=()=>{if(!active)return;active=false;if(timer!==null)clearTimeout(timer);send(true)};const renew=()=>{if(!active)return;if(!adopted){release();return}send(false).then(ok=>{if(!active)return;if(!ok){release();return}timer=setTimeout(renew,8000)})};return {acquire:async()=>{const ok=await send(false);if(!ok||!active){release();return false}timer=setTimeout(renew,8000);return true},adopt:()=>{adopted=true},release}}';
+    const page=rowTemplates+selectionLease+'let NextGPTransfer=null;let NextGameProfilesPage=(()=>{class rn extends r{constructor(nav,route,appbar,injector){super(nav,route,appbar);this.zone=injector?.get(i.SKi);this.dialogHelper=injector?.get(s(1229).eo6);this.pageKind=route.snapshot.data.gpPage||"main";this.originPage="main";super.bar(({main:"nextGameProfiles.title",running:"nextGameProfiles.running",detail:"nvcamera.Details"})[this.pageKind])}'+
+        'ngOnInit(){super.ngOnInit();this.initProfiles()}ngOnDestroy(){this.stopProfiles();this.nextRestartResolve?.(false);this.nextRestartOpen?.unsubscribe();this.nextRestartClose?.unsubscribe();this.nextRestartDialog?.close();this.nextGPSelectionLease?.release();this.nextRemoveOpen?.unsubscribe();this.nextRemoveClose?.unsubscribe();this.nextRemoveDialog?.close();super.ngOnDestroy()}'+
         'onBackClicked(){if(this.pageKind==="detail"){if(!this.busy)return this.sendPage(this.originPage,null,false);return}if(this.pageKind==="running")return this.sendPage("main",null,false);NextGPTransfer=null;return this.navigationService.navigate(["../main-menu"],{relativeTo:this.route.parent,skipLocationChange:!0},f.jby.mainMenu)}'+
-        'sendPage(kind,row=null,refresh=false,origin=this.pageKind){NextGPTransfer={kind,row,refresh,origin,profiles:this.profiles,adapters:this.adapters,games:this.games,loaded:this.loaded};return this.navigationService.navigate(["../settings/"+({main:"game-profiles",running:"game-profiles-running",detail:"game-profiles-detail"})[kind]],{relativeTo:this.route.parent,skipLocationChange:!0},f.jby.settings)}'+
-        'restorePage(){const transfer=NextGPTransfer;NextGPTransfer=null;if(!transfer||transfer.kind!==this.pageKind){if(this.pageKind!=="main"){this.navigationService.navigate(["../settings/game-profiles"],{relativeTo:this.route.parent,skipLocationChange:!0},f.jby.settings);return true}return false}this.normalizeProfiles(transfer);this.loaded=transfer.loaded;this.games=transfer.games||[];this.gameLabels=["settings.None",...this.games.map(row=>row.name)];this.originPage=transfer.origin==="running"?"running":"main";if(this.pageKind==="running"){this.showRunning=true;if(transfer.refresh||!this.games.length)this.refreshRunningGames();else this.setStatus();return true}if(this.pageKind==="detail"){const existing=this.profiles.find(p=>this.samePath(p.exePath,transfer.row?.exePath));if(existing)this.openGame(existing);else {this.chooseRunning(transfer.row);this.draftSource=transfer.row?.draftSource||""}if(!this.exePath){this.sendPage(this.originPage);return true}return true}this.setStatus(this.profiles.length?"":"nextGameProfiles.noProfiles");return true}'+
+        'async sendPage(kind,row=null,refresh=false,origin=this.pageKind){if(this.nextGPEntering)return;let lease=null;if(kind==="running"){this.nextGPEntering=true;lease=NextGPSelectLease();this.nextGPSelectionLease=lease;const ready=await lease.acquire();this.nextGPEntering=false;if(!this.alive||!ready){lease.release();this.nextGPSelectionLease=null;if(this.alive)this.setStatus("nextGameProfiles.failed");return}this.nextGPSelectionLease=null;}NextGPTransfer={kind,row,refresh,origin,profiles:this.profiles,adapters:this.adapters,games:this.games,loaded:this.loaded,lease};try{const result=await this.navigationService.navigate(["../settings/"+({main:"game-profiles",running:"game-profiles-running",detail:"game-profiles-detail"})[kind]],{relativeTo:this.route.parent,skipLocationChange:!0},f.jby.settings);if(result===false){lease?.release();NextGPTransfer=null;}return result}catch(e){lease?.release();NextGPTransfer=null;if(this.alive)this.setStatus("nextGameProfiles.failed")}}'+
+        'restorePage(){const transfer=NextGPTransfer;NextGPTransfer=null;if(!transfer||transfer.kind!==this.pageKind){if(this.pageKind!=="main"){this.navigationService.navigate(["../settings/game-profiles"],{relativeTo:this.route.parent,skipLocationChange:!0},f.jby.settings);return true}return false}this.normalizeProfiles(transfer);this.loaded=transfer.loaded;this.games=transfer.games||[];this.gameLabels=["settings.None",...this.games.map(row=>row.name)];this.originPage=transfer.origin==="running"?"running":"main";if(this.pageKind==="running"){this.nextGPSelectionLease=transfer.lease;this.nextGPSelectionLease?.adopt();this.showRunning=true;if(transfer.refresh||!this.games.length)this.refreshRunningGames();else this.setStatus();return true}if(this.pageKind==="detail"){const existing=this.profiles.find(p=>this.samePath(p.exePath,transfer.row?.exePath));if(existing)this.openGame(existing);else {this.chooseRunning(transfer.row);this.draftSource=transfer.row?.draftSource||""}if(!this.exePath){this.sendPage(this.originPage);return true}return true}this.setStatus(this.profiles.length?"":"nextGameProfiles.noProfiles");return true}'+
         'openAddPage(){if(this.loaded&&!this.busy)this.sendPage("running",null,true)}pickSaved(row){if(this.loaded&&!this.busy)this.sendPage("detail",row,false,"main")}pickRunning(row){if(this.loaded&&!this.busy)this.sendPage("detail",{...row,draftSource:"running"},false,"running")}async pickExecutable(){await this.browse();if(this.alive&&this.showEditor&&this.exePath)this.sendPage("detail",{exePath:this.exePath,name:this.name,iconDataUri:this.selectedIcon,draftSource:"browse"},false,"running")}afterAdded(){this.sendPage("main")}afterRemoved(){this.sendPage("main")}'+
-        'removeSelected(){if(this.confirmRemove)return this.remove();this.askRemove();if(this.confirmRemove)this.setStatus("nextGameProfiles.confirmRemove")}'+
+        'offerRestart(name){if(!this.alive||!this.dialogHelper)return Promise.resolve(false);return new Promise(resolve=>{const finish=value=>{this.nextRestartResolve=null;this.nextRestartDialog=null;resolve(value)};this.nextRestartResolve=finish;const escaped=String(name||"").replace(/[&<>]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[ch]);this.nextRestartOpen=this.dialogHelper.openAlertDialog({title:"nextGameProfiles.restartRequired",query:"nextGameProfiles.restartPrompt",queryParam:{arg1:escaped},action1:"nextGameProfiles.restartNotNow",action2:"nextGameProfiles.restartNow"},true,false).subscribe({next:ref=>{if(!this.alive){ref.close();finish(false);return}this.nextRestartDialog=ref;this.nextRestartClose=ref.afterClosed().subscribe({next:result=>finish(result===s(1229).SFy.Action2),error:()=>finish(false),complete:()=>{if(this.nextRestartResolve)finish(false)}})},error:()=>finish(false)})})}removeSelected(){if(this.confirmRemove||!this.canRemove()||!this.dialogHelper)return;const target=this.exePath;this.askRemove();if(!this.confirmRemove)return;this.nextRemoveOpen=this.dialogHelper.openAlertDialog({title:"confirmation.remove",query:"nextGameProfiles.confirmRemove",queryParam:"",action1:"confirmation.cancel",action2:"confirmation.remove"},true,false).subscribe({next:ref=>{if(!this.alive){ref.close();return}this.nextRemoveDialog=ref;this.nextRemoveClose=ref.afterClosed().subscribe({next:result=>{this.nextRemoveDialog=null;if(!this.alive)return;if(result===s(1229).SFy.Action2&&this.confirmRemove&&this.samePath(this.exePath,target))this.remove();else this.cancelRemove()},error:()=>{this.nextRemoveDialog=null;this.cancelRemove()}})},error:()=>this.cancelRemove()})}'+
         stateMethods+
         'static{this.\\u0275fac=function(Jt){return new(Jt||rn)(i.rXU(f.o_p),i.rXU(l.nX),i.rXU(f.gZv),i.rXU(i.zZn))}}'+
         'static{this.\\u0275cmp=i.VBU({type:rn,selectors:[["igo-next-game-profiles"]],features:[i.Vt3],decls:'+decls+',vars:'+vars+',consts:'+JSON.stringify(consts)+','+

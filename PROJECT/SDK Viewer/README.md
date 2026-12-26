@@ -4,11 +4,11 @@ Run SDK Viewer.exe from any folder on Windows 10 (1709 or later) or 11. Use the 
 
 ## Data sources
 
-- Windows supplies physical memory use, processor busy time and estimated effective CPU frequency. The estimate uses processor performance as a percentage of nominal frequency. CPU readings need two samples.
+- Windows supplies physical memory use, processor busy time and estimated active CPU frequency. The estimate uses processor performance as a percentage of nominal frequency. CPU readings need two samples.
 - Windows DXGI, D3DKMT and PDH provide the cross-vendor path for Intel, AMD and NVIDIA. The code matches adapter LUIDs and uses the busiest aggregate engine. Dedicated video memory and shared system memory are distinct. Some drivers expose node 0 frequency, memory clock or temperature. WDDM power percentages are never reported as watts.
 - If present, the NVIDIA driver supplies optional NVML readings for NVIDIA cards, including board power, fan percentage and v2 memory accounting. Windows and NVML can report different usable memory totals and utilization intervals. No driver DLLs ship with this program.
 - Missing values appear as N/A. Zero is a valid measurement. Only the NVIDIA dual-card configuration and the forced Windows path on that configuration have been tested on physical hardware. Retest on actual Intel, AMD and mixed systems. Restart after changing the GPU configuration.
-- Game metrics require a participating application or the optional live PresentMon adapter. No process injection, desktop recording or FrameView service is used. Displayed FPS of arbitrary applications, CPU temperature and vendor-specific latency counters are outside this build.
+- Game metrics require a participating application or the optional live PresentMon adapter. No process injection, desktop recording or FrameView service is used. Displayed FPS of arbitrary applications and vendor-specific latency counters are outside this build.
 
 ## Publishing from C++17
 
@@ -62,3 +62,22 @@ Open SDK Viewer first. Use a separately installed [PresentMon console](https://g
     PresentMon.exe --process_id 1234 --output_stdout --no_console_stats --v1_metrics --terminate_on_proc_exit | sdk-presentmon.exe 1234
 
 Only use a live stream with a single publisher. The adapter chooses the first chain with a positive interval. To select another, append its exact SwapChainAddress to sdk-presentmon.exe after the PID. Restart for a new chain or process. CSV must contain ProcessID, SwapChainAddress and MsBetweenPresents. Output represents application Present cadence. It cannot establish displayed FPS, render latency or PC latency. Stream buffering can delay samples. PresentMon is not bundled. Validation has used controlled CSV input only.
+## CPU details and SDK
+
+Click CPU details in the dashboard header. Use Show cores / Show threads and Next to inspect the rows. Busy is Windows processor time. Base is the Windows power API maximum nominal MHz for the first processor. Active MHz estimates frequency from PDH processor performance relative to that base. Effective MHz estimates average cycles per elapsed time by multiplying active MHz by busy fraction. It can be inaccurate on hybrid systems and is unavailable without valid counters. Core usage is mean sibling utilization and active MHz is busy-weighted. The overall estimate requires all logical processors. These estimates do not directly measure hardware cycles.
+
+Include include/next_cpu.hpp and call next_stats::CpuReader::read with a CpuSnapshot. The separate Cpu.1 mapping expires after 1800 ms. Stats.1 remains unchanged. The 1696-byte snapshot holds up to 128 logical rows. Group and core identify siblings, core 255 means unknown. Use coreRows with a 128-element CpuThread array for core averages. Vendor 1 means Intel, 2 AMD, 0 unknown. A negative reading or a missing topology count is unavailable.
+
+With --wmi, optional package 0 measurements can come from LibreHardwareMonitor (1), OpenHardwareMonitor (2) or an external CpuPublisher (3). Keep one publisher alive and publish measured CpuSensors in Celsius, watts, volts and RPM. The collector prefers a fresh external packet as a whole for up to 2500 ms. Leave unavailable fields at -1. No driver is installed. WMI detection may take 15 seconds. Only explicitly labeled CPU fans qualify. ACPI thermal zones are excluded.
+
+The current NEXT Helper recognizes provider IDs 1 through 3 for physical sensors. IDs 4 and 5 require a future Helper update. NEXT Helper forwards cpuUtil, cpuClock and optional cpuTemp through NvPerfMon. Additional fields include cpuModel, cpuManufacturer, cpuCores, cpuThreads, cpuSockets, cpuL2KiB, cpuL3KiB, cpuBaseClock, cpuEffectiveMHz, cpuPower, cpuVoltage, cpuFanRpm and cpuLogical. Unsupported values are omitted. Use sdk-test.exe --cpu-read with a running Viewer for an IPC check.
+
+## Standalone power and timing
+
+The default collector queries Windows Energy Metering Interface v2 once at startup for RAPL_Package0_PKG. With this channel it reads cumulative picowatt-hours and 100 ns timestamps each sample. Watts = delta energy * 0.036 / delta time. Missing meters, counter resets, unchanged energy and long gaps produce N/A. The first two valid readings establish a rate. Package 0 excludes separate DRAM channels. Tested on i5-10400F only. AMD systems require a matching meter or provider.
+
+Click the cyan interval in the header to cycle 250, 500 (default), 1000 and 1500 ms. The setting lasts for this session. Start with "SDK Viewer.exe" --interval=1000 or add --overlay for background operation. To change a running collector, include next_interval.hpp and call next_stats::setUpdateInterval(1000). Success means the request was signaled. Observe CpuSnapshot.tick to confirm cadence. The upper limit leaves margin before the 1800 ms reader expiry. Sampling may take longer under load. The 60-point charts span 60 samples.
+
+No external application or DLL is required for the Windows meter (provider 4). WMI process detection is opt-in with --wmi. For an in-process hardware provider use --sensor-dll="D:\Sensors\MyProvider.dll" on startup with a trusted absolute path and matching bitness. The DLL runs with Viewer privileges. It must export DulukaReadCpuV1 as specified by next_sensor_provider.h and return promptly. The worker polls it once per second independently of the UI. Do not use --wmi and --sensor-dll together.
+
+The example tests/emi_provider.cpp demonstrates the DLL ABI using the same real Windows energy counter. It adds no additional sensors. An external CpuPublisher packet takes priority over the selected DLL (5) or WMI (1/2). Built-in EMI can fill missing package power while retaining the primary provider ID. No temperature, voltage or fan RPM is inferred from power, CPU load, fan targets or unverified thermal zones.

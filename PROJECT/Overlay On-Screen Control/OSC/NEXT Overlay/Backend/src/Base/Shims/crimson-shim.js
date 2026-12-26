@@ -333,6 +333,61 @@ global.cefQueryCancel = function (id) {
 };
 
 global.__crimsonShim = {deliver: deliver};
+// One in-memory snapshot per CEF renderer. Prefetch on startup and real opens,
+// no interval. Do not retain results across a profile mutation.
+(function warmGameProfiles(){
+    if(!nativeCefQuery || !global.fetch || !global.document) return;
+    var value=null, inflight=null, epoch=0;
+    function get(){return value;}
+    function invalidate(){epoch++;value=null;inflight=null;}
+    function remember(result){if(result&&Array.isArray(result.profiles)&&Array.isArray(result.adapters)) value=result;}
+    function prepare(){
+        if(inflight)return inflight;
+        var generation=epoch;
+        var promise=global.fetch("/Duluka/v1/gpu/manager-fresh",{headers:{"X-NEXT-Game-Profile":"1"},cache:"no-store"})
+            .then(function(r){if(!r.ok)throw Error("Game Profile unavailable");return r.json();})
+            .then(function(result){if(generation===epoch)remember(result);return generation===epoch?result:null;})
+            .catch(function(){return null;}).finally(function(){if(inflight===promise)inflight=null;});
+        inflight=promise;return promise;
+    }
+    global.__nextGameProfilePreview={get:get,prepare:prepare,invalidate:invalidate,remember:remember};
+    prepare();
+})();
+
+// Angular nv-osd owns the aggregate visibility of Statistics, Performance,
+// status indicators and any other native OSD children. Its direct root
+// [hidden] is independent of the interactive route. Observe only this state,
+// not frames, metrics or the entire active DOM; no interval/polling.
+(function observeNativeOsd() {
+    if (!nativeCefQuery || !global.document || !global.MutationObserver) return;
+    var doc = global.document, root = null, container = null, last = null;
+    var discovery = new global.MutationObserver(attach);
+    var lifecycle = new global.MutationObserver(attach);
+    var visibility = new global.MutationObserver(report);
+    function report() {
+        var visible = !!(container && container.isConnected && !container.hidden);
+        if (visible === last) return;
+        last = visible;
+        try { nativeCefQuery({request:JSON.stringify({command:"QUERY_OSC_SET_OSD_VISIBLE",visible:visible}),
+            onSuccess:function(){},onFailure:function(){if(last===visible)last=null;}}); }
+        catch (_) { if(last===visible)last=null; }
+    }
+    function attach() {
+        var nextRoot = doc.querySelector("nv-osd");
+        var next = nextRoot && nextRoot.firstElementChild;
+        if (root === nextRoot && container === next && next && next.isConnected) { report(); return; }
+        visibility.disconnect(); lifecycle.disconnect(); discovery.disconnect();
+        root = nextRoot; container = next;
+        if (root && root.isConnected) {
+            lifecycle.observe(root,{childList:true});
+            if(root.parentNode) lifecycle.observe(root.parentNode,{childList:true});
+            if(container) visibility.observe(container,{attributes:true,attributeFilter:["hidden"]});
+        } else if(doc.documentElement) discovery.observe(doc.documentElement,{childList:true,subtree:true});
+        report();
+    }
+    if(doc.documentElement) attach();
+    else doc.addEventListener("DOMContentLoaded",attach,{once:true});
+})();
 
 // host (NEXT OSC128) สั่งเปิด/ปิด overlay โดยตรง — ส่งเป็น push ช่องเดียวกับที่ Alt+Z ใช้
 function isWindowStateRegistration(r) {
@@ -352,6 +407,7 @@ function flushPageAction() {
     if (action === deliveredPageAction) return;
     deliveredPageAction = action;
     pageOpenState = action === 'open';
+    if(pageOpenState && global.__nextGameProfilePreview) global.__nextGameProfilePreview.prepare();
     var event = {windowMsg: action === 'close' ? 'dismiss' : 'overlayToggle'}; if (cfg.nativeUiPlayground === true) event.nextIntent = action; var text = JSON.stringify(event);
     listeners.forEach(function (r) { emit(r, text); });
 }
@@ -363,6 +419,7 @@ global.__crimsonShim.pageAction = function (action) {
         pendingPageAction = null;
         deliveredPageAction = 'open';
         pageOpenState = true;
+        if(global.__nextGameProfilePreview) global.__nextGameProfilePreview.prepare();
         return;
     }
     if (action === 'toggle') {
@@ -379,50 +436,3 @@ global.__crimsonShim.pageAction = function (action) {
 
 
 
-
-// TEMP: Main-menu bottom alignment, remove after the native manifest build ships.
-// Only acts on the older compiled menu where Game Profile follows the divider.
-(function nextMainMenuBottomCompat() {
-    'use strict';
-    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
-    if (window.__nextMainMenuBottomCompat) return;
-    window.__nextMainMenuBottomCompat = true;
-    function repair(menu) {
-        if (!menu || !menu.isConnected) return;
-        const column = menu.firstElementChild;
-        if (!column) return;
-        const profile = column.querySelector(':scope > nv-item-button[titlestring="nextGameProfiles.title"]');
-        const statistics = column.querySelector(':scope > nv-item-button[titlestring="perfmon.performance"]');
-        const divider = column.querySelector(':scope > nv-divider');
-        if (!profile || !statistics || !divider) return;
-        // The native build will already have the correct order and min-height.
-        // This deliberately moves the existing Angular element, not a clone.
-        if (!(divider.compareDocumentPosition(profile) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
-        column.insertBefore(profile, divider);
-        column.style.setProperty('min-height', '100%', 'important');
-        column.style.setProperty('height', 'max-content', 'important');
-        divider.style.setProperty('margin-top', 'auto', 'important');
-    }
-    function start() {
-        if (!document.body) return;
-        let active = document.querySelector('app-main-menu');
-        repair(active);
-        const observer = new MutationObserver(records => {
-            for (const record of records) {
-                if (active && active.isConnected &&
-                    (record.target === active || record.target === active.firstElementChild)) {
-                    repair(active);
-                }
-                if (active && active.isConnected) continue;
-                for (const node of record.addedNodes) {
-                    if (node.nodeType !== Node.ELEMENT_NODE) continue;
-                    active = node.matches('app-main-menu') ? node : node.querySelector('app-main-menu');
-                    if (active) { repair(active); break; }
-                }
-            }
-        });
-        observer.observe(document.body, {childList:true, subtree:true});
-    }
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, {once:true});
-    else start();
-})();

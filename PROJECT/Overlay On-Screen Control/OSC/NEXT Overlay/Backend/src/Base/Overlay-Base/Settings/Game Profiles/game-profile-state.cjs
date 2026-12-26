@@ -11,7 +11,13 @@ initProfiles(){
     this.games=[];this.gameLabels=["settings.None"];this.gameIndex=0;
     this.exePath="";this.name="";this.selectedIcon=null;this.selectedAdapterId="";this.profileExists=false;
     this.showEditor=false;this.showRunning=false;this.showDetails=false;this.adapterRows=[];this.confirmRemove=false;this.profileMessage="";this.profileDetail="";this.setStatus("nextGameProfiles.loading");
-    if(!this.restorePage?.())this.refreshProfiles();
+    if(!this.restorePage?.()){
+        const preview=window.__nextGameProfilePreview?.get();
+        if(preview){
+            try{this.normalizeProfiles(preview);this.loaded=true;this.useProfile(this.profiles[0]);this.setStatus(this.profiles.length?"":"nextGameProfiles.noProfiles");}catch(_){this.loaded=false;}
+        }
+        if(this.loaded)this.refreshPreview();else this.refreshProfiles();
+    }
 }
 stopProfiles(){
     this.alive=false;this.confirmRemove=false;
@@ -24,9 +30,10 @@ samePath(a,b){return typeof a==="string"&&typeof b==="string"&&a.toLowerCase()==
 plainName(file){return String(file||"").split(/[\\/]/).pop().replace(/\.exe$/i,"").slice(0,128);}
 validPath(file){return typeof file==="string"&&file.length<=512&&/^[A-Za-z]:[\\/].+\.exe$/i.test(file)&&!file.includes("\0");}
 async requestProfile(route,body){
+    if(body!==undefined)window.__nextGameProfilePreview?.invalidate();
     const controller=new AbortController();this.controllers.add(controller);
     const picker=route==="file-picker/executable";
-    const timeout=setTimeout(()=>controller.abort(),picker?125000:15000);
+    const timeout=setTimeout(()=>controller.abort(),picker?125000:route==="restart"?45000:15000);
     try{
         const headers={"X-NEXT-Game-Profile":"1"};
         const options={method:body===undefined?"GET":"POST",headers,signal:controller.signal,cache:"no-store"};
@@ -36,6 +43,7 @@ async requestProfile(route,body){
         try{result=await response.json()}catch(e){throw Error("Invalid game profile response.")}
         if(!response.ok||!result||typeof result!=="object")
             throw Error(typeof result?.error==="string"?result.error:"Game profile request failed ("+response.status+").");
+        if((route==="manager"||route==="manager-fresh")&&!result.nextSnapshotRefreshing&&!result.nextSnapshotStale)window.__nextGameProfilePreview?.remember(result);
         return result;
     }finally{clearTimeout(timeout);this.controllers.delete(controller)}
 }
@@ -111,7 +119,7 @@ canSave(){
 canRemove(){return this.loaded&&!this.busy&&this.profileExists&&this.validPath(this.exePath)}
 profilePayload(adapter=this.selectedAdapterId){return {exePath:this.exePath,name:this.name.trim(),selectedAdapterId:adapter}}
 async loadManager(preferredPath="",doneMessage="",doneDetail="",notice=""){
-    let state;try{state=await this.requestProfile("manager")}catch(error){
+    let state;try{state=await this.requestProfile(window.__nextGameProfilePreview?"manager-fresh":"manager")}catch(error){
         if(!doneMessage)throw error;
         this.ui(()=>{this.setStatus(doneMessage,[doneDetail,error.message].filter(Boolean).join(" | "),notice);this.refreshNotice="nextGameProfiles.refreshFailed"});return
     }
@@ -122,6 +130,11 @@ async loadManager(preferredPath="",doneMessage="",doneDetail="",notice=""){
         this.useProfile(profile||(!preferredPath?this.profiles[0]:undefined));
         this.setStatus(doneMessage||(!this.profiles.length?"nextGameProfiles.noProfiles":""),doneDetail,notice);
     });
+}
+refreshPreview(){
+    const preview=window.__nextGameProfilePreview;
+    if(!preview)return;
+    preview.prepare().then(state=>{if(!state||!this.alive||this.busy||this.pageKind!=="main")return;this.ui(()=>{try{this.normalizeProfiles(state);this.loaded=true;this.useProfile(this.profiles[0]);this.setStatus(this.profiles.length?"":"nextGameProfiles.noProfiles")}catch(_){this.refreshNotice="nextGameProfiles.refreshFailed"}})});
 }
 refreshProfiles(){return this.operation("nextGameProfiles.loading",()=>this.loadManager(this.exePath))}
 refreshRunningGames(){
@@ -191,7 +204,7 @@ reset(){
     return this.applyPayload(this.profilePayload(""));
 }
 applyPayload(payload){
-    const adding=!this.profileExists;
+    const adding=!this.profileExists;const before=this.profiles.find(row=>this.samePath(row.exePath,payload.exePath));const changed=String(before?.selectedAdapterId||"").toLowerCase()!==String(payload.selectedAdapterId||"").toLowerCase();
     return this.operation("nextGameProfiles.loading",async()=>{
         if(adding&&this.draftSource==="running"){
             // The backend's native Add validates visibility and duplicates at confirmation time.
@@ -213,6 +226,20 @@ applyPayload(payload){
         // Reload authoritative state after the completed action. No optimistic
         // Windows GPU state or claimed success before the server verifies it.
         await this.loadManager(payload.exePath,message.key,message.detail,message.notice);
+        if(changed&&this.alive&&typeof this.offerRestart==="function"){
+            try{
+                const running=await this.requestProfile("running-profile-paths");
+                if(!Array.isArray(running.paths))throw Error("Invalid running profile response.");
+                if(this.alive&&running.paths.some(path=>this.samePath(path,payload.exePath))){
+                    const approved=await new Promise(resolve=>this.ui(()=>resolve(this.offerRestart(payload.name))));
+                    if(approved&&this.alive){
+                        const restarted=await this.requestProfile("restart",{exePath:payload.exePath,confirmed:true});
+                        if(restarted.restarted!==true)throw Error("The program did not restart.");
+                        this.ui(()=>this.setStatus("nextGameProfiles.restartStarted","",message.notice));
+                    }
+                }
+            }catch(e){this.ui(()=>this.setStatus(message.key,[message.detail,e.message].filter(Boolean).join(" | "),message.notice));}
+        }
         if(adding&&this.alive&&!this.refreshNotice)this.ui(()=>this.afterAdded?.());
     });
 }

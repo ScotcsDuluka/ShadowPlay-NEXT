@@ -208,6 +208,7 @@ public:
             g_ui_rects.clear();
         }
         ClearNotifierRects();
+        SetOsdVisibility(false);
         // [P1#1 Copilot] ส่ง intent — UI thread เป็นผู้เขียนสถานะ
         if (g_hwnd) PostMessageW(g_hwnd, WM_OSC_VIS, 0, 0);
         // renderer ตัวใหม่เกิดแต่ไม่โหลดซ้ำเอง — ReloadIgnoreCache ตอนยังไม่มี navigation
@@ -287,7 +288,7 @@ public:
         const bool adapterOverlayVisible = OscFramePublisherOverlayVisible();
         const bool renderDemand = adapterOverlayVisible ||
             g_ui_open_snapshot.load(std::memory_order_acquire) ||
-            g_notifier_overlay_visible.load(std::memory_order_acquire);
+            OscPassiveVisualDemand();
         const ULONGLONG now = GetTickCount64();
         bool forceFullReadback = false;
         if (hookMode && adapterOverlayVisible) {
@@ -302,7 +303,9 @@ public:
         // full-surface composite while the desktop or hook overlay is visible.
         const bool needFullFrame = renderDemand &&
             (forceFullReadback || dirtyRects.empty());
-        if (dirtyRects.empty() && !needFullFrame) {
+        // OSR cannot infer invisibility from a native panel state. A compositor
+        // frame may contain an indicator even with no reported dirty rect.
+        if (g_cfg.windowed && dirtyRects.empty() && !needFullFrame) {
             g_osc_perf.skippedEmptyRects.fetch_add(1, std::memory_order_relaxed);
             OscPerfFinishCallback(perfCallbackStartUs);
             return;
@@ -547,11 +550,12 @@ static void CreateBrowserNow() {
         ClearFlag(L"boot-pending.flag");
         const bool contentVisible =
             g_ui_open_snapshot.load(std::memory_order_acquire) ||
-            g_notifier_overlay_visible.load(std::memory_order_acquire);
+            OscPassiveVisualDemand();
         if (!g_cfg.windowed) {
-            created->GetHost()->WasHidden(!contentVisible);
-            if (contentVisible)
-                created->GetHost()->Invalidate(PET_VIEW);
+            // Keep OSR damage callbacks alive even while the desktop HWND is hidden.
+            // The alpha detector alone decides whether to show that HWND.
+            created->GetHost()->WasHidden(false);
+            created->GetHost()->Invalidate(PET_VIEW);
         }
     }
     Log("=== NEXT OSC boot (OSR โปร่งใสค้างบนจอ, CEF 73 = engine เดียวกับ Share.exe) === CreateBrowserSync=" +

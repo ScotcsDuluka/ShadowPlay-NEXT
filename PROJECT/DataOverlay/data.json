@@ -1,5 +1,5 @@
 {
-  "revision": 87,
+  "revision": 92,
   "schemaVersion": 1,
   "values": {
     "hotkeys": {
@@ -7,6 +7,10 @@
         18,
         16,
         121
+      ],
+      "FPS": [
+        18,
+        82
       ],
       "MicToggle": [
         18,
@@ -29,6 +33,20 @@
         "text": null
       },
       "slots": 3
+    },
+    "obsNotifications": {
+      "enabled": true,
+      "events": {
+        "BROADCAST_STARTED": true,
+        "BROADCAST_STOPPED": true,
+        "INSTANT_REPLAY_SAVED": true,
+        "INSTANT_REPLAY_STARTED": true,
+        "INSTANT_REPLAY_STOPPED": true,
+        "RECORD_PAUSED": true,
+        "RECORD_RESUMED": true,
+        "RECORD_STARTED": true,
+        "RECORD_STOPPED": true
+      }
     },
     "theme": "dark"
   }

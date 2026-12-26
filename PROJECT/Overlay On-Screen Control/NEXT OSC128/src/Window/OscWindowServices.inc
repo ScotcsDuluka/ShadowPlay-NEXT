@@ -131,7 +131,7 @@ static void ApplyOpenShareInputMode() {
     g_applied_clickthrough = clickthrough;
 #ifdef SHADOWPLAY_CBT1
     const bool desktop = !g_game_focused.load(std::memory_order_acquire);
-    // Notifier-only stays visible, but it is not an input target at all.
+    // Passive OSD/toasts stay visible, but are not input targets.
     if (desktop && clickthrough && IsWindowEnabled(g_hwnd)) EnableWindow(g_hwnd,FALSE);
 #endif
     if (changed) SetClickThrough(clickthrough);
@@ -169,24 +169,19 @@ static void ApplyPresentationVisibility() {
 
     const bool hasPixels =
         g_surface_has_content.load(std::memory_order_acquire);
-    const bool renderDemand = hasPixels ||
-        g_ui_open_snapshot.load(std::memory_order_acquire) ||
-        g_notifier_overlay_visible.load(std::memory_order_acquire);
+    // OSR renderer remains available; desktop HWND is gated by actual alpha.
+    // Do not sleep CEF when alpha is empty: that prevents the next damage event.
     // Preserve a fullscreen game's foreground while the Hook Mode stable gate
     // is transitioning. Hook rendering is published into the game separately.
     const bool hookPresentation = kHookModeEnabled &&
         (g_game_focused.load(std::memory_order_acquire) || IsHookGameForeground());
 
-    if (g_browser && !g_cfg.windowed) {
-        auto host = g_browser->GetHost();
-        host->WasHidden(!renderDemand);
-        if (renderDemand)
-            host->Invalidate(PET_VIEW);
-    }
+    // No WasHidden(true), no idle repaint or periodic frame request here.
+    // Chromium delivers real damage frames on its own.
 
     const bool nativeContentVisible =
         g_ui_open_snapshot.load(std::memory_order_acquire) ||
-        g_notifier_overlay_visible.load(std::memory_order_acquire);
+        OscPassiveVisualDemand();
     const bool showDesktopHost =
         (g_cfg.windowed ? nativeContentVisible : hasPixels) && !hookPresentation;
     if (!showDesktopHost) {
@@ -356,6 +351,7 @@ static void ParseNotifierRects(const std::string& req) {
     const bool wasVisible = g_notifier_overlay_visible.exchange(
         hasVisibleCards, std::memory_order_acq_rel);
     if (wasVisible != hasVisibleCards) {
+        OscPassiveVisibilityTransition(hasVisibleCards);
         OscWakeWindowlessBrowser();
         Log(std::string("[adapter-bridge] notifier visibility -> ") +
             (hasVisibleCards ? "visible" : "hidden") +
@@ -373,6 +369,19 @@ static void ParseNotifierRects(const std::string& req) {
         !g_ui_open_snapshot.load(std::memory_order_acquire) &&
         g_game_focused.load(std::memory_order_acquire)) {
         osc::d3d11_frame_publisher::PublishMetadata(true);
+    }
+}
+
+static void SetOsdVisibility(bool visible) {
+    const bool before = g_osd_overlay_visible.exchange(visible, std::memory_order_acq_rel);
+    if (before == visible) return;
+    OscPassiveVisibilityTransition(visible);
+    Log(std::string("[presentation] native OSD -> ") + (visible ? "visible" : "hidden"));
+    OscWakeWindowlessBrowser();
+    if (g_hwnd) PostMessageW(g_hwnd, WM_OSC_PRESENTATION_SYNC, 0, 0);
+    if (g_game_focused.load(std::memory_order_acquire)) {
+        if (visible) { StartAdapterFrameBurst("native OSD shown"); RequestNotifierFrameRefresh(); }
+        else osc::d3d11_frame_publisher::PublishMetadata();
     }
 }
 

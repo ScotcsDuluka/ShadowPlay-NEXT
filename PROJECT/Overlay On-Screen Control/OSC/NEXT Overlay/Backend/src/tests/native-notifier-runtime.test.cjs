@@ -19,7 +19,7 @@ function harness(slots=3,animation="slide"){
     const r=win.__nextNativeNotifier;
     const stat={start:0,stop:0,open:0,close:0};
     function slot(){
-        const geometryReads={width:0,height:0},offsetWrites=[];const classes=new Set(),props=new Map(),transitionHandlers=new Set(),cardProps=new Map(),contentProps=new Map();const style=m=>({setProperty(k,v){m.set(k,v)},removeProperty(k){m.delete(k)}});const rider={style:style(contentProps)};const card={style:style(cardProps),get offsetWidth(){geometryReads.width++;return classes.has('notifier-large')?330:300},get offsetHeight(){geometryReads.height++;return classes.has('notifier-large')?124:90},addEventListener(type,fn){if(type==='transitionend')transitionHandlers.add(fn)},removeEventListener(type,fn){transitionHandlers.delete(fn)},getBoundingClientRect(){const y=105+(parseInt(props.get('--next-notifier-offset'))||0);return {left:1620,right:1920,top:y,bottom:y+90}}};
+        const geometryReads={width:0,height:0},offsetWrites=[];const classes=new Set(),props=new Map(),transitionHandlers=new Set(),cardProps=new Map(),contentProps=new Map();const style=m=>({setProperty(k,v){m.set(k,v)},removeProperty(k){m.delete(k)}});const rider={style:style(contentProps)};const card={style:style(cardProps),get offsetWidth(){geometryReads.width++;return classes.has('next-notifier-gpu')?parseInt(props.get('--next-gpu-width')):classes.has('notifier-large')?330:300},get offsetHeight(){geometryReads.height++;return classes.has('notifier-large')?124:90},addEventListener(type,fn){if(type==='transitionend')transitionHandlers.add(fn)},removeEventListener(type,fn){transitionHandlers.delete(fn)},getBoundingClientRect(){const y=105+(parseInt(props.get('--next-notifier-offset'))||0);return {left:1620,right:1920,top:y,bottom:y+90}}};
         const e={classList:{contains:k=>classes.has(k)},style:{setProperty(k,v){props.set(k,v);if(k==='--next-notifier-offset')offsetWrites.push(v)},removeProperty(k){props.delete(k)}},querySelector:q=>q==='.notifier-black'?card:rider};
         const c={el:{nativeElement:e},renderer:{addClass(_,k){classes.add(k);if(k==="notifier-open")slides.push({op:"enter",time:now})},removeClass(_,k){if(classes.delete(k)&&k==="notifier-open")slides.push({op:"exit",time:now})}},
             oscNotificationService:{getOscEvents:()=>({subscribe(fn){nativeHandler=fn;return {unsubscribe(){cancelled++}}}})},
@@ -27,14 +27,14 @@ function harness(slots=3,animation="slide"){
             nextZone:{run:fn=>fn()},countDownStart:5,isRTLLayout:false,tvMode:false,
             setupNotifier(ev){
                 if(ev.flip){this.flipToIcon='icon'+ev.selection;this.flipToMessage=String(ev.selection);flips.push(ev.selection)}
-                else{opened.push(ev.selection);this.notifierMessage=String(ev.selection);this.isOpen=true;if(!r.reuseSlot(this)){this.oscDisplayService.setNotificationStart();this.oscDisplayService.openNonInteractiveOSC()}r.prepareOpen(this);entryGeometry.push({selection:ev.selection,offset:props.get("--next-notifier-offset"),wasVisible:classes.has("notifier-open")});this.renderer.addClass(e,"notifier-open");r.opened(this,false)}
+                else{opened.push(ev.selection);this.notifierMessage=String(ev.selection);this.nextGpuCard=!!ev.nextGpu;this.nextGpuSubtext=ev.nextGpuAdapter||'';this.isOpen=true;if(!r.reuseSlot(this)){this.oscDisplayService.setNotificationStart();this.oscDisplayService.openNonInteractiveOSC()}r.prepareOpen(this);entryGeometry.push({selection:ev.selection,offset:props.get("--next-notifier-offset"),wasVisible:classes.has("notifier-open")});this.renderer.addClass(e,"notifier-open");r.opened(this,false)}
             },
             flip(){},getWidthOfText(){return 120},changeClass(){}};
         const sub=r.register(c);return {c,sub,props,classes,cardProps,contentProps,geometryReads,offsetWrites,endTransition(propertyName){for(const fn of [...transitionHandlers])fn({target:card,propertyName})}};
     }
     const cells=[slot(),slot(),slot()];
     function advance(ms){const end=now+ms;while(true){let best=null;for(const [id,t] of clock)if(t.time<=end&&(!best||t.time<best.t.time))best={id,t};if(!best)break;clock.delete(best.id);now=best.t.time;best.t.fn()}now=end}
-    return {resize:()=>resizeHandler?.(),apply:patch=>apply({...appearance,...patch}),r,cells,stat,opened,closed,flips,rects,slides,entryGeometry,advance,obs:(id,selection,extra={})=>obsHandler(JSON.stringify({eventId:id,selection,...extra})),native:selection=>nativeHandler({selection,thumb:'',alternateNotificationData:{useAlternativeMessage:0}}),gpu:(method,event)=>gpuHandlers[method](JSON.stringify({schemaVersion:1,exePath:gpuProfile.exePath,appliedUtc:new Date(now).toISOString(),windowStartUtc:new Date(now).toISOString(),...event})),allowed,stop:()=>cells.forEach(c=>c.sub.unsubscribe()),cancelled:()=>cancelled};
+    return {resize:(width)=>{if(width)win.innerWidth=width;resizeHandler?.()},apply:patch=>apply({...appearance,...patch}),r,cells,stat,opened,closed,flips,rects,slides,entryGeometry,advance,obs:(id,selection,extra={})=>obsHandler(JSON.stringify({eventId:id,selection,...extra})),native:selection=>nativeHandler({selection,thumb:'',alternateNotificationData:{useAlternativeMessage:0}}),gpu:(method,event)=>gpuHandlers[method](JSON.stringify({schemaVersion:1,exePath:gpuProfile.exePath,appliedUtc:new Date(now).toISOString(),windowStartUtc:new Date(now).toISOString(),...event})),allowed,stop:()=>cells.forEach(c=>c.sub.unsubscribe()),cancelled:()=>cancelled};
 }
 test('real OBS events are deduplicated, gated, and routed to actual native three slots with semantic updates',async()=>{
     const h=harness();h.obs('old','RECORD_STARTED');await flush();
@@ -529,4 +529,17 @@ test('GPU preference and observed runtime use distinct native cards, ignore dupl
  h.gpu('GpuPreferenceApplied',{eventId:'set2',isSystemDefault:true,adapterName:''});await flush();assert.deepEqual(h.opened,[109,110]);
  assert.equal(h.r.gpuPreferences.get().enabled,false);
  h.stop();
+});
+
+
+test('GPU native cards have event-driven old dynamic dimensions and cleanly restore normal slots',async()=>{
+ const h=harness(1,'switch');await flush();
+ h.gpu('GpuPreferenceApplied',{eventId:'wide',isSystemDefault:false,adapterName:'W'.repeat(100)});await flush();
+ assert.equal(h.cells[0].classes.has('next-notifier-gpu'),true);
+ assert.ok(parseInt(h.cells[0].props.get('--next-gpu-width'))>380);
+ h.resize(600);assert.equal(h.cells[0].props.get('--next-gpu-width'),'560px');
+ h.resize(1920);assert.ok(parseInt(h.cells[0].props.get('--next-gpu-width'))>380);
+ h.advance(1500);h.native(7);h.advance(2000);
+ assert.equal(h.cells[0].classes.has('next-notifier-gpu'),false);
+ assert.equal(h.cells[0].props.has('--next-gpu-width'),false);h.stop();
 });

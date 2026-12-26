@@ -147,6 +147,20 @@ module.exports=function(add,vendorText){
     add('native Notifications imports owned Customize Notifier item',
         'dependencies:[n.YU,n.Sq,n.bT,a.$,m.DJ,m.sA,m.UI,Qe.PW,se.BC,se.vS,Ve.P2,Z.So,Se.tG,Ce.nM,Be.D9,NextObsEntry,NextGpuNotifyEntry],styles:',
         'dependencies:[n.YU,n.Sq,n.bT,a.$,m.DJ,m.sA,m.UI,Qe.PW,se.BC,se.vS,Ve.P2,Z.So,Se.tG,Ce.nM,Be.D9,NextObsEntry,NextGpuNotifyEntry,NextNotifierEntry],styles:');
+    // Master-off leaves only the description; keep both owned routes in one
+    // bottom-aligned footer while the native notification list can grow/scroll.
+    const parentStyle=nativeStyle+
+        '[_nghost-%COMP%]{overflow-y:auto;overflow-x:hidden}'+
+        '[_nghost-%COMP%]>div.nv-hig[_ngcontent-%COMP%]{width:100%!important;max-width:none!important;align-self:stretch!important;min-height:100%!important;height:max-content!important;max-height:none!important;flex:none!important;box-sizing:border-box}'+
+        '[_nghost-%COMP%]>div.nv-hig[_ngcontent-%COMP%]>*{flex:0 0 auto!important;max-height:none!important;min-height:0!important;height:auto!important}'+
+        'igo-next-obs-entry[_ngcontent-%COMP%]{margin-top:auto;flex:0 0 auto!important}'+
+        'igo-next-notifier-entry[_ngcontent-%COMP%]{flex:0 0 auto!important}';
+    add('native Notifications footer anchors after flexible contents',JSON.stringify(nativeStyle),JSON.stringify(parentStyle));
+    // Both NVApp master-toggle descriptions use the original font-body2
+    // typography. Keep the TV/GFN responsive native rules and translated text.
+    add('native Notifications master description consistent body typography',
+        '["marginNotReq","true"],["fxFlex","grow"],[4,"ngFor","ngForOf"],[1,"font-color-secondary","notification-label"],[4,"ngIf"]',
+        '["marginNotReq","true"],["fxFlex","grow"],[4,"ngFor","ngForOf"],[1,"font-color-secondary","notification-label","font-body2"],[4,"ngIf"]');
     add('native Customize Notifier settings child route',
         '{path:"obs",component:NextObsSettingsPage,data:{level:3}},{path:"shortcuts",component:qn,data:{level:2}}',
         '{path:"obs",component:NextObsSettingsPage,data:{level:3}},{path:"customize-notifier",component:NextCustomizeNotifierPage,data:{level:3}},{path:"shortcuts",component:qn,data:{level:2}}');

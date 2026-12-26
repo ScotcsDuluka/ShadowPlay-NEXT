@@ -250,3 +250,24 @@ test('EXE PNG only, including valid high-resolution icons over old size limit; n
     assert.equal(page.safeIcon({iconDataUri:'data:image/svg+xml;base64,AAAA'}),false);
     page.clearProfile();assert.equal(page.selectedIcon,null);page.stopProfiles();
 });
+test('restart prompt only after changing a saved preference while exact profile is running',async()=>{
+    for(const scenario of [{running:false,confirm:false,change:true,prompt:0,restart:0},{running:true,confirm:false,change:true,prompt:1,restart:0},{running:true,confirm:true,change:true,prompt:1,restart:1},{running:true,confirm:true,change:false,prompt:0,restart:0}]){
+        let prompts=0;
+        const {page,calls,init}=mock(route=>{
+            if(route==='manager')return manager;
+            if(route==='profiles/save')return {saved:true};
+            if(route==='preference/apply')return {applied:true,message:'Saved.'};
+            if(route==='running-profile-paths')return {paths:scenario.running?[oldPath]:[otherPath]};
+            if(route==='restart')return {restarted:true,oldPid:100,newPid:101};
+            throw Error(route);
+        });
+        await init;page.offerRestart=async name=>{assert.equal(name,'Old Game');prompts++;return scenario.confirm};
+        if(scenario.change)page.selectAdapter(2);
+        await page.apply();
+        assert.equal(prompts,scenario.prompt);
+        assert.equal(calls.filter(c=>c.route==='restart').length,scenario.restart);
+        if(scenario.restart)assert.deepEqual(calls.find(c=>c.route==='restart').body,{exePath:oldPath,confirmed:true});
+        assert.equal(calls.filter(c=>c.route==='running-profile-paths').length,scenario.change?1:0);
+        page.stopProfiles();
+    }
+});

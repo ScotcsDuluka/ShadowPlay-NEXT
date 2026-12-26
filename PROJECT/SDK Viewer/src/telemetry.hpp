@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <powrprof.h>
 #include "windows_gpu.hpp"
+#include "cpu_metrics.hpp"
 #pragma comment(lib,"PowrProf.lib")
 namespace viewer {
 using namespace next_stats;
@@ -52,10 +53,14 @@ class Sampler {
     detail::GamePacket last{};
     Nvidia cards;
     WindowsGpu windows;
+    CpuMetrics cpuMetrics;
+    CpuOutput cpuOutput;
     uint64_t previousTotal=0, previousIdle=0;
     static uint64_t ticks(FILETIME t){ return (uint64_t(t.dwHighDateTime)<<32)|t.dwLowDateTime; }
 public:
-    explicit Sampler(bool enableNvml=true):cards(enableNvml){}
+    CpuSnapshot cpu{};
+    bool loaded()const{return cpuMetrics.loaded();}
+    explicit Sampler(bool enableNvml=true,const wchar_t* path=nullptr,bool wmi=false):cards(enableNvml),cpuMetrics(path,wmi){}
     Snapshot sample(){
         Snapshot s;
         FILETIME idle,kernel,user;
@@ -79,6 +84,8 @@ public:
             if(clocks.front().maxMHz) s.mhz=float(clocks.front().maxMHz);
         }
 
+        cpu=cpuMetrics.sample(GetTickCount64(),s.mhz);
+        cpuOutput.write(cpu);
         windows.collect(s,cards);
         game.read(last);
         s.tick=GetTickCount64();

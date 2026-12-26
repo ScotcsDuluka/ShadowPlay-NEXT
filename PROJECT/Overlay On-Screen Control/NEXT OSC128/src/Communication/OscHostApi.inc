@@ -855,7 +855,10 @@ static void HandleOscQuery(const std::string& req, bool persistent,
             std::lock_guard<std::mutex> lock(g_ui_rects_mutex);
             g_ui_rects.clear();
         }
+        // Panel close is not a passive surface lifetime event.
+#ifndef SHADOWPLAY_CBT1
         ClearNotifierRects();
+#endif
         // [P1#1 Copilot] ส่งแค่ intent — สถานะให้ UI thread (WM_OSC_VIS) เป็นผู้เขียน
 #ifdef SHADOWPLAY_CBT1
         if (g_game_focused.load(std::memory_order_acquire)) {
@@ -876,6 +879,13 @@ static void HandleOscQuery(const std::string& req, bool persistent,
             Log("[ui] SET_DISPLAY_RECTS payload: " + req.substr(0, 300));
         }
         ParseDisplayRects(req);
+        reply("{}");
+        return;
+    }
+    if (cmd == "QUERY_OSC_SET_OSD_VISIBLE") {
+        if (req.find("\"visible\":true") != std::string::npos) SetOsdVisibility(true);
+        else if (req.find("\"visible\":false") != std::string::npos) SetOsdVisibility(false);
+        else { reply("{\"error\":\"visible must be a boolean\"}"); return; }
         reply("{}");
         return;
     }

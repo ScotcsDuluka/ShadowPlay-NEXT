@@ -29,7 +29,7 @@ module.exports=function(add){
         'DOMRect.fromRect({x:1920-st,y:90,width:st,height:this.tvMode?309:240});if(!(this.nextManaged&&window.__nextNativeNotifier.reuseSlot(this))){this.oscDisplayService.setNotificationStart();this.oscDisplayService.openNonInteractiveOSC()}const Sr=this.getWidthOfText');
     add('native notifier lays out the final visual slot before slide entry',
         'this.changeClass(Sr>(this.tvMode?500:525)?"tall":Sr>(this.tvMode?250:290)?"large":"small"),this.renderer.addClass(this.el.nativeElement,this.isRTLLayout?"notifier-open-rtl":"notifier-open");const Ir',
-        'this.changeClass(Sr>(this.tvMode?500:525)?"tall":Sr>(this.tvMode?250:290)?"large":"small");if(this.nextManaged)window.__nextNativeNotifier.prepareOpen(this);this.renderer.addClass(this.el.nativeElement,this.isRTLLayout?"notifier-open-rtl":"notifier-open");const Ir');
+        'this.changeClass(this.nextGpuCard?"small":Sr>(this.tvMode?500:525)?"tall":Sr>(this.tvMode?250:290)?"large":"small");if(this.nextManaged)window.__nextNativeNotifier.prepareOpen(this);this.renderer.addClass(this.el.nativeElement,this.isRTLLayout?"notifier-open-rtl":"notifier-open");const Ir');
     add('native notifier scheduler owns exactly one expiry per real cell',
         'this.renderer.addClass(this.el.nativeElement,this.isRTLLayout?"notifier-open-rtl":"notifier-open");const Ir=(0,Bs.Y)(1e3).subscribe',
         'this.renderer.addClass(this.el.nativeElement,this.isRTLLayout?"notifier-open-rtl":"notifier-open");if(this.nextManaged){window.__nextNativeNotifier.opened(this,ae);return;}const Ir=(0,Bs.Y)(1e3).subscribe');
@@ -39,6 +39,20 @@ module.exports=function(add){
     add('native notifier clone catalog entry, ignore unknown selection',
         'setupNotifier(ae){const st=(0,Va.find)(La,Sr=>Sr.id===ae.selection);',
         'setupNotifier(ae){const nextSource=(0,Va.find)(La,Sr=>Sr.id===ae.selection);if(!nextSource)return;const st={...nextSource};');
+    // GPU-only native title/subtitle: preserve the ordinary card and translate
+    // exactly the retired adapter strings. Program and adapter names are data,
+    // not translation keys (except the explicit default-unavailable subtitle).
+    add('native GPU card selects old localized title and actual adapter subtitle',
+        'const Gi=this.translateService.instant(this.pickAlternateMessages(ae.alternateNotificationData.useAlternativeMessage,st),{arg1:Ct,arg2:$n});if(ae.flip)',
+        'this.nextGpuCard=!!(this.nextManaged&&ae.nextGpu&&(ae.selection===109||ae.selection===110));this.nextGpuSubtext=this.nextGpuCard?(ae.nextGpuDefault&&!ae.nextGpuAdapter?this.translateService.instant("nextGameProfiles.notifierSystemDefaultUnavailable"):ae.nextGpuAdapter||ae.arg2):"";const Gi=this.nextGpuCard?this.translateService.instant(ae.selection===110?"nextGameProfiles.notifierRuntime":ae.nextGpuDefault?"nextGameProfiles.notifierDefault":"nextGameProfiles.notifierPreference",{arg1:ae.arg1,arg2:"GPU"}):this.translateService.instant(this.pickAlternateMessages(ae.alternateNotificationData.useAlternativeMessage,st),{arg1:Ct,arg2:$n});if(ae.flip)');
+    const templateAnchor='selectors:[["nv-osc-notifier"]],decls:7,vars:13,consts:';
+    add('native GPU subtitle compiler metadata',templateAnchor,templateAnchor.replace('decls:7,vars:13','decls:8,vars:14'));
+    add('native GPU subtitle template and conditional class','["fxFlex","none",1,"notifier-icon",3,"src"],[3,"svgIcon"]],template:function(st,Ct){1&st&&(c.j41(0,"div",0)(1,"div",1)(2,"div",2)',
+        '["fxFlex","none",1,"notifier-icon",3,"src"],[3,"svgIcon"],["class","next-gpu-subtext",4,"ngIf"],[1,"next-gpu-subtext",3,"title"]],template:function(st,Ct){1&st&&(c.j41(0,"div",0)(1,"div",1)(2,"div",2)');
+    add('native GPU subtitle only in GPU mode','c.j41(5,"div",5),c.EFF(6),c.k0s()()()),2&st&&(c.Y8G("ngClass",c.l_i(8,qs,Ct.rtxHdrMode,Ct.nativeHdrMode)),c.R7$(),c.Y8G("ngClass",c.eq3(11,ks,Ct.notifierWordBreak))',
+        'c.j41(5,"div",5),c.EFF(6),c.DNE(7,function NextGpuSubtitle(st){1&st&&(c.j41(0,"span",9),c.EFF(1),c.k0s()),2&st&&(()=>{const next=c.XpG();c.Y8G("title",next.nextGpuSubtext);c.R7$();c.JRh(next.nextGpuSubtext)})()},2,2,"span",8),c.k0s()()()),2&st&&(c.Y8G("ngClass",c.l_i(9,qs,Ct.rtxHdrMode,Ct.nativeHdrMode)),c.R7$(),c.Y8G("ngClass",c.eq3(12,ks,Ct.notifierWordBreak))');
+    add('native GPU subtitle visibility binding','c.R7$(2),c.JRh(Ct.notifierMessage))},dependencies:[I.YU,I.bT,V.DJ,V.sA,V.UI,T.PW,E.An]',
+        'c.R7$(2),c.JRh(Ct.notifierMessage),c.R7$(),c.Y8G("ngIf",Ct.nextGpuCard))},dependencies:[I.YU,I.bT,V.DJ,V.sA,V.UI,T.PW,E.An]');
     const record='{id:r.EdA.RecordStopped,icon:"record",iconColor:"icon-normal",message:"notification.ManualRecordStopped"}';
     // Genuine OBS-only events absent from the old GFE catalog are explicit local
     // definitions using the native icons/labels, never conflated with GFN.
@@ -72,7 +86,14 @@ for(const [name,anchor] of [
         '.next-notifier-custom-primary[_nghost-%COMP%] > .notifier-black[_ngcontent-%COMP%]{background-color:var(--next-notifier-primary)!important}'+
         '.next-notifier-custom-secondary[_nghost-%COMP%] > .notifier-black[_ngcontent-%COMP%]{border-left-color:var(--next-notifier-secondary)!important;border-right-color:var(--next-notifier-secondary)!important}'+
         '.next-notifier-custom-text[_nghost-%COMP%] .notifier-text[_ngcontent-%COMP%]{color:var(--next-notifier-text)!important}'+
-        '.next-notifier-custom-icon[_nghost-%COMP%] mat-icon[_ngcontent-%COMP%]{color:var(--next-notifier-icon)!important}');
+        '.next-notifier-custom-icon[_nghost-%COMP%] mat-icon[_ngcontent-%COMP%]{color:var(--next-notifier-icon)!important}'+
+        '.next-notifier-gpu[_nghost-%COMP%] > .notifier-black[_ngcontent-%COMP%]{width:var(--next-gpu-width,380px);height:90px;top:calc(105px + var(--next-notifier-offset,0px))}'+
+        '.isLtr.next-notifier-gpu[_nghost-%COMP%]:not(.notifier-open) > .notifier-black[_ngcontent-%COMP%],.isLtr .next-notifier-gpu[_nghost-%COMP%]:not(.notifier-open) > .notifier-black[_ngcontent-%COMP%]{right:calc(-1 * var(--next-gpu-width,380px) - 30px);border-left-width:var(--next-gpu-width,380px)}'+
+        '.isRtl.next-notifier-gpu[_nghost-%COMP%]:not(.notifier-open-rtl) > .notifier-black[_ngcontent-%COMP%],.isRtl .next-notifier-gpu[_nghost-%COMP%]:not(.notifier-open-rtl) > .notifier-black[_ngcontent-%COMP%]{left:calc(-1 * var(--next-gpu-width,380px) - 30px);border-right-width:var(--next-gpu-width,380px)}'+
+        '.next-notifier-gpu[_nghost-%COMP%] .notifier-icon-container[_ngcontent-%COMP%]{width:56px;height:56px;margin:0 16px}'+
+        '.next-notifier-gpu[_nghost-%COMP%] .notifier-icon[_ngcontent-%COMP%]{width:56px;height:56px;object-fit:contain;font-size:56px}'+
+        '.next-notifier-gpu[_nghost-%COMP%] .notifier-text[_ngcontent-%COMP%]{box-sizing:border-box;min-width:0;flex:1;width:auto;font-family:Segoe UI,sans-serif;font-size:16px;line-height:1.2;font-weight:400;overflow:hidden;display:block;white-space:nowrap;text-overflow:ellipsis}'+
+        '.next-notifier-gpu[_nghost-%COMP%] .next-gpu-subtext[_ngcontent-%COMP%]{display:block;font-size:14px;line-height:1.35;font-weight:400;margin-top:2px;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}');
 for(const side of ['right','left']){
         const closed='transition:'+side+' .25s cubic-bezier(.4,0,1,1) .25s,border-'+(side==='right'?'left':'right')+'-width .25s cubic-bezier(.4,0,1,1) 0s;';
         add('native notifier '+side+' preserves independent slot glide during normal exit',closed,closed.slice(0,-1)+',top .25s cubic-bezier(0,0,.2,1);');

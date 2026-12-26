@@ -93,6 +93,106 @@ fn decode(b: &[u8; LEN], now: u64) -> Option<Value> {
     Some(out)
 }
 
+const CPU_LEN: usize = 1696;
+fn merge_cpu(out: &mut Value, b: &[u8; CPU_LEN], now: u64) {
+    let word = |i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
+    let tick = u64::from_le_bytes(b[..8].try_into().unwrap());
+    if tick == 0
+        || tick > now
+        || now - tick > 1800
+        || word(8) != 1
+        || word(56) > 128
+        || word(56) > word(16)
+        || word(16) > 4096
+        || word(12) > word(16)
+    {
+        return;
+    }
+    for (key, i) in [
+        ("cpuCores", 12),
+        ("cpuThreads", 16),
+        ("cpuSockets", 20),
+        ("cpuL2KiB", 24),
+        ("cpuL3KiB", 28),
+    ] {
+        if word(i) > 0 {
+            out[key] = json!(word(i));
+        }
+    }
+    let model = String::from_utf8_lossy(b[64..160].split(|x| *x == 0).next().unwrap());
+    if !model.is_empty() {
+        out["cpuModel"] = json!(model);
+    }
+    if let Some(v) = match word(60) {
+        1 => Some("Intel"),
+        2 => Some("AMD"),
+        _ => None,
+    } {
+        out["cpuManufacturer"] = json!(v);
+    }
+    let metric = |i, max| {
+        let v = f32::from_bits(word(i));
+        (v.is_finite() && v >= 0. && v <= max).then_some(v)
+    };
+    for (key, i, max) in [
+        ("cpuBaseClock", 32, 100000.),
+        ("cpuTemp", 36, 160.),
+        ("cpuPower", 40, 5000.),
+        ("cpuVoltage", 44, 3.),
+        ("cpuFanRpm", 48, 60000.),
+    ] {
+        if i != 32 && !(1..=3).contains(&word(52)) {
+            continue;
+        }
+        if let Some(v) = metric(i, max) {
+            if v > 0. || (i != 44 && i != 32) {
+                out[key] = json!(v);
+            }
+        }
+    }
+    let mut rows = Vec::new();
+    for n in 0..word(56) as usize {
+        let i = 160 + n * 12;
+        let mut row = json!({"group":word(i)&65535,"index":b[i+2]});
+        if b[i + 3] != 255 {
+            row["core"] = json!(b[i + 3]);
+        }
+        let busy = metric(i + 4, 100.);
+        let mhz = metric(i + 8, 100000.).filter(|v| *v > 0.);
+        if let Some(v) = busy {
+            row["busy"] = json!(v);
+        }
+        if let Some(v) = mhz {
+            row["activeMHz"] = json!(v);
+        }
+        if let (Some(u), Some(f)) = (busy, mhz) {
+            row["effectiveMHz"] = json!(u * f / 100.);
+        }
+        rows.push(row);
+    }
+    if !rows.is_empty() && rows.len() == word(16) as usize {
+        let sum: Option<f64> = rows.iter().map(|row| row["effectiveMHz"].as_f64()).sum();
+        if let Some(sum) = sum {
+            out["cpuEffectiveMHz"] = json!(sum / rows.len() as f64);
+        }
+    }
+    out["cpuLogical"] = json!(rows);
+}
+
+#[test]
+fn cpu_expiry() {
+    let mut b = [0u8; CPU_LEN];
+    b[0] = 1;
+    b[8] = 1;
+    b[16] = 2;
+    for now in [0, 1801, 1802] {
+        let mut s = json!({});
+        merge_cpu(&mut s, &b, now);
+        assert_eq!(s.get("cpuThreads").is_some(), now == 1801);
+        assert!(s.get("cpuTemp").is_none());
+    }
+}
+
 #[cfg(windows)]
 mod local {
     use super::*;
@@ -117,11 +217,11 @@ mod local {
         fn CloseHandle(handle: Handle) -> i32;
         fn GetTickCount64() -> u64;
     }
-    fn current() -> Option<Value> {
-        let mut buf = [0u8; LEN];
-        // Request exactly LEN bytes. Only copy while holding the producer mutex.
+    fn channel<const N: usize>(guard: &[u8], name: &[u8]) -> Option<[u8; N]> {
+        let mut buf = [0u8; N];
+        // Request exactly N bytes. Only copy while holding the producer mutex.
         unsafe {
-            let lock = OpenMutexA(0x100001, 0, b"Local\\Duluka.NEXT.Stats.1.lock\0".as_ptr());
+            let lock = OpenMutexA(0x100001, 0, guard.as_ptr());
             if lock.is_null() {
                 return None;
             }
@@ -129,12 +229,12 @@ mod local {
                 CloseHandle(lock);
                 return None;
             }
-            let mapping = OpenFileMappingA(4, 0, b"Local\\Duluka.NEXT.Stats.1\0".as_ptr());
+            let mapping = OpenFileMappingA(4, 0, name.as_ptr());
             let mut ok = false;
             if !mapping.is_null() {
-                let view = MapViewOfFile(mapping, 4, 0, 0, LEN);
+                let view = MapViewOfFile(mapping, 4, 0, 0, N);
                 if !view.is_null() {
-                    ptr::copy_nonoverlapping(view, buf.as_mut_ptr(), LEN);
+                    ptr::copy_nonoverlapping(view, buf.as_mut_ptr(), N);
                     UnmapViewOfFile(view);
                     ok = true;
                 }
@@ -145,8 +245,22 @@ mod local {
             if !ok {
                 return None;
             }
-            decode(&buf, GetTickCount64())
+            Some(buf)
         }
+    }
+    fn current() -> Option<Value> {
+        let stats = channel(
+            b"Local\\Duluka.NEXT.Stats.1.lock\0",
+            b"Local\\Duluka.NEXT.Stats.1\0",
+        )?;
+        let mut out = decode(&stats, unsafe { GetTickCount64() })?;
+        if let Some(cpu) = channel(
+            b"Local\\Duluka.NEXT.Cpu.1.lock\0",
+            b"Local\\Duluka.NEXT.Cpu.1\0",
+        ) {
+            merge_cpu(&mut out, &cpu, unsafe { GetTickCount64() });
+        }
+        Some(out)
     }
     fn renew() {
         unsafe {
@@ -275,6 +389,7 @@ mod tests {
             s = read();
         }
         println!("Live hardware, test publisher: {s}");
+        assert!(s["cpuLogical"][0]["busy"].is_number());
         assert!(s["cpuUtil"].is_number() && s["ramTotalMiB"].as_f64().unwrap() > 0.);
         assert_eq!(s["fps"], 121.);
         assert_eq!(s["fps1pc"], 85.);

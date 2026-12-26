@@ -3,6 +3,8 @@
 mod hotkeys;
 mod language;
 mod theme;
+#[path = "../../NEXT Worker/src/game_profiles.rs"]
+mod next_worker;
 use next_overlay_backend::{default_data_path, OverlayDataStore, StoreError};
 use serde_json::{json, Value};
 use std::{
@@ -93,9 +95,11 @@ struct RuntimeState {
     open_share: bool,
     panel_owned: bool,
     pending_panel: Option<(String, std::time::Instant)>,
+    game_profiles: next_worker::Worker,
     theme: theme::Session,
     hotkey_epoch: u64,
     hotkey_capture: Option<hotkeys::CaptureLease>,
+    picker_modal: bool,
     hotkey_monitor_sequences: std::collections::HashMap<String, (u64, std::time::Instant)>,
     events: VecDeque<Value>,
     next_event_id: u64,
@@ -105,6 +109,28 @@ struct RuntimeState {
 struct SharedState {
     runtime: Mutex<RuntimeState>,
     changed: Condvar,
+}
+
+// Native file picker owns an independent transient lock. It is not the
+// shortcut-editor lease and does not change persisted hotkey preferences.
+struct PickerModalGuard(Arc<SharedState>);
+impl PickerModalGuard {
+    fn begin(state: &Arc<SharedState>)->Option<Self> {
+        let mut rt=state.runtime.lock().ok()?;
+        if rt.picker_modal {return None}
+        rt.picker_modal=true;
+        rt.hotkey_epoch=rt.hotkey_epoch.wrapping_add(1);
+        state.changed.notify_all();
+        Some(Self(state.clone()))
+    }
+}
+impl Drop for PickerModalGuard {
+    fn drop(&mut self){
+        let mut rt=self.0.runtime.lock().unwrap_or_else(|e|e.into_inner());
+        rt.picker_modal=false;
+        rt.hotkey_epoch=rt.hotkey_epoch.wrapping_add(1);
+        self.0.changed.notify_all();
+    }
 }
 
 enum RequestError {
@@ -128,8 +154,10 @@ fn run() -> io::Result<()> {
         open_share: false,
         panel_owned: false,
         pending_panel: None,
+        game_profiles: next_worker::Worker::new(),
         theme: theme::Session::default(),
         hotkey_capture: None,
+        picker_modal: false,
         hotkey_monitor_sequences: std::collections::HashMap::new(),
         hotkey_epoch: SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -174,6 +202,21 @@ fn handle_connection(mut stream: TcpStream, state: Arc<SharedState>) -> io::Resu
     };
 
     let path = request.path.split('?').next().unwrap_or("");
+    if path.starts_with(next_worker::INTERNAL_PREFIX) {
+        let worker = {
+            let runtime = state.runtime.lock().map_err(|_| io::Error::other("Overlay Backend state lock is poisoned"))?;
+            if !control_token_matches(&runtime,&request) {return send_json(&mut stream,403,json!({"error":"control_denied"}));}
+            runtime.game_profiles.clone()
+        };
+        if request.path=="/v1/internal/game-profiles/file-picker/executable" && request.method=="GET" && request.body.is_empty(){
+            let Some(_picker_guard)=PickerModalGuard::begin(&state) else {return send_json(&mut stream,409,json!({"error":"file_picker_already_open"}));};
+            let (status,value)=worker.handle(&request.method,&request.path,&request.body);
+            drop(_picker_guard);
+            return send_json(&mut stream,status,value);
+        }
+        let (status,value)=worker.handle(&request.method,&request.path,&request.body);
+        return send_json(&mut stream,status,value);
+    }
     match (request.method.as_str(), path) {
         ("GET", "/health") => send_json(
             &mut stream,
@@ -480,7 +523,7 @@ fn control_token_matches(runtime: &RuntimeState, request: &Request) -> bool {
 }
 
 fn hotkeys_enabled(runtime: &RuntimeState) -> Option<bool> {
-    if hotkeys::suspended(runtime) {
+    if runtime.picker_modal || hotkeys::suspended(runtime) {
         return Some(false);
     }
     let snapshot = runtime.store.snapshot();
@@ -514,6 +557,9 @@ fn push_event(
 }
 
 fn publish_open_share_event(runtime: &mut RuntimeState, message: &str) -> io::Result<()> {
+    // Only a genuine closed -> open or adopted specialist page warms the cache.
+    // Persistent Statistics/Notifier visibility is independent of this main-menu state.
+    if runtime.open_share && matches!(message, "open" | "adopt") {runtime.game_profiles.opened();}
     push_event(
         runtime,
         "ShareServer",
@@ -1119,8 +1165,10 @@ mod tests {
                     open_share: false,
                     panel_owned: false,
                     pending_panel: None,
+        game_profiles: next_worker::Worker::new(),
                     theme: theme::Session::default(),
                     hotkey_capture: None,
+        picker_modal: false,
                     hotkey_monitor_sequences: std::collections::HashMap::new(),
                     hotkey_epoch: 0x1234,
                     events: VecDeque::new(),
@@ -1782,6 +1830,18 @@ mod tests {
         );
         drop(state);
         fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn modal_picker_disarms_and_restores_hotkeys_independent_of_editor_lease(){
+        let (state,dir)=test_state();
+        let before=hotkey_snapshot(&state);assert_eq!(before["enabled"],true);
+        let guard=PickerModalGuard::begin(&state).unwrap();
+        assert!(PickerModalGuard::begin(&state).is_none());
+        let paused=hotkey_snapshot(&state);assert_eq!(paused["enabled"],false);assert_ne!(paused["cursor"],before["cursor"]);
+        let response=send_request(state.clone(),&format!("POST /?hk=FPS HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nX-SPN-Overlay-Control: {}\r\nContent-Length: 0\r\n\r\n","a".repeat(64)));
+        assert_eq!(response_status(&response),"409");
+        drop(guard);let resumed=hotkey_snapshot(&state);assert_eq!(resumed["enabled"],true);assert_ne!(paused["cursor"],resumed["cursor"]);
+        drop(state);fs::remove_dir_all(dir).unwrap();
     }
     #[test]
     fn keyboard_capture_lease_expires_and_explicit_close_releases() {

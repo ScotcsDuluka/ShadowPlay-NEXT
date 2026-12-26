@@ -92,6 +92,12 @@ require('./native-flex-layout-optimization.cjs')(add);
 // The native default is already off, but it restores a previously visible HUD
 // from persisted PerfMon data at startup. Keep the menu/provider available;
 // only suppress that initial restore in local DEV, so explicit toggles still work.
+ // The native 500ms throttle discards legitimate distinct Alt+R presses.
+ // The SPHelper already suppresses key-repeat and the event stream deduplicates
+ // event IDs. Only Statistics toggle must preserve each delivered intent.
+ add('native Statistics hotkey consumes each discrete press',
+     'registerHotkey(Z,Se){this.hotkeyService.listen(Z).pipe((0,a.c)(this.throttleDuration)).subscribe(()=>{Se()})}',
+     'registerHotkey(Z,Se){const e=this.hotkeyService.listen(Z);(Z===U.g8.PMOCOverlay?e:e.pipe((0,a.c)(this.throttleDuration))).subscribe(()=>{Se()})}');
 add('DEV Statistics HUD starts OFF without disabling menu',
     'this.perfmonData.isPerfOverlayVisible&&(this.perfmonData.isPerfOverlayVisible=!1,this.togglePerfOverlay(!0,!1)),setTimeout',
     '(window.__CRIMSON_CONFIG__?.nativeUiPlayground===!0?(this.isPerfOverlayEnabled=!1,this.perfmonData.isPerfOverlayVisible=!1,this.perfOverlayVisibilityChanged$.next(!1)):this.perfmonData.isPerfOverlayVisible&&(this.perfmonData.isPerfOverlayVisible=!1,this.togglePerfOverlay(!0,!1))),setTimeout');
@@ -119,7 +125,7 @@ add('local main menu performance visibility',
     'f.Y8G("ngIf",gn.isPerformanceAvailable||'+local('gn')+')');
 add('local photo highlights and game filter visibility',
     'f.Y8G("ngIf",Pt.photoMode),f.R7$(),f.Y8G("ngIf",Pt.isNgxAvailable),f.R7$(),f.Y8G("ngIf",Pt.isGalleryEnabled&&!Pt.isGfn),f.R7$(),f.Y8G("ngIf",Pt.gameFilter)',
-    'f.Y8G("ngIf",Pt.photoMode||'+local('Pt')+'),f.R7$(),f.Y8G("ngIf",Pt.isNgxAvailable||('+playground+'&&!Pt.isGfn)),f.R7$(),f.Y8G("ngIf",(Pt.isGalleryEnabled||'+local('Pt')+'||'+playground+')&&!Pt.isGfn),f.R7$(),f.Y8G("ngIf",Pt.isGfn&&Pt.gameFilter)');
+    'f.Y8G("ngIf",Pt.photoMode||'+local('Pt')+'),f.R7$(),f.Y8G("ngIf",Pt.isNgxAvailable||('+playground+'&&!Pt.isGfn)),f.R7$(),f.Y8G("ngIf",(Pt.isGalleryEnabled||'+local('Pt')+'||'+playground+')&&!Pt.isGfn),f.R7$(),f.Y8G("ngIf",Pt.gameFilter||'+localGameFilter('Pt')+')');
 add('native settings capture and gallery navigation visibility',
     'this.shadowPlayEnable=this.featureSupportService.isShadowPlayEnabled(),this.galleryEnabled=this.featureSupportService.isGalleryEnabled()',
     'this.shadowPlayEnable=this.featureSupportService.isShadowPlayEnabled()||'+localSettings+',this.galleryEnabled=this.featureSupportService.isGalleryEnabled()||'+localSettings);
@@ -208,16 +214,6 @@ require('./native-local-unavailable-pages.cjs')(add,playground);
 add('native main menu vertical scroll with fixed app bar',
     '[_nghost-%COMP%]{flex:1;position:absolute;width:100%;height:100%;box-sizing:border-box}.gallery-container[_ngcontent-%COMP%]',
     '[_nghost-%COMP%]{flex:1;position:absolute;width:100%;height:100%;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain}[_nghost-%COMP%]>div[_ngcontent-%COMP%]:first-child{min-width:0;align-self:flex-start;height:max-content!important;min-height:100%!important}[_nghost-%COMP%]>div[_ngcontent-%COMP%]:first-child>div[fxflex]{flex:0 0 auto!important;max-height:none!important}[_nghost-%COMP%]>div[_ngcontent-%COMP%]:first-child>nv-divider[_ngcontent-%COMP%]{margin-top:auto!important}.gallery-container[_ngcontent-%COMP%]');
-// Local Game Filter moves to the bottom native group above G-Assist.
-const nextFilterStart=output.indexOf('function Xt(bt,bn){if(1&bt){const Pt=f.RV6();f.qex(0),f.DNE(1,ht,1,0,"div",18),f.j41(2,"nv-item-button",37)');
-const nextFilterEnd=output.indexOf('function Ht(bt,bn){',nextFilterStart);
-if(nextFilterStart<0||nextFilterEnd<=nextFilterStart)throw Error('Local Game Filter template not found');
-const nextFilterRaw=output.slice(nextFilterStart,nextFilterEnd);
-const nextFilterRow=nextFilterRaw.replace('function Xt(','function NextLocalFilterRow(').replaceAll('f.XpG(2)','f.XpG()');
-add('native local Game Filter bottom row template',nextFilterRaw,nextFilterRaw+nextFilterRow);
-add('native main menu bottom Game Filter declaration','decls:19,vars:14,consts:[["tc",""]','decls:20,vars:15,consts:[["tc",""]');
-add('native main menu Game Filter before G Assist','f.nrm(10,"nv-divider",7),f.DNE(11,Ae,2,10,"nv-main-menu-item",8)','f.nrm(10,"nv-divider",7),f.DNE(19,NextLocalFilterRow,3,6,"ng-container",3)(11,Ae,2,10,"nv-main-menu-item",8)');
-add('native local Game Filter bottom visibility','f.R7$(3),f.Y8G("ngIf",!gn.isGfn))},dependencies:[n.YU,n.bT,N.DJ,N.UI,L.PW,E.$,g.j,R.X,B.I,X.P2,H.tG,Me,G]','f.R7$(3),f.Y8G("ngIf",!gn.isGfn),f.R7$(),f.Y8G("ngIf",!gn.isGfn&&(gn.gameFilter||'+localGameFilter('gn')+')))},dependencies:[n.YU,n.bT,N.DJ,N.UI,L.PW,E.$,g.j,R.X,B.I,X.P2,H.tG,Me,G]');
 // Ensure both the generated and the Rust-applied bytes are deterministic.
 // The native Instant Replay page is a lazy chunk; pin and transform only its actual unsupported toggle.
 const replayFile = '832.bd2a3a59d362eb64.js';

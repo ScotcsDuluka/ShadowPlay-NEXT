@@ -1,4 +1,8 @@
 #include "telemetry.hpp"
+#include "../include/next_interval.hpp"
+#include <atomic>
+#include <shellapi.h>
+#pragma comment(lib,"shell32.lib")
 #include <dwmapi.h>
 #include <string>
 #include <cstdio>
@@ -13,8 +17,29 @@ constexpr int width=400;
 constexpr COLORREF bg=RGB(17,20,24), ink=RGB(244,247,249), muted=RGB(163,175,185),
     green=RGB(159,232,80), line=RGB(47,54,62), cyan=RGB(109,212,235);
 Snapshot data;
-Sampler* sampler;
-Output* output;
+CpuSnapshot cpu;
+bool details=false, cores=false;
+unsigned page=0;
+std::atomic<DWORD> interval{500};
+struct Schedule {
+    HANDLE handles[5]{};
+    Schedule(){
+        for(unsigned i=0;i<4;i++)handles[i+1]=CreateEventW(nullptr,FALSE,FALSE,intervalEvents[i]);
+    }
+    ~Schedule(){for(unsigned i=1;i<5;i++)if(handles[i])CloseHandle(handles[i]);}
+    bool wait(HANDLE end,ULONGLONG start){
+        handles[0]=end;
+        DWORD ms=interval.load();
+        auto elapsed=GetTickCount64()-start;
+        DWORD result=WaitForMultipleObjects(5,handles,FALSE,elapsed<ms?ms-DWORD(elapsed):1);
+        if(result>=1 && result<=4)interval=intervals[result-1];
+        return result==WAIT_TIMEOUT || (result>=1 && result<=4);
+    }
+};
+std::mutex sampleMutex;
+Snapshot pending;
+CpuSnapshot pendingCpu;
+
 unsigned selected=0;
 bool pinned=false;
 int dpi=96;
@@ -37,7 +62,7 @@ wstring wide(const char* source){
     return text;
 }
 bool sharedRow(){return data.gpu[selected].sharedTotalMiB>0;}
-int height(){return 441+(sharedRow()?27:0)+(data.game.pid && data.game.data.label[0]?34:0);}
+int height(){return details?468:441+(sharedRow()?27:0)+(data.game.pid && data.game.data.label[0]?34:0);}
 void resize(HWND window){
     RECT r{0,0,px(width),px(height())};
     AdjustWindowRectExForDpi(&r,DWORD(GetWindowLongPtrW(window,GWL_STYLE)),FALSE,0,dpi);
@@ -53,8 +78,7 @@ void setFonts(int newDpi){
 }
 void update(HWND window){
     int prior=height();
-    data=sampler->sample();
-    output->write(data);
+    {std::lock_guard<std::mutex> guard(sampleMutex);data=pending;cpu=pendingCpu;}
     if(selected>=data.count) selected=0;
     auto push=[](auto& history,float v){
         std::move(history.begin()+1,history.end(),history.begin());
@@ -90,8 +114,36 @@ void paint(HWND window){
     };
     fill(0,0,width,height(),bg);
     fill(18,21,6,6,green);
-    text(32,12,200,L"LIVE   /   PERFORMANCE",0,green);
+    text(32,12,128,details?L"<  Dashboard":L"CPU details  >",0,green);
+    text(160,12,74,std::to_wstring(interval.load())+L" ms",0,cyan,true);
     text(240,12,142,pinned?L"Unpin":L"Always on top",0,pinned?green:muted,true);
+    if(details){
+        auto count=[](unsigned v)->wstring{return v?std::to_wstring(v):L"N/A";};
+        text(18,43,364,cpu.name[0]?wide(cpu.name):L"N/A",1);
+        wstring vendor=cpu.vendor==1?L"Intel":cpu.vendor==2?L"AMD":L"N/A";
+        text(18,70,364,vendor+L"    "+count(cpu.sockets)+L" sockets    "+count(cpu.cores)+L" cores    "+count(cpu.threads)+L" threads");
+        text(18,94,364,L"L2 / L3   "+count(cpu.l2KiB)+L" / "+count(cpu.l3KiB)+L" KiB");
+        text(18,118,364,L"Base   "+number(cpu.nominalMHz,L" MHz")+L"     Est. effective   "+number(effectiveMHz(cpu),L" MHz"));
+        text(18,142,364,L"Package 0    "+number(cpu.tempC,L" °C",1)+L"      "+number(cpu.packageW,L" W",1));
+        text(18,166,364,L"Core   "+number(cpu.coreV,L" V",3)+L"     Fan   "+number(cpu.fanRpm,L" RPM"));
+        fill(18,196,364,1,line);
+        CpuThread grouped[128]{};
+        const auto total=cores?coreRows(cpu,grouped):cpu.count;
+        text(18,201,126,cores?L"Group / Core":L"Group / Core / LP",0,cyan);
+        text(145,201,65,L"Busy",0,cyan,true);
+        text(215,201,72,L"Active",0,cyan,true);
+        text(290,201,90,L"Eff. MHz",0,cyan,true);
+        if(page>=total)page=0;
+        for(unsigned i=page;i<total && i<page+9;i++){
+            const auto& t=cores?grouped[i]:cpu.logical[i];int y=226+int(i-page)*22;
+            text(18,y,126,std::to_wstring(t.group)+L" / "+(t.core==255?L"?":std::to_wstring(t.core))+(cores?L"":L" / "+std::to_wstring(t.index)));
+            text(145,y,65,number(t.busy,L"%",1),0,ink,true);
+            text(215,y,72,number(t.mhz),0,ink,true);
+            text(290,y,90,number(effectiveMHz(t)),0,cyan,true);
+        }
+        text(18,434,158,cores?L"Show threads":L"Show cores",0,cyan);
+        text(180,434,202,total?count(page+1)+L" - "+count(std::min(page+9,total))+L" / "+count(total)+(total>9?L"    Next >":L""):L"N/A",0,green,true);
+    }else{
     const auto& m=data.game.data;
     auto tile=[&](int x,const wchar_t* label,const wstring& value,COLORREF color){
         text(x,46,114,label,0,muted);
@@ -126,13 +178,14 @@ void paint(HWND window){
     row(18,rangeY,177,L"Min FPS",number(m.minFps));
     row(204,rangeY,178,L"Max FPS",number(m.maxFps));
     if(data.game.pid && m.label[0]) row(18,height()-43,364,wide(m.label),number(m.custom,L"",2));
+    }
     BitBlt(target,0,0,area.right,area.bottom,dc,0,0,SRCCOPY);
     SelectObject(dc,old); DeleteObject(buffer); DeleteDC(dc); EndPaint(window,&ps);
 }
 LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
     case WM_PAINT:paint(w);return 0;
-    case WM_TIMER:update(w);return 0;
+    case WM_APP+1:update(w);return 0;
     case WM_DPICHANGED:{
         setFonts(HIWORD(wp));auto r=reinterpret_cast<RECT*>(lp);
         SetWindowPos(w,nullptr,r->left,r->top,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
@@ -142,6 +195,14 @@ LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         int x=LOWORD(lp),y=HIWORD(lp);
         if(y<=px(44)&&x>=px(240)){
             pinned=!pinned;SetWindowPos(w,pinned?HWND_TOPMOST:HWND_NOTOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
+        }else if(y<=px(44) && x>=px(160)){
+            for(unsigned i=0;i<4;i++)if(interval.load()==intervals[i]){
+                setUpdateInterval(intervals[(i+1)%4]);break;
+            }
+        }else if(y<=px(44)){
+            details=!details;page=0;resize(w);
+        }else if(details){
+            if(y>=px(426)){if(x<px(180)){cores=!cores;page=0;}else page+=9;}
         }else if(y>=px(142)&&y<px(181)&&data.count>1){
             selected=(selected+1)%data.count;gpuHistory.fill(-1);resize(w);
         }
@@ -157,12 +218,34 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show){
     HANDLE owner=CreateMutexW(nullptr,FALSE,L"Local\\Duluka.NEXT.Stats.Owner.1");
     if(!owner) return 2;
     const bool existing=GetLastError()==ERROR_ALREADY_EXISTS;
-    const auto length=wcsspn(args,L" \t");
-    args+=length;
-    const bool hidden=wcsncmp(args,L"--overlay",9)==0 && args[9+wcsspn(args+9,L" \t")]==0;
+    (void)args;
+    int argc=0;
+    auto argv=CommandLineToArgvW(GetCommandLineW(),&argc);
+    if(!argv)return 8;
+    bool hidden=false,valid=true,wmi=false;
+    DWORD requested=0;
+    wstring dll;
+    for(int i=1;i<argc;i++){
+        wstring arg=argv[i];
+        if(arg==L"--overlay")hidden=true;
+        else if(arg==L"--wmi")wmi=true;
+        else if(arg.rfind(L"--interval=",0)==0){
+            requested=0;
+            for(auto ms:intervals)if(arg.substr(11)==std::to_wstring(ms))requested=ms;
+            if(!requested)valid=false;
+        }else if(arg.rfind(L"--sensor-dll=",0)==0){
+            dll=arg.substr(13);
+            if(dll.size()<7 || dll[1]!=L':' || dll[2]!=L'\\' || _wcsicmp(dll.c_str()+dll.size()-4,L".dll"))valid=false;
+        }else valid=false;
+    }
+    LocalFree(argv);
+    if(!valid || (wmi && !dll.empty()))return 8;
+    if(requested)interval=requested;
     HANDLE reveal=CreateEventW(nullptr,FALSE,FALSE,L"Local\\Duluka.NEXT.Stats.Reveal.1");
     if(!reveal) return 2;
     if(existing){
+        if(!dll.empty() || wmi)return 9;
+        if(requested && !setUpdateInterval(requested))return 10;
         if(!hidden){
             HWND prior=FindWindowW(L"DulukaNextStatistics",nullptr);
             if(prior){ShowWindow(prior,SW_RESTORE);SetForegroundWindow(prior);}
@@ -171,16 +254,20 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show){
         return 0;
     }
     Output out; if(!out.ready())return 3;
-    Sampler sensors;
-    output=&out;sampler=&sensors;
+    Schedule schedule;
+    for(unsigned i=1;i<5;i++)if(!schedule.handles[i])return 10;
+    Sampler sensors(true,dll.empty()?nullptr:dll.c_str(),wmi);
+    if(!dll.empty() && !sensors.loaded())return 9;
+
     if(hidden){
         // NEXT Helper renews this auto-reset event while PerfMon is enabled.
         HANDLE pulse=CreateEventW(nullptr,FALSE,FALSE,L"Local\\Duluka.NEXT.Stats.Pulse.1");
         if(!pulse) return 4;
         auto last=GetTickCount64();
         while(GetTickCount64()-last<6000){
+            auto start=GetTickCount64();
             out.write(sensors.sample());
-            if(WaitForSingleObject(reveal,500)==WAIT_OBJECT_0){show=SW_SHOWNORMAL;break;}
+            if(!schedule.wait(reveal,start)){show=SW_SHOWNORMAL;break;}
             if(WaitForSingleObject(pulse,0)==WAIT_OBJECT_0) last=GetTickCount64();
         }
         CloseHandle(pulse);
@@ -198,10 +285,23 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show){
     if(!w)return 6;
     BOOL dark=TRUE;DwmSetWindowAttribute(w,20,&dark,sizeof dark);
     setFonts(GetDpiForWindow(w));
-    resize(w);update(w);SetTimer(w,1,500,nullptr);
+    resize(w);
+    HANDLE stop=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+    if(!stop)return 7;
+    std::thread collector([&]{
+        ULONGLONG start;
+        do{
+            start=GetTickCount64();
+            auto sample=sensors.sample();
+            out.write(sample);
+            {std::lock_guard<std::mutex> guard(sampleMutex);pending=sample;pendingCpu=sensors.cpu;}
+            PostMessageW(w,WM_APP+1,0,0);
+        }while(schedule.wait(stop,start));
+    });
     ShowWindow(w,show);
     MSG msg;
     while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
+    SetEvent(stop);collector.join();CloseHandle(stop);
     for(auto f:fonts)DeleteObject(f);
     CloseHandle(owner);
     return 0;

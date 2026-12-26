@@ -217,6 +217,7 @@ test('native local Game Filter opens unavailable UI and restores native Highligh
     assert.ok(find("DEV native Highlights visible with unavailable status").replacement.includes("mainMenu.NotAvailable"));
     assert.ok(find("show native webcam selector").replacement.includes("Pt.isWebcamEnabled"));
     assert.equal(vm.runInNewContext(conditions[3][1],ctx),true);
+    assert.equal(vm.runInNewContext(conditions[3][1],{...ctx,Pt:{...ctx.Pt,isGfn:true,gameFilter:true}}),true);
     const e=find('game filter UI-only route skips provider initialization');
     const end=e.replacement.indexOf('return this.logger.info("Game filter INIT")');
     const funcs=vm.runInNewContext('({'+e.replacement.slice(0,end)+'throw Error("provider path");}})',{
@@ -354,14 +355,10 @@ test('native main menu scrolls internally without shrinking the content group',(
     assert.match(edit.replacement,/nv-divider\[_ngcontent-%COMP%\]\{margin-top:auto!important\}/);
     const gameProfile=manifest.edits.find(e=>e.label==='native Game Profiles main menu insert');
     assert.ok(gameProfile);
-    assert.match(gameProfile.replacement,/f\.k0s\(\),f\.DNE\(18,NextGameProfilesMainRow,1,2,"ng-container",3\),f\.qex\(9\),f\.nrm\(10,"nv-divider",7\)/);
+    assert.match(gameProfile.replacement,/f\.qex\(9\),f\.nrm\(10,"nv-divider",7\),f\.DNE\(18,NextGameProfilesMainRow,1,2,"ng-container",3\)/);
     assert.match(edit.replacement,/div\[fxflex\]\{flex:0 0 auto!important;max-height:none!important\}/);
     const row=manifest.edits.find(e=>e.label==='native Game Profiles main menu constants');
     assert.match(row.replacement,/nextGameProfiles.preference/);
-    const moved=manifest.edits.find(e=>e.label==='native main menu Game Filter before G Assist');
-    assert.match(moved.replacement,/NextLocalFilterRow/);
-    const oldFilter=manifest.edits.find(e=>e.label==='local photo highlights and game filter visibility');
-    assert.match(oldFilter.replacement,/Pt.isGfn&&Pt.gameFilter/);
     const webcam=manifest.edits.find(e=>e.label==='local main menu webcam visibility');
     assert.match(webcam.replacement,/gn.isGfn&&gn.isWebcamEnabled/);
     assert.ok(!edit.replacement.includes('.sidebar-content'));
