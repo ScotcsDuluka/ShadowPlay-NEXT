@@ -491,6 +491,16 @@ pub(crate) fn run() -> io::Result<()> {
         Ok(_) => log(format!("control API listening on {}", super::api::ADDRESS))?,
         Err(e) => log(format!("control API not started: {e}"))?,
     }
+    let gpu_paths = super::paths::Paths { root: paths.root.clone(), shared: paths.shared.clone(), local: paths.local.clone() };
+    let gpu_logging = config.logging;
+    let _gpu_notifier = if api.is_ok() {
+        match super::api::start_gpu_notifier(Arc::new(move |message| {
+            let _ = logging::write(&gpu_paths, gpu_logging, &format!("[gpu-notifier] {message}"));
+        })) {
+            Ok(watcher) => Some(watcher),
+            Err(error) => { log(format!("GPU notifier watcher not started: {error}"))?; None }
+        }
+    } else { None };
     let command = |worker: Worker| {
         let path = worker.path(&paths.root);
         let mut command = Command::new(&path);

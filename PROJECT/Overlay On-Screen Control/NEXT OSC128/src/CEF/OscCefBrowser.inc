@@ -4,7 +4,8 @@ class OscClient : public CefClient,
                   public CefRenderHandler,
                   public CefDisplayHandler,
                   public CefRequestHandler,
-                  public CefKeyboardHandler {
+                  public CefKeyboardHandler,
+                  public CefContextMenuHandler {
 public:
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
     CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
@@ -12,6 +13,14 @@ public:
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
     CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
     CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
+    CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
+
+    // An overlay is application UI, not a browser. Leave DOM right-click
+    // input untouched, but never display Chromium's default context menu.
+    void OnBeforeContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+        CefRefPtr<CefContextMenuParams>, CefRefPtr<CefMenuModel> model) override {
+        if (model) model->Clear();
+    }
 
     bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
         CefEventHandle, bool* is_keyboard_shortcut) override {
@@ -123,8 +132,12 @@ public:
             // independent Crimson adapter before the app scripts.
         }
     }
-    void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, int) override {
+    void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int) override {
         if (frame && frame->IsMain()) {
+#if defined(OSC_DIAG_CPU_PROFILE)
+            if (frame->GetURL().ToString().find("/next-overlay/osc/index.html") != std::string::npos)
+                OscStartRendererProfileOnce(browser);
+#endif
             frame->ExecuteJavaScript(
                 "setTimeout(function(){console.warn('[NEXT boot] shim='+!!window.__crimsonShim+"
                 "' elements='+document.querySelectorAll('*').length+' buttons='+document.querySelectorAll('button').length);},4000);",
@@ -207,7 +220,9 @@ public:
     }
     bool OnConsoleMessage(CefRefPtr<CefBrowser>, cef_log_severity_t level, const CefString& message,
         const CefString& source, int line) override {
-        if (level >= LOGSEVERITY_WARNING)
+        if (OscTransitionTraceEnabled() && message.ToString().find("[osc-js-probe]") == 0)
+            Log(message.ToString() + " qpc_us=" + std::to_string(OscPerfNowUs()));
+        else if (level >= LOGSEVERITY_WARNING)
             Log("[page] " + message.ToString() + " @" + source.ToString() + ":" + std::to_string(line));
         return false;
     }
@@ -343,7 +358,9 @@ public:
         // Import and copy CEF pool textures inside the callback;
         // Desktop and Hook consume only Host-owned textures; raw handles never escape.
         {
+            const auto lockStartUs = OscPerfNowUs();
             std::lock_guard<std::mutex> lock(osc::d3d11_frame_publisher::Mutex());
+            LogSlowGpuStage("publisher-lock", lockStartUs);
             const auto compositeStartUs = OscPerfNowUs();
             const auto compositeResult = g_cfg.windowed
                 ? GpuAcquireNativeSharedTexture(

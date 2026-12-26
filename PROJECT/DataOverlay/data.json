@@ -1,19 +1,21 @@
 {
-  "revision": 57,
+  "revision": 87,
   "schemaVersion": 1,
   "values": {
     "hotkeys": {
-      "DVRToggle": [],
-      "FPS": [],
-      "MicToggle": [],
-      "ModsUI": [],
-      "OpenShare": [
+      "DVRToggle": [
         18,
-        90
+        16,
+        121
       ],
-      "RecordSave": [],
-      "RecordToggle": [],
-      "Screenshot": []
+      "MicToggle": [
+        18,
+        118
+      ],
+      "RecordToggle": [
+        18,
+        79
+      ]
     },
     "locale": "en_US",
     "notifierAppearance": {

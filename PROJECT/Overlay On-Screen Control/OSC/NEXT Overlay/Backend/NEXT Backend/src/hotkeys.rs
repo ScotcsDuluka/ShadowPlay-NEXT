@@ -1,5 +1,8 @@
 use super::*;
 use std::time::Instant;
+#[path = "../../../../../../../Common/next_hotkey_policy.rs"]
+mod policy;
+pub(super) use policy::is_active;
 
 const LEASE: Duration = Duration::from_secs(20);
 const OK: i64 = 0;
@@ -60,6 +63,9 @@ pub(super) fn canonical(name: &str) -> Option<&'static str> {
         .find(|n| n.eq_ignore_ascii_case(mapped))
 }
 pub(super) fn event_name(action: &str) -> Option<&str> {
+    if !is_active(action) {
+        return None;
+    }
     Some(match action {
         "RecordSave" => "DVRSave",
         "FPS" => "PMOCOverlay",
@@ -330,8 +336,11 @@ pub(super) fn handle(
             if action == "OpenShare" && keys.is_empty() {
                 return result(stream, INVALID);
             }
+            // A dormant action is retained for editor/legacy compatibility, but
+            // only active native rows can claim a physical chord.
             if !keys.is_empty()
-                && HOTKEY_NAMES.iter().any(|name| {
+                && is_active(action)
+                && policy::ACTIVE_ACTIONS.iter().any(|name| {
                     *name != action && same_physical_chord(&effective_keys(&rt, name), &keys)
                 })
             {

@@ -1,0 +1,25 @@
+@echo off
+setlocal
+pushd "%~dp0"
+set "OUT=%~dp0..\..\Build\Build-Validation\SDK-Viewer"
+set "ARCH=x64"
+set "VC=vcvars64.bat"
+if /i "%~1"=="x86" (
+  set "ARCH=x86"
+  set "VC=vcvarsamd64_x86.bat"
+  set "OUT=%OUT%\x86"
+)
+if not exist "%OUT%" mkdir "%OUT%"
+where cl.exe >nul 2>nul
+if errorlevel 1 (
+  for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\VC\Auxiliary\Build\%VC%"
+)
+if not "%VSCMD_ARG_TGT_ARCH%"=="%ARCH%" exit /b 1
+echo 1 ICON "src\\NV.ico" > "%OUT%\viewer.rc"
+rc /nologo /fo "%OUT%\viewer.res" "%OUT%\viewer.rc" || exit /b 2
+cl /nologo /std:c++17 /O2 /W4 /MT /EHsc /utf-8 /DUNICODE /D_UNICODE src\main.cpp "%OUT%\viewer.res" /Fo"%OUT%\viewer.obj" /Fe"%OUT%\SDK Viewer.exe" /link /SUBSYSTEM:WINDOWS || exit /b 3
+cl /nologo /std:c++17 /O2 /W4 /MT /EHsc /utf-8 tests\sample.cpp /Fo"%OUT%\sample.obj" /Fe"%OUT%\sdk-test.exe" || exit /b 4
+"%OUT%\sdk-test.exe" || exit /b 5
+cl /nologo /std:c++17 /O2 /W4 /MT /EHsc /utf-8 src\presentmon.cpp /Fo"%OUT%\presentmon.obj" /Fe"%OUT%\sdk-presentmon.exe" || exit /b 6
+"%OUT%\sdk-presentmon.exe" --self-test || exit /b 7
+popd

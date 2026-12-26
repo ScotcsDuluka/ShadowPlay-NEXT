@@ -6,7 +6,10 @@ const maxSlots=3,maxQueued=32;const topMotion='top 250ms cubic-bezier(0,0,.2,1)'
 const slots=[],order=[],queue=[];let assignment=0;
 let appearance=global.__nextNotifierPreferences?.get()||{slots:3,animation:'slide',colors:{}};
 let nativeSub=null,obsQuery=null,baselineReady=false,baselineBusy=false,baselineTimer=null,buffer=[],seen=new Set(),ready=false;
+let gpuQueries=[],gpuBuffer=[],gpuProfilesCache=null,gpuProfilesAt=0;const gpuObserved=new Map();
+let gpuEnabled=true,gpuLoaded=false,gpuLoading=null,gpuWrite=Promise.resolve(),gpuPending=null;const gpuListeners=new Set();
 let rectTimer=null,rectLate=null,rectPending=false,rectLast='',rectQueued=null;
+const gpuPreferences=Object.freeze({get:()=>({enabled:gpuEnabled,loaded:gpuLoaded}),subscribe(cb){gpuListeners.add(cb);if(gpuLoaded)cb(gpuPreferences.get());return()=>gpuListeners.delete(cb)},ensureLoaded:loadGpuPreferences,set:setGpuPreferences});
 const alt=()=>({useAlternativeMessage:0,useAlternativeIcon:false,useAlternativeIconClass:''});
 const obsTypes=Object.freeze({
  RECORD_STARTED:7,RECORD_STOPPED:9,RECORD_PAUSED:101,RECORD_RESUMED:102,
@@ -222,7 +225,7 @@ function close(c){
     after(s,'exit',()=>finishClose(s),1000);
 }
 function allowed(event){
-    return !event.nextObsSelection||global.__nextObsPreferences?.allows(event.nextObsSelection)===true;
+    return (!event.nextObsSelection||global.__nextObsPreferences?.allows(event.nextObsSelection)===true)&&(!event.nextGpu||gpuLoaded&&(gpuPending??gpuEnabled));
 }
 function reuseSlot(c){
     const s=slots.find(v=>v.c===c);
@@ -393,6 +396,64 @@ function drain(){
         queue.shift();reserveReplacement(target,event);
     }
 }
+
+function publishGpuPreferences(value){gpuEnabled=typeof value==="boolean"?value:true;gpuLoaded=true;for(const cb of gpuListeners){try{cb(gpuPreferences.get())}catch(_){}}}
+async function gpuDoc(){const r=await global.fetch("/api/overlay-data",{cache:"no-store"});if(!r.ok)throw Error("GPU preferences unavailable");const d=await r.json();if(!Number.isSafeInteger(d.revision)||!d.values||typeof d.values!=="object")throw Error("Invalid GPU preference store");return d}
+function loadGpuPreferences(){
+ if(gpuLoaded)return Promise.resolve(true);
+ if(!gpuLoading)gpuLoading=gpuDoc().then(d=>{publishGpuPreferences(d.values.gpuNotifications);return true},()=>false).finally(()=>gpuLoading=null);
+ return gpuLoading;
+}
+function setGpuPreferences(enabled){
+ if(typeof enabled!=="boolean")return Promise.reject(Error("Invalid GPU notification preference"));
+ gpuPending=enabled;
+ const task=gpuWrite.then(async()=>{for(let i=0;i<3;i++){const d=await gpuDoc(),r=await global.fetch("/api/overlay-data",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({expectedRevision:d.revision,patch:{gpuNotifications:enabled}})});if(r.status===409)continue;if(!r.ok)throw Error("GPU preference save failed");const saved=await r.json();if(typeof saved.values?.gpuNotifications!=="boolean")throw Error("Invalid saved preference");publishGpuPreferences(saved.values.gpuNotifications);return gpuPreferences.get()}throw Error("GPU preference conflict")}).finally(()=>{if(gpuPending===enabled)gpuPending=null});
+ gpuWrite=task.catch(()=>{});return task;
+}
+const clean=(v,max=128)=>typeof v==="string"?v.replace(/[\u0000-\u001f\u007f]/g,"").trim().slice(0,max):"";
+const exeName=v=>String(v||"").split(/[\\/]/).pop().replace(/\.exe$/i,"");
+const sameExe=(a,b)=>typeof a==="string"&&typeof b==="string"&&a.toLowerCase()===b.toLowerCase();
+const iconOnly=v=>typeof v==="string"&&v.length<=1024*1024&&/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/=]*$/.test(v)?v:"";
+function validGpu(event,kind){
+ if(!event||event.schemaVersion!==1||!clean(event.eventId,64)||typeof event.exePath!=="string"||event.exePath.length>512||!/^[a-z]:[\\/].+\.exe$/i.test(event.exePath))return false;
+ const ts=Date.parse(kind==="preference"?event.appliedUtc:event.windowStartUtc);
+ if(!Number.isFinite(ts)||Math.abs(Date.now()-ts)>120000)return false;
+ if(kind==="preference")return typeof event.isSystemDefault==="boolean"&&(event.isSystemDefault||!!clean(event.adapterName,256));
+ return ["Verified","Inactive","Unknown","MultipleAdapters"].includes(event.state);
+}
+async function getGpuProfiles(){
+ if(gpuProfilesCache&&Date.now()-gpuProfilesAt<1500)return gpuProfilesCache;
+ gpuProfilesAt=Date.now();
+ gpuProfilesCache=global.fetch("/Duluka/v1/gpu/profiles",{cache:"no-store",headers:{"X-NEXT-Game-Profile":"1"}}).then(async r=>{if(!r.ok)throw Error();const j=await r.json();return Array.isArray(j.profiles)?j.profiles:[]}).catch(()=>[]);
+ return gpuProfilesCache;
+}
+async function deliverGpu(event,kind){
+ if(!gpuLoaded){if(gpuBuffer.length<64)gpuBuffer.push({event,kind});loadGpuPreferences().then(ok=>{if(ok)flushGpu()});return}
+ if(!(gpuPending??gpuEnabled)||!remember("gpu:"+kind+":"+event.eventId))return;
+ if(kind==="runtime"&&(event.state!=="Verified"||!Number.isSafeInteger(event.pid)||event.pid<=0||!Array.isArray(event.adapters)||event.adapters.length!==1||!clean(event.adapters[0]?.name,256)))return;
+ const rows=await getGpuProfiles(),profile=rows.find(row=>sameExe(row.exePath,event.exePath));
+ if(!ready||!(gpuPending??gpuEnabled))return;
+ // Observed runtime alerts are only for actual saved Game Profiles. Preference
+ // reset may delete a profile; keep the authenticated publisher's display name.
+ if(kind==="runtime"&&!profile)return;
+ const name=clean(profile?.name)||clean(event.displayName)||exeName(event.exePath);
+ const gpu=kind==="runtime"?clean(event.adapters[0].name,256):event.isSystemDefault?"nextGameProfiles.systemDefault":clean(event.adapterName,256);
+ if(!name||!gpu)return;
+ if(kind==="runtime"){
+  const identity=event.exePath.toLowerCase()+":"+event.pid,adapter=clean(event.adapters[0].adapterId,128)||gpu;
+  if(gpuObserved.get(identity)===adapter)return;
+  gpuObserved.set(identity,adapter);if(gpuObserved.size>256)gpuObserved.delete(gpuObserved.keys().next().value);
+ }
+ dispatch({selection:kind==="runtime"?110:109,arg1:name,arg2:gpu,thumb:iconOnly(profile?.iconDataUri),flip:false,alternateNotificationData:alt(),nextGroup:"gpu-"+kind+":"+event.exePath.toLowerCase(),nextGpu:true});
+}
+function flushGpu(){if(!baselineReady||!gpuLoaded)return;const items=gpuBuffer;gpuBuffer=[];items.forEach(({event,kind})=>deliverGpu(event,kind))}
+function acceptGpu(raw,kind){
+ let event;try{event=JSON.parse(raw)}catch(_){return}
+ if(!validGpu(event,kind))return;
+ if(!baselineReady||!gpuLoaded){if(gpuBuffer.length<64)gpuBuffer.push({event,kind});if(baselineReady)loadGpuPreferences().then(ok=>{if(ok)flushGpu()});return}
+ deliverGpu(event,kind);
+}
+
 function remember(id){if(seen.has(id))return false;seen.add(id);if(seen.size>1024)seen.delete(seen.values().next().value);return true}
 function deliverObs(event){
     const p=global.__nextObsPreferences;
@@ -421,15 +482,16 @@ async function baseline(){
         if(!res.ok)throw Error('baseline unavailable');
         const events=await res.json();if(!Array.isArray(events))throw Error('invalid baseline');
         if(!ready)return;
-        for(const e of events)if(e.module==='Duluka'&&e.method==='OBSNotification'){try{const v=JSON.parse(e.text);if(typeof v.eventId==='string')remember(v.eventId)}catch(_){}}
-        baselineReady=true;await global.__nextObsPreferences?.ensureLoaded();flush();
+        for(const e of events)if(e.module==='Duluka'){try{const v=JSON.parse(e.text);if(typeof v.eventId==='string'){if(e.method==='OBSNotification')remember(v.eventId);else if(e.method==='GpuPreferenceApplied')remember('gpu:preference:'+v.eventId);else if(e.method==='GpuRuntimeState')remember('gpu:runtime:'+v.eventId)}}catch(_){}}
+        baselineReady=true;loadGpuPreferences().then(ok=>{if(ok)flushGpu()});await global.__nextObsPreferences?.ensureLoaded();flush();
     }catch(_){if(ready)baselineTimer=global.setTimeout(baseline,1000)}
     finally{baselineBusy=false}
 }
 function start(c){
-    ready=true;baselineReady=false;seen.clear();buffer=[];
+    ready=true;baselineReady=false;seen.clear();buffer=[];gpuBuffer=[];gpuObserved.clear();gpuProfilesCache=null;
     nativeSub=c.oscNotificationService.getOscEvents().subscribe(dispatch);
     try{obsQuery=global.cefQuery({persistent:true,request:JSON.stringify({command:'QUERY_IPC_EXTENSION_MESSAGE',system:'CrimsonNative',module:'Duluka',method:'OBSNotification',payload:{}}),onSuccess:acceptObs,onFailure:()=>{}})}catch(_){}
+    for(const [method,kind] of [["GpuPreferenceApplied","preference"],["GpuRuntimeState","runtime"]]){try{const id=global.cefQuery({persistent:true,request:JSON.stringify({command:"QUERY_IPC_EXTENSION_MESSAGE",system:"CrimsonNative",module:"Duluka",method,payload:{}}),onSuccess:raw=>acceptGpu(raw,kind),onFailure:()=>{}});if(id!=null)gpuQueries.push(id)}catch(_){}}
     baseline();
 }
 function unregister(s){
@@ -437,6 +499,7 @@ function unregister(s){
     const n=slots.indexOf(s);if(n>=0)slots.splice(n,1);const j=order.indexOf(s);if(j>=0)order.splice(j,1);
     if(!slots.length){
         ready=false;nativeSub?.unsubscribe();nativeSub=null;if(obsQuery!==null)global.cefQueryCancel?.(obsQuery);obsQuery=null;
+        for(const id of gpuQueries)global.cefQueryCancel?.(id);gpuQueries=[];gpuBuffer=[];gpuObserved.clear();
         if(baselineTimer!=null)global.clearTimeout(baselineTimer);baselineTimer=null;baselineReady=false;queue.length=0;buffer=[];
     }
     layout();drain();
@@ -450,5 +513,5 @@ function register(c){
 }
 global.addEventListener?.('resize',()=>layout(null,true));
 global.__nextNotifierPreferences?.subscribe(applyAppearance);global.__nextNotifierPreferences?.ensureLoaded();
-global.__nextNativeNotifier=Object.freeze({register,opened,close,reuseSlot,prepareOpen,preview,snapshot:()=>({slots:slots.length,active:order.map(s=>({group:s.group,state:s.state})),queued:queue.length,baselineReady})});
+global.__nextNativeNotifier=Object.freeze({register,opened,close,reuseSlot,prepareOpen,preview,gpuPreferences,snapshot:()=>({slots:slots.length,active:order.map(s=>({group:s.group,state:s.state})),queued:queue.length,baselineReady})});
 })(window);

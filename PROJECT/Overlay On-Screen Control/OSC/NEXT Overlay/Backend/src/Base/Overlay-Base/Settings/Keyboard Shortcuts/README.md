@@ -13,3 +13,25 @@ Runtime OS claims can still fail due to a chord already reserved by another prog
 The owned native-keyboard-shortcuts.cjs modifies the native Angular shortcut component's local desktop handlers only. It reuses its existing selected class and text binding, previews Press any key then modifier order, emits on the first main-key down (not release), and updates the parent row optimistically while returning to confirmed data on save errors. The Backend retains modifier order, permits one/two modifiers for new assignments, normalizes left/right variants, and rejects duplicate physical Win32 chord sets. Existing legacy/default sequences remain readable. Async edit sequences prevent older writes from overriding newer ones within the page lease. The native row focus lifecycle no longer ends the page-wide hotkey pause.
 
 NEXT SPHelper remains the sole Win32 RegisterHotKey dispatcher. A narrowly scoped in-memory WH_KEYBOARD_LL tracker observes only modifier and configured main-key transitions, verifies the ordered sequence using a one-shot event timestamp token, and rejects injected/repeated/stale or wrong-order events; no key text is logged or stored. The cursor and release-gating remain in force. Windows may still consume a physically registered chord whose press order is rejected, but no application action is fired. Real desktop hook-to-WM_HOTKEY behavior needs manual verification after deployment.
+
+## Active versus dormant actions
+
+Both Backend and SPHelper include the same repository policy,
+`Common/next_hotkey_policy.rs`. Only local native editable rows with a
+supported dispatch path reserve a physical chord: OpenShare, MicToggle,
+FPS plus the four native PerfMon actions, recording/replay (RecordToggle,
+DVRToggle, RecordSave), Screenshot, ModsUI, three ModsPreset actions, and
+NvCameraUI. Native feature-dependent rows remain supported when exposed.
+
+Legacy ModsToggle (including Shift+Alt+F3) and InstantReplayToggle (Alt+F6),
+BroadcastToggle/Pause, CameraToggle, CommentsToggle, three CustomOverlay
+switches, OcToolUIToggle and OverlayFocus have no current native local
+Shortcuts row. PTT may have a conditional native row, but has no complete
+key-down/key-up provider and cannot dispatch. These actions are dormant:
+they never reserve a physical chord, register with SPHelper or dispatch.
+GetHotkeyShortcut and stored legacy/dormant overrides remain readable for
+compatibility, and the existing Reset operation still resets overrides
+only when explicitly invoked. The effective HotkeyConfig emits dormant
+actions as empty arrays, preventing even the older registrar's default
+fallback from silently claiming them. An unsupported editor row may
+still display its saved binding; it is not an active registration.

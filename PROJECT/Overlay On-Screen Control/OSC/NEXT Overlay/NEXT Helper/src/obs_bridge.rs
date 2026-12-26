@@ -242,6 +242,8 @@ fn loopback_transport_unwraps_settings_and_preserves_password_omission() {
             origin: Some("http://localhost:59014".into()),
             referer: None,
             sec_fetch_site: Some("same-origin".into()),
+            game_profile_header: None,
+            content_type: None,
         };
         assert!(crate::request_is_authorized(&request));
         proxy(&mut server, &request, address).unwrap();

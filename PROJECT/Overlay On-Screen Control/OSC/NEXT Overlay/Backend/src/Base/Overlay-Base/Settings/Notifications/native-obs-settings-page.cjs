@@ -118,9 +118,16 @@ const groups=[
         'static{this.\u0275cmp=i.VBU({type:rn,selectors:[["igo-next-obs-settings"]],features:[i.Vt3],decls:'+decls+',vars:'+vars+',consts:'+JSON.stringify(consts)+',' +
         'template:function(Jt,Rt){if(1&Jt){const ei=i.RV6();'+create.join(',')+'}2&Jt&&('+update.join(',')+')},' +
         'dependencies:[n.YU,n.Sq,n.bT,a.$,c.j,m.DJ,m.sA,m.UI,Qe.PW,se.BC,se.vS,Ve.P2,Z.So,Se.tG,Ce.nM,Be.D9,s(21254).Q,s(47973).iV],styles:['+JSON.stringify(style)+']})}}return rn})();';
+    const gpuEntry='let NextGpuNotifyEntry=(()=>{class rn{constructor(zone,feature){this.zone=zone;this.enabled=!0;this.loaded=!1;this.busy=!1;const tv=!!feature?.isTVMode(),large=!!feature?.enlargeIGOTextFont();this.rowClass=Mr(tv,!tv&&!large,!tv&&large);this.nativeClass=!!feature?.isNvApp()&&!tv}ngOnInit(){const p=window.__nextNativeNotifier?.gpuPreferences;if(!p)return;this.p=p;this.off=p.subscribe(v=>this.zone.run(()=>{this.enabled=v.enabled;this.loaded=v.loaded}));p.ensureLoaded()}ngOnDestroy(){this.off?.()}set(v){if(!this.loaded||this.busy)return;this.busy=!0;this.p.set(!!v).then(x=>this.zone.run(()=>this.enabled=x.enabled)).catch(()=>this.zone.run(()=>this.enabled=this.p.get().enabled)).finally(()=>this.zone.run(()=>this.busy=!1))}'+
+        'static{this.\u0275fac=function(Jt){return new(Jt||rn)(i.rXU(i.SKi),i.rXU(f.Rvq))}}'+
+        'static{this.\u0275cmp=i.VBU({type:rn,selectors:[["igo-next-gpu-notifier-entry"]],decls:5,vars:8,consts:[[1,"font-color-primary",3,"ngModelChange","ngModel","disabled"],[1,"font-color-primary",3,"ngClass"]],template:function(Jt,Rt){if(1&Jt){const ei=i.RV6();i.j41(0,"div")(1,"mat-checkbox",0),i.mxI("ngModelChange",function(v){i.eBV(ei);return i.Njj(Rt.set(v))}),i.j41(2,"span",1),i.EFF(3),i.nI1(4,"translate"),i.k0s()()()}2&Jt&&(i.R7$(),i.AVh("igo-notification-mat",Rt.nativeClass),i.R50("ngModel",Rt.enabled),i.Y8G("disabled",!Rt.loaded||Rt.busy),i.R7$(),i.Y8G("ngClass",Rt.rowClass),i.R7$(),i.JRh(i.bMT(4,6,"nextGameProfiles.title")))},dependencies:[n.YU,n.Sq,n.bT,a.$,c.j,m.DJ,m.sA,m.UI,Qe.PW,se.BC,se.vS,Ve.P2,Z.So,Se.tG,Ce.nM,Be.D9,s(21254).Q,s(47973).iV],styles:["[_nghost-%COMP%]{display:block}"]})}}return rn})();';
 add('owned OBS settings native page and notification entry',
         'let yo=(()=>{class rn extends r{constructor(Te,Jt,Rt,ei,tr,Ur,lo,wo,Lr,ns)',
-        entry+page+'let yo=(()=>{class rn extends r{constructor(Te,Jt,Rt,ei,tr,Ur,lo,wo,Lr,ns)');
+        entry+page+gpuEntry+'let yo=(()=>{class rn extends r{constructor(Te,Jt,Rt,ei,tr,Ur,lo,wo,Lr,ns)');
+    add('Game Profile notification checkbox in native General group',
+        'function Fo(rn,Di){if(1&rn&&(i.j41(0,"div"),i.DNE(1,ho,4,3,"ng-container",17),i.k0s()),2&rn){const Te=Di.$implicit;i.R7$(),i.Y8G("ngIf",Te.enable)}}',
+        'function NextGpuGeneralBody(rn,Di){1&rn&&i.nrm(0,"igo-next-gpu-notifier-entry")}function Fo(rn,Di){if(1&rn&&(i.j41(0,"div"),i.DNE(1,ho,4,3,"ng-container",17)(2,NextGpuGeneralBody,1,0,"ng-container",17),i.k0s()),2&rn){const Te=Di.$implicit;i.R7$(),i.Y8G("ngIf",Te.enable),i.R7$(),i.Y8G("ngIf",Te.enable&&Te.control===f.Jkt.OpenOverlay)}}');
+    add('Game Profile General native loop allocation','i.DNE(3,Fo,2,1,"div",15)','i.DNE(3,Fo,3,2,"div",15)');
     add('native Notifications extends row count only',
         'selectors:[["igo-notifications"]],features:[i.Vt3],decls:9,vars:13',
         'selectors:[["igo-notifications"]],features:[i.Vt3],decls:10,vars:13');
@@ -129,7 +136,7 @@ add('owned OBS settings native page and notification entry',
         'i.DNE(6,Pi,4,3,"ng-container",5)(7,no,4,2,"ng-template",null,0,i.C5r),i.nrm(9,"igo-next-obs-entry"),i.k0s()');
     add('native Notifications imports owned OBS item',
         'dependencies:[n.YU,n.Sq,n.bT,a.$,m.DJ,m.sA,m.UI,Qe.PW,se.BC,se.vS,Ve.P2,Z.So,Se.tG,Ce.nM,Be.D9],styles:',
-        'dependencies:[n.YU,n.Sq,n.bT,a.$,m.DJ,m.sA,m.UI,Qe.PW,se.BC,se.vS,Ve.P2,Z.So,Se.tG,Ce.nM,Be.D9,NextObsEntry],styles:');
+        'dependencies:[n.YU,n.Sq,n.bT,a.$,m.DJ,m.sA,m.UI,Qe.PW,se.BC,se.vS,Ve.P2,Z.So,Se.tG,Ce.nM,Be.D9,NextObsEntry,NextGpuNotifyEntry],styles:');
     add('native OBS settings subpage route',
         '{path:"notifications",component:yo,data:{level:2}},{path:"shortcuts",component:qn,data:{level:2}}',
         '{path:"notifications",component:yo,data:{level:2}},{path:"obs",component:NextObsSettingsPage,data:{level:3}},{path:"shortcuts",component:qn,data:{level:2}}');

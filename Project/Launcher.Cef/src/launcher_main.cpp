@@ -28,6 +28,7 @@
 #include "launcher_json.h"
 #include "launcher_main.h"
 #include "launcher_supervisor.h"
+#include "launcher_diagnostics.h"
 #include "launcher_util.h"
 #include "launcher_win.h"
 
@@ -284,6 +285,7 @@ int NvLauncherCefMain(void) {
   // (Main.vb contract) — background thread, never blocking startup.
   LauncherSupervisor* supervisor = LauncherSupervisor::Get();
   supervisor->Start(params->supervise, &LauncherPushStateAnyThread);
+  launchdiag::Start(params->supervise && !params->isolated_preview);
 
   if (params->self_exit_ms > 0) {
     // Smoke-run watchdog: always terminates, always leaves a log line.
@@ -292,6 +294,7 @@ int NvLauncherCefMain(void) {
   }
 
   CefRunMessageLoop();
+  launchdiag::Stop();
   supervisor->Stop();
   CefShutdown();
   server.Stop();

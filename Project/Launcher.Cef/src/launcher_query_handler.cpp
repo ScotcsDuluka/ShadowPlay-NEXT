@@ -14,6 +14,7 @@
 #include "include/cef_task.h"
 
 #include "launcher_json.h"
+#include "launcher_diagnostics.h"
 #include "launcher_main.h"
 #include "launcher_module_actions.h"
 #include "launcher_supervisor.h"
@@ -275,6 +276,14 @@ bool LauncherQueryHandler::OnQuery(CefRefPtr<CefBrowser> browser,
     return true;
   }
 
+  if (cmd == "LAUNCHER_GET_DIAGNOSTICS") {
+    RespondOk(callback, launchdiag::Status());return true;
+  }
+  if (cmd == "LAUNCHER_SET_DIAGNOSTICS") {
+    const auto* value=req.Find("value");
+    if(!value || value->type!=launcherjson::JVal::kBool){RespondFail(callback,-3,"boolean required");return true;}
+    RespondOk(callback,launchdiag::Set(host_wnd_,value->b));return true;
+  }
   if (cmd == "LAUNCHER_GET_THEME") {
     std::thread([callback](){RespondOk(callback,ReadLauncherTheme());}).detach();
     return true;

@@ -8,6 +8,8 @@ use std::io;
 
 pub const VENDOR_FILE: &str = "main.497d57969ef1c036.js";
 pub const REPLAY_FILE: &str = "832.bd2a3a59d362eb64.js";
+pub const NGX_FILE: &str = "177.51c6c837ebd192b5.js";
+pub const PERF_FILE: &str = "137.b12ae6cf932a6e38.js";
 const EDITS: &str = include_str!("../../Backend/src/Module/NativeUI/native-overlay-edits.json");
 
 fn invalid(message: impl Into<String>) -> io::Error {
@@ -107,6 +109,18 @@ mod tests {
         );
     }
 
+    #[test]
+    fn native_deep_routes_keep_pinned_chunks_and_fail_closed() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        for filename in [NGX_FILE, PERF_FILE] {
+            let raw = std::fs::read(root.join("Frontend/osc").join(filename)).unwrap();
+            let patched = transform_named(filename, &raw).unwrap();
+            let text = String::from_utf8(patched).unwrap();
+            assert!(text.contains("nextUiOnly"));
+            assert!(text.contains("mainMenu.NotAvailable"));
+            assert!(transform_named(filename, b"wrong").is_err());
+        }
+    }
     #[test]
     fn native_fps_and_preview_transform_match_the_reviewed_output() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();

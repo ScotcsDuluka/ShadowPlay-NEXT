@@ -86,6 +86,9 @@ require('../../Base/Overlay-Base/Settings/Notifications/native-obs-settings-page
 require('../../Base/Overlay-Base/Settings/Notifications/Customize Notifier/native-customize-notifier-page.cjs')(add,input.toString('utf8'));
 require('../../Base/Overlay-Base/Notifier/native-notifier.cjs')(add);
 require('../../Base/Overlay-Base/Settings/Theme/native-theme.cjs')(add);
+require('../../Base/Overlay-Base/Settings/Game Profiles/native-game-profiles-page.cjs')(add,input.toString('utf8'));
+require('./native-flex-layout-optimization.cjs')(add);
+
 // The native default is already off, but it restores a previously visible HUD
 // from persisted PerfMon data at startup. Keep the menu/provider available;
 // only suppress that initial restore in local DEV, so explicit toggles still work.
@@ -110,13 +113,13 @@ add('local main menu gallery and capture visibility',
     'f.Y8G("ngIf",gn.isGalleryEnabled||'+local('gn')+'),f.R7$(),f.Y8G("ngIf",gn.isShadowPlayEnabled||'+local('gn')+')');
 add('local main menu webcam visibility',
     'f.Y8G("ngIf",gn.isWebcamEnabled&&gn.showWebcamControls)',
-    'f.Y8G("ngIf",gn.isWebcamEnabled&&gn.showWebcamControls||'+local('gn')+')');
+    'f.Y8G("ngIf",gn.isGfn&&gn.isWebcamEnabled&&gn.showWebcamControls)');
 add('local main menu performance visibility',
     'f.Y8G("ngIf",gn.isPerformanceAvailable)',
     'f.Y8G("ngIf",gn.isPerformanceAvailable||'+local('gn')+')');
 add('local photo highlights and game filter visibility',
     'f.Y8G("ngIf",Pt.photoMode),f.R7$(),f.Y8G("ngIf",Pt.isNgxAvailable),f.R7$(),f.Y8G("ngIf",Pt.isGalleryEnabled&&!Pt.isGfn),f.R7$(),f.Y8G("ngIf",Pt.gameFilter)',
-    'f.Y8G("ngIf",Pt.photoMode||'+local('Pt')+'),f.R7$(),f.Y8G("ngIf",!'+playground+'&&Pt.isNgxAvailable),f.R7$(),f.Y8G("ngIf",!'+playground+'&&(Pt.isGalleryEnabled||'+local('Pt')+')&&!Pt.isGfn),f.R7$(),f.Y8G("ngIf",Pt.gameFilter||'+localGameFilter('Pt')+')');
+    'f.Y8G("ngIf",Pt.photoMode||'+local('Pt')+'),f.R7$(),f.Y8G("ngIf",Pt.isNgxAvailable||('+playground+'&&!Pt.isGfn)),f.R7$(),f.Y8G("ngIf",(Pt.isGalleryEnabled||'+local('Pt')+'||'+playground+')&&!Pt.isGfn),f.R7$(),f.Y8G("ngIf",Pt.isGfn&&Pt.gameFilter)');
 add('native settings capture and gallery navigation visibility',
     'this.shadowPlayEnable=this.featureSupportService.isShadowPlayEnabled(),this.galleryEnabled=this.featureSupportService.isGalleryEnabled()',
     'this.shadowPlayEnable=this.featureSupportService.isShadowPlayEnabled()||'+localSettings+',this.galleryEnabled=this.featureSupportService.isGalleryEnabled()||'+localSettings);
@@ -138,14 +141,20 @@ menu('open native photo mode', '("disabled",Pt.photoModeDisabled)}}function xe',
 menu('open native game filter', 'f.Y8G("chevron",!0)("subTitle",Pt.getGameFilterSubTitle().subTitle)("subTitleArg",Pt.getGameFilterSubTitle().args)("subtitleVisible",!(Pt.isGamepadOrientedMode&&"None"!==Pt.gfStyleToggleHotkey))("disabled",Pt.gameFilterDisabled)',
     'f.Y8G("chevron",!0)("subTitle",'+localGameFilter('Pt')+'?"nvcamera.NotCurrentlyAvailable":Pt.getGameFilterSubTitle().subTitle)("subTitleArg",'+localGameFilter('Pt')+'?{}:Pt.getGameFilterSubTitle().args)("subtitleVisible",!(Pt.isGamepadOrientedMode&&"None"!==Pt.gfStyleToggleHotkey))("disabled",!'+localGameFilter('Pt')+'&&Pt.gameFilterDisabled)');
 menu('local gallery entry stays navigable', 'f.Y8G("chevron",!Pt.lowDiskSpace)("disabled",Pt.lowDiskSpace)', 'f.Y8G("chevron",'+local('Pt')+'||!Pt.lowDiskSpace)("disabled",!'+local('Pt')+'&&Pt.lowDiskSpace)');
+// Restore the genuine native Highlights row in actual DEV, but do not
+// claim the missing highlights provider is operating. This also keeps
+// provider-dependent controls from triggering unsupported service calls.
+menu('DEV native Highlights visible with unavailable status',
+    'f.Y8G("chevron",!0)("subTitle",Pt.hlL0Text)("subtitleVisible",!0)("disabled",!1)',
+    'f.Y8G("chevron",!0)("subTitle",'+playground+'?"mainMenu.NotAvailable":Pt.hlL0Text)("subtitleVisible",!0)("disabled",!1)');
 // Both controls use vendor rotary components. In preview selection opens settings, never changes device state.
 menu('show native webcam selector', 'f.Y8G("subTitle",Pt.camHotkeyText)("subTitleArg",f.eq3(4,le,Pt.camHotkeyArg))("subtitleVisible",!(Pt.isGamepadOrientedMode&&Pt.camHotkeyArg.length>0)),f.R7$(),f.Y8G("ngIf",Pt.showWebcamRotary)',
-    'f.Y8G("subTitle",'+local('Pt')+'?"settings.HeadsUpDisplay":Pt.camHotkeyText)("subTitleArg",f.eq3(4,le,Pt.camHotkeyArg))("subtitleVisible",!(Pt.isGamepadOrientedMode&&Pt.camHotkeyArg.length>0)),f.R7$(),f.Y8G("ngIf",Pt.showWebcamRotary||'+local('Pt')+')');
+    'f.Y8G("subTitle",'+playground+'&&!Pt.isWebcamEnabled?"mainMenu.NotAvailable":'+local('Pt')+'?"settings.HeadsUpDisplay":Pt.camHotkeyText)("subTitleArg",f.eq3(4,le,Pt.camHotkeyArg))("subtitleVisible",!(Pt.isGamepadOrientedMode&&Pt.camHotkeyArg.length>0)),f.R7$(),f.Y8G("ngIf",(Pt.showWebcamRotary||'+local('Pt')+')&&(!'+playground+'||Pt.isWebcamEnabled))');
 menu('show native microphone selector', 'f.Y8G("ngIf",!Pt.isGfnMicEnabled&&!Pt.showMicRotary),f.R7$(2),f.Y8G("ngIf",!Pt.isGfnMicEnabled&&Pt.showMicRotary)',
     'f.Y8G("ngIf",!Pt.isGfnMicEnabled&&!Pt.showMicRotary&&!'+local('Pt')+'),f.R7$(2),f.Y8G("ngIf",!Pt.isGfnMicEnabled&&(Pt.showMicRotary||'+local('Pt')+'))');
 menu('microphone selector links to audio settings', 'f.Y8G("input",Pt.micRotaryOptions)("initialState",Pt.micRotaryInit)("subTitle",Pt.micHotkeyText)', 'f.Y8G("input",Pt.micRotaryOptions)("initialState",'+local('Pt')+'?0:Pt.micRotaryInit)("subTitle",'+local('Pt')+'?"audio.Audio":Pt.micHotkeyText)');
 menu('webcam selector starts off without provider', 'f.Y8G("input",Pt.webcamRotaryOptions)("initialState",Pt.webcamRotaryInit)', 'f.Y8G("input",Pt.webcamRotaryOptions)("initialState",'+local('Pt')+'?0:Pt.webcamRotaryInit)');
-menu('show highlights settings locally', 'i.Y8G("ngIf",Rt.galleryEnabled&&Rt.isGfn)', 'i.Y8G("ngIf",!'+playground+'&&(Rt.galleryEnabled&&Rt.isGfn||'+local('Rt')+'))');
+menu('show highlights settings locally', 'i.Y8G("ngIf",Rt.galleryEnabled&&Rt.isGfn)', 'i.Y8G("ngIf",Rt.galleryEnabled&&Rt.isGfn||'+local('Rt')+'||('+playground+'&&!Rt.isGfn))');
 menu('show capture and gallery HUD settings', 'this.galleryEnabled=this.featureSupportService.isGalleryEnabled(),this.shadowPlayEnabled=this.featureSupportService.isShadowPlayEnabled(),this.micEnabled=this.featureSupportService.isMicrophoneEnabled()', 'this.galleryEnabled=this.featureSupportService.isGalleryEnabled()||'+localSettings+',this.shadowPlayEnabled=this.featureSupportService.isShadowPlayEnabled()||'+localSettings+',this.micEnabled=this.featureSupportService.isMicrophoneEnabled()');
 previewEntry('onClickManualRecord(){','settings/video','videoCapture','this.shadowPlayService.videoCaptureReturnLocation="../main-menu";');
 previewEntry('onScreenshotClicked(){','settings/shortcuts','shortcuts');
@@ -192,6 +201,23 @@ add('native filter section UI-only cleanup skips provider settings writes',
 add('native UI-only unavailable notice',
     'r.i5U(4,4,"nvcamera.AvailableFilters",r.eq3(7,Ze,Ut.filterListRender.length))',
     'r.i5U(4,4,Ut.nextUiOnly?"notification.WarningGameRequired":"nvcamera.AvailableFilters",r.eq3(7,Ze,Ut.filterListRender.length))');
+require('./native-panel-intent.cjs')(add);
+require('./native-local-unavailable-pages.cjs')(add,playground);
+// Main menu is absolutely positioned within the height-limited native sidebar.
+// Its content used to overflow a clipped parent; let this host own native scrolling.
+add('native main menu vertical scroll with fixed app bar',
+    '[_nghost-%COMP%]{flex:1;position:absolute;width:100%;height:100%;box-sizing:border-box}.gallery-container[_ngcontent-%COMP%]',
+    '[_nghost-%COMP%]{flex:1;position:absolute;width:100%;height:100%;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain}[_nghost-%COMP%]>div[_ngcontent-%COMP%]:first-child{min-width:0;align-self:flex-start;height:max-content!important;min-height:100%!important}[_nghost-%COMP%]>div[_ngcontent-%COMP%]:first-child>div[fxflex]{flex:0 0 auto!important;max-height:none!important}[_nghost-%COMP%]>div[_ngcontent-%COMP%]:first-child>nv-divider[_ngcontent-%COMP%]{margin-top:auto!important}.gallery-container[_ngcontent-%COMP%]');
+// Local Game Filter moves to the bottom native group above G-Assist.
+const nextFilterStart=output.indexOf('function Xt(bt,bn){if(1&bt){const Pt=f.RV6();f.qex(0),f.DNE(1,ht,1,0,"div",18),f.j41(2,"nv-item-button",37)');
+const nextFilterEnd=output.indexOf('function Ht(bt,bn){',nextFilterStart);
+if(nextFilterStart<0||nextFilterEnd<=nextFilterStart)throw Error('Local Game Filter template not found');
+const nextFilterRaw=output.slice(nextFilterStart,nextFilterEnd);
+const nextFilterRow=nextFilterRaw.replace('function Xt(','function NextLocalFilterRow(').replaceAll('f.XpG(2)','f.XpG()');
+add('native local Game Filter bottom row template',nextFilterRaw,nextFilterRaw+nextFilterRow);
+add('native main menu bottom Game Filter declaration','decls:19,vars:14,consts:[["tc",""]','decls:20,vars:15,consts:[["tc",""]');
+add('native main menu Game Filter before G Assist','f.nrm(10,"nv-divider",7),f.DNE(11,Ae,2,10,"nv-main-menu-item",8)','f.nrm(10,"nv-divider",7),f.DNE(19,NextLocalFilterRow,3,6,"ng-container",3)(11,Ae,2,10,"nv-main-menu-item",8)');
+add('native local Game Filter bottom visibility','f.R7$(3),f.Y8G("ngIf",!gn.isGfn))},dependencies:[n.YU,n.bT,N.DJ,N.UI,L.PW,E.$,g.j,R.X,B.I,X.P2,H.tG,Me,G]','f.R7$(3),f.Y8G("ngIf",!gn.isGfn),f.R7$(),f.Y8G("ngIf",!gn.isGfn&&(gn.gameFilter||'+localGameFilter('gn')+')))},dependencies:[n.YU,n.bT,N.DJ,N.UI,L.PW,E.$,g.j,R.X,B.I,X.P2,H.tG,Me,G]');
 // Ensure both the generated and the Rust-applied bytes are deterministic.
 // The native Instant Replay page is a lazy chunk; pin and transform only its actual unsupported toggle.
 const replayFile = '832.bd2a3a59d362eb64.js';
@@ -221,7 +247,7 @@ const manifest = {
     referenceEditCount,
     outputSha256: sha(Buffer.from(output, 'utf8')),
     edits,
-    additionalBundles: [replayManifest],
+    additionalBundles: [replayManifest,...require("./native-deep-ui-chunks.cjs")({fs,path,vm,sha,inputDir:path.dirname(vendor)})],
 };
 for (const arg of process.argv.slice(2)) {
     if (arg === '--write') fs.writeFileSync(path.join(here, 'native-overlay-edits.json'), JSON.stringify(manifest, null, 2)+'\n');
@@ -233,3 +259,7 @@ for (const arg of process.argv.slice(2)) {
     else throw new Error('Unknown argument: ' + arg);
 }
 console.log('Native Angular FPS exact reference verified: ' + manifest.referenceEditCount + ' edits; full UI patch: '+edits.length+' edits; transformed SHA-256 '+manifest.outputSha256);
+
+
+
+

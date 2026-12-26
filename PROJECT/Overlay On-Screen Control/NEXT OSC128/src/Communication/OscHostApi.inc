@@ -859,7 +859,7 @@ static void HandleOscQuery(const std::string& req, bool persistent,
         // [P1#1 Copilot] ส่งแค่ intent — สถานะให้ UI thread (WM_OSC_VIS) เป็นผู้เขียน
 #ifdef SHADOWPLAY_CBT1
         if (g_game_focused.load(std::memory_order_acquire)) {
-            if (g_ui_open_snapshot.load(std::memory_order_acquire)) g_backend_close_requested.store(true);
+            if (g_ui_open_snapshot.load(std::memory_order_acquire) || g_specialist_panel_ack.exchange(false)) g_backend_close_requested.store(true);
         } else if (g_hwnd) {
             PostMessageW(g_hwnd,WM_OSC_PANEL_INPUT,0,0);
         }
@@ -887,7 +887,7 @@ static void HandleOscQuery(const std::string& req, bool persistent,
     if (cmd == "QUERY_WIN_OPEN_OSC") {
 #ifdef SHADOWPLAY_CBT1
         const int flag=osc::PanelInputFlag(req);
-        if (flag>=0 && g_hwnd && !g_game_focused.load(std::memory_order_acquire))
+        if (flag>=0 && g_hwnd && (!g_game_focused.load(std::memory_order_acquire) || !g_ui_open_snapshot.load(std::memory_order_acquire)))
             PostMessageW(g_hwnd,WM_OSC_PANEL_INPUT,flag,0);
         reply("{}"); return;
 #endif
@@ -948,6 +948,85 @@ private:
 };
 
 // ★ รัน JS ในหน้าจากเธรด HTTP (toggle route) — ต้อง post ไป TID_UI เสมอ
+#if defined(OSC_DIAG_CPU_PROFILE)
+static CefRefPtr<CefRegistration> g_osc_profile_registration;
+static bool g_osc_profile_started = false;
+static bool g_osc_profile_stop_queued = false;
+static unsigned g_osc_profile_opens = 0;
+static unsigned long long g_osc_profile_last_open = 0;
+class OscProfileReleaseTask : public CefTask {
+public:
+    void Execute() override { g_osc_profile_registration = nullptr; }
+    IMPLEMENT_REFCOUNTING(OscProfileReleaseTask);
+};
+class OscRendererProfileObserver : public CefDevToolsMessageObserver {
+public:
+    void OnDevToolsMethodResult(CefRefPtr<CefBrowser>, int message_id, bool success,
+        const void* result, size_t result_size) override {
+        if (message_id != 99004) {
+            if (!success) Log("[osc-profile] setup failed method id=" + std::to_string(message_id));
+            return;
+        }
+        if (success && result && result_size && result_size <= 16u * 1024u * 1024u) {
+            wchar_t dir[MAX_PATH]{};
+            const DWORD len = GetTempPathW(MAX_PATH, dir);
+            if (len && len < MAX_PATH) {
+                const auto file = std::filesystem::path(dir) /
+                    (L"next-osc-cpu-profile-" + std::to_wstring(GetCurrentProcessId()) + L".json");
+                HANDLE h = CreateFileW(file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                    FILE_ATTRIBUTE_NORMAL, nullptr);
+                if (h != INVALID_HANDLE_VALUE) {
+                    DWORD written = 0;
+                    const BOOL ok = WriteFile(h, result, static_cast<DWORD>(result_size), &written, nullptr);
+                    CloseHandle(h);
+                    Log("[osc-profile] renderer CPU profile pid=" + std::to_string(GetCurrentProcessId()) +
+                        " bytes=" + std::to_string(written) + " success=" +
+                        std::to_string(ok && written == result_size));
+                } else {
+                    Log("[osc-profile] failed to open output");
+                }
+            }
+        } else {
+            Log("[osc-profile] stop failed or invalid profile size");
+        }
+        CefPostTask(TID_UI, new OscProfileReleaseTask());
+    }
+    IMPLEMENT_REFCOUNTING(OscRendererProfileObserver);
+};
+static void OscStartRendererProfileOnce(CefRefPtr<CefBrowser> browser) {
+    if (g_osc_profile_started || !browser || !browser->GetHost()) return;
+    auto host = browser->GetHost();
+    g_osc_profile_registration = host->AddDevToolsMessageObserver(new OscRendererProfileObserver());
+    if (!g_osc_profile_registration) return;
+    g_osc_profile_started = true;
+    host->ExecuteDevToolsMethod(99001, "Profiler.enable", nullptr);
+    auto params = CefDictionaryValue::Create();
+    params->SetInt("interval", 1000);
+    host->ExecuteDevToolsMethod(99002, "Profiler.setSamplingInterval", params);
+    host->ExecuteDevToolsMethod(99003, "Profiler.start", nullptr);
+    Log("[osc-profile] renderer sampler started (local DevTools API; no listening port)");
+}
+class OscProfileStopTask : public CefTask {
+public:
+    explicit OscProfileStopTask(CefRefPtr<CefBrowser> browser) : browser_(browser) {}
+    void Execute() override {
+        if (browser_ && browser_->GetHost())
+            browser_->GetHost()->ExecuteDevToolsMethod(99004, "Profiler.stop", nullptr);
+    }
+private:
+    CefRefPtr<CefBrowser> browser_;
+    IMPLEMENT_REFCOUNTING(OscProfileStopTask);
+};
+static void OscProfileOpening(CefRefPtr<CefBrowser> browser, unsigned long long id) {
+    if (!g_osc_profile_started || g_osc_profile_stop_queued || !id || id == g_osc_profile_last_open) return;
+    g_osc_profile_last_open = id;
+    if (++g_osc_profile_opens >= 3) {
+        g_osc_profile_stop_queued = true;
+        CefPostDelayedTask(TID_UI, new OscProfileStopTask(browser), 350);
+    }
+}
+#endif
+
 class OscPageActionTask : public CefTask {
 public:
     void Execute() override {
@@ -959,11 +1038,21 @@ public:
         // Resolve state here, not from the caller: a navigation callback and
         // a queued window intent may execute in either order during startup.
         const bool open = g_ui_open_snapshot.load(std::memory_order_acquire);
+#ifdef SHADOWPLAY_CBT1
+        const char* pageAction = open ? (g_page_adopted.load(std::memory_order_acquire) ? "adopt" : "open") : "close";
+#else
+        const char* pageAction = open ? "open" : "close";
+#endif
         static uint64_t action_epoch = 0;
         const auto revision = std::to_string(++action_epoch);
         // A new document has fresh JS globals; within the same document the
         // same absolute action must not restart a transition or cancel a retry.
-        const std::string js = R"OSC((function(rev,action){
+        const auto traceId = OscTransitionTraceEnabled() ?
+            g_transition_sample.load(std::memory_order_acquire) : 0;
+#if defined(OSC_DIAG_CPU_PROFILE)
+        if (open) OscProfileOpening(g_browser, traceId);
+#endif
+        const std::string js = R"OSC((function(rev,action,traceId){
             if((window.__nextOscActionEpoch||0)>rev)return;
             window.__nextOscActionEpoch=rev;
             var tries=0;
@@ -973,14 +1062,35 @@ public:
                 if(shim&&typeof shim.pageAction==="function"){
                     var last=window.__nextOscDeliveredPageAction;
                     if(last&&last.shim===shim&&last.action===action)return;
+                    var traceStart=traceId?performance.now():0;
+                    if(traceId){
+                        console.warn('[osc-js-probe] id='+traceId+' event=delivery_begin');
+                        if(typeof PerformanceObserver==='function'){
+                            try {
+                                var obs=new PerformanceObserver(function(list){
+                                    list.getEntries().forEach(function(entry){
+                                        console.warn('[osc-js-probe] id='+traceId+' event=longtask duration_ms='+entry.duration.toFixed(2));
+                                    });
+                                });
+                                obs.observe({entryTypes:['longtask']});
+                                setTimeout(function(){obs.disconnect();},350);
+                            }catch(e){}
+                        }
+                    }
                     shim.pageAction(action);
+                    if(traceId){
+                        console.warn('[osc-js-probe] id='+traceId+' event=delivery_end duration_ms='+(performance.now()-traceStart).toFixed(2));
+                        if(typeof requestAnimationFrame==='function')requestAnimationFrame(function(){
+                            console.warn('[osc-js-probe] id='+traceId+' event=first_raf duration_ms='+(performance.now()-traceStart).toFixed(2));
+                        });
+                    }
                     window.__nextOscDeliveredPageAction={shim:shim,action:action};
                     return;
                 }
                 if(++tries<150)setTimeout(deliver,50);
             }
             deliver();
-        }))OSC" + std::string("(") + revision + ",'" + (open ? "open" : "close") + "');";
+        }))OSC" + std::string("(") + revision + ",'" + pageAction + "'," + std::to_string(traceId) + ");";
         const auto id = OscTransitionTraceEnabled() ?
             g_transition_sample.load(std::memory_order_acquire) : 0;
         if (id) {
@@ -988,7 +1098,7 @@ public:
             g_transition_paint.store(id, std::memory_order_release);
         }
         frame->ExecuteJavaScript(js, frame->GetURL(), 0);
-        Log(std::string("[toggle] page action dispatched: ") + (open ? "openOSC" : "closeOSC"));
+        Log(std::string("[toggle] page action dispatched: ") + pageAction);
     }
     IMPLEMENT_REFCOUNTING(OscPageActionTask);
 };

@@ -381,6 +381,7 @@ fn remove_preference(body: &[u8], publish: &Publisher, log: &Log) -> (u16, Value
     let result = (|| -> io::Result<(bool, String)> {
         let existing = registry_value(&exe_path)?;
         let Some(existing) = existing else {
+            gpu_profiles::reset_profile_preference(&exe_path)?;
             return Ok((false, timestamp_utc()));
         };
         if existing.kind != REG_SZ {
@@ -405,13 +406,7 @@ fn remove_preference(body: &[u8], publish: &Publisher, log: &Log) -> (u16, Value
             ));
         }
         let timestamp = timestamp_utc();
-        gpu_profiles::update_profile_preference(
-            &exe_path,
-            None,
-            None,
-            1,
-            "Windows GPU preference reset to system default.",
-        )?;
+        gpu_profiles::reset_profile_preference(&exe_path)?;
         Ok((true, timestamp))
     })();
     match result {
@@ -483,9 +478,9 @@ fn remove_profile(body: &[u8], publish: &Publisher, log: &Log) -> (u16, Value) {
     {
         return (400, json!({"error":"exePath is required."}));
     }
-    match (|| -> io::Result<bool> {
+    match (|| -> io::Result<Option<bool>> {
         if !gpu_profiles::profile_exists(&exe_path)? {
-            return Ok(false);
+            return Ok(None);
         }
         let existing = registry_value(&exe_path)?;
         if let Some(value) = existing.as_ref() {
@@ -512,12 +507,12 @@ fn remove_profile(body: &[u8], publish: &Publisher, log: &Log) -> (u16, Value) {
             }
         }
         if !gpu_profiles::remove_profile(&exe_path)? {
-            return Ok(false);
+            return Ok(None);
         }
-        Ok(existing.is_some())
+        Ok(Some(existing.is_some()))
     })() {
-        Ok(false) => (404, json!({"error":"Game profile was not found."})),
-        Ok(had_preference) => {
+        Ok(None) => (404, json!({"error":"Game profile was not found."})),
+        Ok(Some(had_preference)) => {
             let timestamp = timestamp_utc();
             let published = !had_preference
                 || publish_preference(
@@ -577,7 +572,6 @@ fn load_state() -> io::Result<Value> {
     ))
 }
 
-#[cfg(test)]
 pub(super) fn telemetry_adapter_ids() -> io::Result<Vec<super::gpu_telemetry::AdapterIdentity>> {
     Ok(discover_adapters()?
         .into_iter()

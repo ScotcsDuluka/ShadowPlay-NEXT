@@ -7,14 +7,14 @@ const flush=()=>new Promise(r=>setImmediate(r));
 function harness(slots=3,animation="slide"){
     let apply;const appearance={slots,animation,colors:{}};
     let now=0,seq=0;const clock=new Map(),opened=[],closed=[],flips=[],rects=[],slides=[],entryGeometry=[];
-    let obsHandler,nativeHandler,resizeHandler,cancelled=0;const allowed=new Set(Object.keys({RECORD_STARTED:1,RECORD_STOPPED:1,RECORD_PAUSED:1,RECORD_RESUMED:1,INSTANT_REPLAY_STARTED:1,INSTANT_REPLAY_STOPPED:1,INSTANT_REPLAY_SAVED:1,BROADCAST_STARTED:1,BROADCAST_STOPPED:1}));
+    let obsHandler,nativeHandler,resizeHandler,cancelled=0;const gpuHandlers={},gpuDoc={revision:1,values:{gpuNotifications:true}},gpuProfile={name:"Test Game",exePath:"C:\\Games\\test.exe",iconDataUri:"data:image/png;base64,iVBORw0KGgoAAAA"};const allowed=new Set(Object.keys({RECORD_STARTED:1,RECORD_STOPPED:1,RECORD_PAUSED:1,RECORD_RESUMED:1,INSTANT_REPLAY_STARTED:1,INSTANT_REPLAY_STOPPED:1,INSTANT_REPLAY_SAVED:1,BROADCAST_STARTED:1,BROADCAST_STOPPED:1}));
     const old={module:'Duluka',method:'OBSNotification',text:JSON.stringify({selection:'RECORD_STARTED',eventId:'old'})};
     const win={__nextNotifierPreferences:{get:()=>appearance,subscribe:fn=>apply=fn,ensureLoaded:async()=>true},innerWidth:1920,innerHeight:1080,getComputedStyle(){return {boxShadow:'rgba(0, 0, 0, 0.2) 0px 3px 5px -1px'}},setTimeout(fn,ms){const id=++seq;clock.set(id,{fn,time:now+ms});return id},clearTimeout(id){clock.delete(id)},addEventListener(name,fn){if(name==='resize')resizeHandler=fn},
-        fetch:async()=>({ok:true,json:async()=>[old]}),
+        fetch:async(url,options={})=>{if(url==="/api/overlay-data"){if(options.method==="PATCH"){const patch=JSON.parse(options.body).patch;gpuDoc.values={...gpuDoc.values,...patch};gpuDoc.revision++}return {ok:true,json:async()=>gpuDoc}}if(url==="/Duluka/v1/gpu/profiles")return {ok:true,json:async()=>({profiles:[gpuProfile]})};return {ok:true,json:async()=>[old]}},
         __nextObsPreferences:{isLoaded:()=>true,ensureLoaded:async()=>true,allows:k=>allowed.has(k)},
-        cefQuery(o){const req=JSON.parse(o.request);if(req.module==='Duluka'){obsHandler=o.onSuccess;return 44}if(req.command==='QUERY_OSC_SET_NOTIFIER_RECTS'){rects.push(req.displayRects);o.onSuccess?.('{}');return 45}},
+        cefQuery(o){const req=JSON.parse(o.request);if(req.module==='Duluka'){if(req.method==='OBSNotification'){obsHandler=o.onSuccess;return 44}gpuHandlers[req.method]=o.onSuccess;return req.method==='GpuPreferenceApplied'?46:47}if(req.command==='QUERY_OSC_SET_NOTIFIER_RECTS'){rects.push(req.displayRects);o.onSuccess?.('{}');return 45}},
         cefQueryCancel(){cancelled++}};
-    const ctx={window:win,Date:{now:()=>now}};
+    const ctx={window:win,Date:{now:()=>now,parse:Date.parse}};
     vm.runInNewContext(runtime,ctx);
     const r=win.__nextNativeNotifier;
     const stat={start:0,stop:0,open:0,close:0};
@@ -34,7 +34,7 @@ function harness(slots=3,animation="slide"){
     }
     const cells=[slot(),slot(),slot()];
     function advance(ms){const end=now+ms;while(true){let best=null;for(const [id,t] of clock)if(t.time<=end&&(!best||t.time<best.t.time))best={id,t};if(!best)break;clock.delete(best.id);now=best.t.time;best.t.fn()}now=end}
-    return {resize:()=>resizeHandler?.(),apply:patch=>apply({...appearance,...patch}),r,cells,stat,opened,closed,flips,rects,slides,entryGeometry,advance,obs:(id,selection,extra={})=>obsHandler(JSON.stringify({eventId:id,selection,...extra})),native:selection=>nativeHandler({selection,thumb:'',alternateNotificationData:{useAlternativeMessage:0}}),allowed,stop:()=>cells.forEach(c=>c.sub.unsubscribe()),cancelled:()=>cancelled};
+    return {resize:()=>resizeHandler?.(),apply:patch=>apply({...appearance,...patch}),r,cells,stat,opened,closed,flips,rects,slides,entryGeometry,advance,obs:(id,selection,extra={})=>obsHandler(JSON.stringify({eventId:id,selection,...extra})),native:selection=>nativeHandler({selection,thumb:'',alternateNotificationData:{useAlternativeMessage:0}}),gpu:(method,event)=>gpuHandlers[method](JSON.stringify({schemaVersion:1,exePath:gpuProfile.exePath,appliedUtc:new Date(now).toISOString(),windowStartUtc:new Date(now).toISOString(),...event})),allowed,stop:()=>cells.forEach(c=>c.sub.unsubscribe()),cancelled:()=>cancelled};
 }
 test('real OBS events are deduplicated, gated, and routed to actual native three slots with semantic updates',async()=>{
     const h=harness();h.obs('old','RECORD_STARTED');await flush();
@@ -81,7 +81,7 @@ assert.equal(h.stat.start,3,'updating a slot never increments display ownership'
     assert.equal(h.stat.start,h.stat.stop);assert.equal(h.stat.open,h.stat.close);
     assert.equal(h.r.snapshot().active.length,0);
     assert.ok(h.rects.some(x=>x.length===3));assert.deepEqual(Array.from(h.rects.at(-1)),[]);
-    h.stop();assert.equal(h.cancelled(),2);
+    h.stop();assert.equal(h.cancelled(),4);
 });
 test('OBS preference patch retries conflict using fresh revision and never sends hotkeys',async()=>{
     const calls=[];let doc={revision:10,values:{hotkeys:{OpenShare:[18,90]}}},conflict=true;
@@ -514,4 +514,19 @@ test('Customize Notifier user-facing labels use ordinary hyphen, not long dash',
     const preference=fs.readFileSync(path.join(__dirname,'../Base/Overlay-Base/Settings/Notifications/Customize Notifier/notifier-preferences.js'),'utf8');
     assert.ok(preference.includes('Choose 1-3 slots'));
     assert.ok(!/[\u2013\u2014\u2212]/.test(preference));
+});
+
+test('GPU preference and observed runtime use distinct native cards, ignore duplicates and unverified observations',async()=>{
+ const h=harness();await flush();
+ h.gpu('GpuPreferenceApplied',{eventId:'set1',isSystemDefault:false,adapterName:'Test GPU'});await flush();
+ assert.deepEqual(h.opened,[109]);
+ h.gpu('GpuPreferenceApplied',{eventId:'set1',isSystemDefault:false,adapterName:'Test GPU'});await flush();assert.deepEqual(h.opened,[109]);
+ h.gpu('GpuRuntimeState',{eventId:'unknown',state:'Unknown',pid:42,adapters:[]});
+ h.gpu('GpuRuntimeState',{eventId:'inactive',state:'Inactive',pid:42,adapters:[]});await flush();assert.deepEqual(h.opened,[109]);
+ h.gpu('GpuRuntimeState',{eventId:'runtime1',state:'Verified',pid:42,adapters:[{adapterId:'A',name:'Test GPU'}]});await flush();assert.deepEqual(h.opened,[109,110]);
+ h.gpu('GpuRuntimeState',{eventId:'runtime2',state:'Verified',pid:42,adapters:[{adapterId:'A',name:'Test GPU'}]});await flush();assert.deepEqual(h.opened,[109,110]);
+ await h.r.gpuPreferences.set(false);
+ h.gpu('GpuPreferenceApplied',{eventId:'set2',isSystemDefault:true,adapterName:''});await flush();assert.deepEqual(h.opened,[109,110]);
+ assert.equal(h.r.gpuPreferences.get().enabled,false);
+ h.stop();
 });

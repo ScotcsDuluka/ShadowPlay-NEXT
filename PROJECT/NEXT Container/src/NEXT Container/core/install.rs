@@ -161,6 +161,36 @@ fn validate_package(exe: &Path) -> io::Result<Paths> {
     validate_product(&paths.root.join("Launcher.exe"), "Launcher.exe", "NEXT Launcher")?;
     Ok(paths)
 }
+// A portable build may have been moved or deleted. Verify every surviving
+// package executable; only an exact stopped service with matching account,
+// data channel and startup task may recover a missing prior package.
+fn previous_package(exe: &Path) -> io::Result<(Paths, bool)> {
+    if !exe.file_name().is_some_and(|f| f.eq_ignore_ascii_case("NEXT Container.exe")) {
+        return Err(msg("Invalid previous Container module layout."));
+    }
+    if exe.components().any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::CurDir)) {
+        return Err(msg("Unexpected previous service path components."));
+    }
+    for part in exe.ancestors() { reject_link(part)?; }
+    let paths = Paths::for_install_check(exe)?;
+    let mut missing = false;
+    for (file, original, product) in [
+        (exe.to_path_buf(), "NEXT Container.exe", "ShadowPlay NEXT"),
+        (exe.with_file_name("NEXT Container User.exe"), "NEXT Container User.exe", "ShadowPlay NEXT"),
+        (paths.root.join("Launcher.exe"), "Launcher.exe", "NEXT Launcher"),
+    ] {
+        reject_link(&file)?;
+        match fs::symlink_metadata(&file) {
+            Ok(_) => validate_product(&file, original, product)?,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => missing = true,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok((paths, missing))
+}
+fn recovery_allowed(state: u32, prior: &Paths, target: &Paths) -> bool {
+    state == STOPPED && exact_path(&prior.shared, &target.shared)
+}
 fn installed_path(binary: &str, account: &str, kind: u32) -> io::Result<PathBuf> {
     if !account.eq_ignore_ascii_case(LOCAL) || kind != 16 {
         return Err(msg("Installed service has an unexpected account or service type."));
@@ -520,7 +550,7 @@ fn startup_task(exe: &Path, sid: &str, mode: &str, previous: Option<&Path>, star
         .output()?;
     match output.status.code() {
         Some(0) => Ok(true),
-        Some(3) if mode == "query" => Ok(false),
+        Some(3) if mode == "query" || mode == "recover-query" => Ok(false),
         Some(5) => Err(io::Error::new(io::ErrorKind::PermissionDenied, String::from_utf8_lossy(&output.stderr).trim().to_owned())),
         _ => {
             let detail = String::from_utf8_lossy(&output.stderr);
@@ -637,7 +667,10 @@ fn setup() -> io::Result<Option<&'static str>> {
     if let Some(ref i)=info {
         let old=installed_path(&i.2,&i.3,i.4)?;
         if !exact_path(&old,&exe) {
-            let prior=validate_package(&old)?;
+            let (prior, missing)=previous_package(&old)?;
+            if missing && !recovery_allowed(i.0, &prior, &paths) {
+                return Err(msg("Missing previous package: recovery requires a stopped NEXT service in the same data channel."));
+            }
             let prior_cfg=read_json(&prior.config())?;
             if configured_client(&prior_cfg)? != Some(&sid) || !read(&prior.control_token(),80)?.is_some_and(|b| token_ok(&b)) {
                 return Err(msg("Previous installation is not owned by this Windows account."));
@@ -646,6 +679,15 @@ fn setup() -> io::Result<Option<&'static str>> {
                 drop(guard);
                 elevate(&exe,&sid,automatic)?;
                 return Ok(None);
+            }
+            if missing && !startup_task(&exe, &sid, "recover-query", Some(&old), false)? {
+                // No task exists. The stopped exact LocalService registration,
+                // same data channel, configured SID and token were checked.
+                // With the old binary and corroborating task both absent,
+                // ask the elevated desktop owner to approve this exact repair.
+                let prompt = format!("The previous NEXT package and startup task are missing. Repair the stopped NEXT Container service and create a new startup task?\n\nPrevious: {}\nNew: {}\n\nExisting settings will be kept.", old.display(), exe.display());
+                let answer = unsafe { MessageBoxW(ptr::null_mut(), wide(&prompt).as_ptr(), wide(SERVICE).as_ptr(), 0x00000004 | 0x00000030 | 0x00000100) };
+                if answer != 6 { return Err(msg("NEXT Container recovery cancelled; nothing was replaced.")); }
             }
             migrate_service(svc.as_ref().unwrap(), i, &old, &exe, &prior, &paths, &sid)?;
             return Ok(Some("NEXT Container and its user startup now point to this package."));
@@ -784,6 +826,17 @@ mod tests {
         assert!(installed_path(r"C:\Extracted\NEXT Container\NEXT Container.exe --service",LOCAL,16).is_err());
         assert!(installed_path(r#""C:\Extracted\NEXT Container\NEXT Container.exe" --service extra"#,LOCAL,16).is_err());
         assert!(installed_path(r#""relative.exe" --service"#,LOCAL,16).is_err());
+    }
+    #[test]
+    fn missing_package_recovery_is_stopped_and_same_channel_only() {
+        let mk = |root: &str, shared: &str| Paths { root: PathBuf::from(root), shared: PathBuf::from(shared), local: None };
+        let old=mk(r"C:\Old",r"C:\Data\ShadowPlay NEXT DEV");
+        let new=mk(r"C:\New",r"C:\Data\ShadowPlay NEXT DEV");
+        let product=mk(r"C:\Product",r"C:\Data\ShadowPlay NEXT");
+        assert!(recovery_allowed(STOPPED,&old,&new));
+        assert!(!recovery_allowed(RUNNING,&old,&new));
+        assert!(!recovery_allowed(STOPPED,&old,&product));
+        assert!(previous_package(Path::new(r"C:\Old\NEXT Container\other.exe")).is_err());
     }
     #[test]
     fn migration_create_never_overwrites_existing_file() {

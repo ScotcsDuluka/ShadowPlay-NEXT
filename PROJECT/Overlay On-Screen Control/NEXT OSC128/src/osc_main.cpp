@@ -23,6 +23,10 @@
 #include "include/cef_app.h"
 #include "include/cef_client.h"
 #include "include/cef_browser.h"
+#if defined(OSC_DIAG_CPU_PROFILE)
+#include "include/cef_devtools_message_observer.h"
+#include "include/cef_registration.h"
+#endif
 #include "include/cef_parser.h"
 #include "include/cef_keyboard_handler.h"
 #include "include/wrapper/cef_helpers.h"

@@ -17,7 +17,7 @@ try {
  $previous=$env:SPN_TASK_PREVIOUS_EXE
  if ($previous) {$previous=[IO.Path]::GetFullPath($previous);if([IO.Path]::GetFileName($previous) -ine 'NEXT Container User.exe'){throw 'Invalid previous worker.'}}
  $shouldStart=$env:SPN_TASK_START -ne '0'
- $old=Get-ScheduledTask -TaskName $taskName -TaskPath $taskPath -ErrorAction SilentlyContinue
+ $old=Get-ScheduledTask -TaskPath $taskPath -ErrorAction Stop | Where-Object TaskName -ieq $taskName
  if ($old) {
   $actions=@($old.Actions)
   $owner=Resolve-Sid $old.Principal.UserId
@@ -26,7 +26,12 @@ try {
   if (![string]::IsNullOrEmpty($actions[0].Arguments) -or [string]$old.Principal.LogonType -ne 'Interactive' -or [string]$old.Principal.RunLevel -ne 'Limited') {throw 'Unexpected task action arguments or privilege policy; nothing replaced.'}
   $trigger=@($old.Triggers)
   $valid=$actual -ieq $worker -and $trigger.Count -eq 1 -and $trigger[0].CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' -and (Resolve-Sid $trigger[0].UserId) -eq $sid -and $trigger[0].Enabled -and [string]::IsNullOrEmpty($actions[0].Arguments) -and $actions[0].WorkingDirectory -ieq [IO.Path]::GetDirectoryName($worker) -and [string]$old.Principal.LogonType -eq 'Interactive' -and [string]$old.Principal.RunLevel -eq 'Limited' -and $old.Settings.Enabled -and [string]$old.Settings.MultipleInstances -eq 'IgnoreNew' -and $old.Settings.StartWhenAvailable -and -not $old.Settings.DisallowStartIfOnBatteries -and -not $old.Settings.StopIfGoingOnBatteries -and [string]$old.Settings.ExecutionTimeLimit -eq 'PT0S' -and $old.Settings.RestartCount -eq 3 -and [string]$old.Settings.RestartInterval -eq 'PT1M'
-  if ($mode -eq 'remove') {
+    if ($mode -eq 'recover-query') {
+   # Path, SID, action count, arguments and limited interactive principal
+   # were verified above. Repair outdated triggers/working directory too.
+   exit 0
+  }
+if ($mode -eq 'remove') {
    if ($old.State -eq 'Running') { Stop-ScheduledTask -TaskName $taskName -TaskPath $taskPath }
    Unregister-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Confirm:$false
    exit 0
@@ -34,7 +39,7 @@ try {
   if ($valid -and (!$previous -or $previous -ieq $worker -or $mode -eq 'query')) { exit 0 }
  }
  if ($mode -eq 'remove') { exit 0 }
- if ($mode -eq 'query') { exit 3 }
+ if ($mode -eq 'query' -or $mode -eq 'recover-query') { exit 3 }
  if ($mode -ne 'ensure') { throw 'Unknown task setup operation.' }
  # If changing packages, refuse to race a still-open prior Launcher. Only the
  # previously verified exact path and same desktop SID may be stopped.

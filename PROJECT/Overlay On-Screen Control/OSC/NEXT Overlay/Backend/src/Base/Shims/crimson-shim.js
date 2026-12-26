@@ -139,8 +139,20 @@ function deliver(ev) {
     if (ev.module === 'ShareServer' && ev.method === 'RegisterWindowStateChangeNotifications') {
         try {
             var msg = JSON.parse(ev.text);
+            if (msg.windowMsg === 'cancelPanel' && msg.open === false) {
+                // Pending specialist intent canceled before Host can adopt it.
+                // Must emit an explicit close even when its prior state was closed.
+                pendingPageAction = null;
+                deliveredPageAction = 'close';
+                pageOpenState = false;
+                Object.keys(registrations).forEach(function(id) {
+                    var r=registrations[id]; if(isWindowStateRegistration(r)) emit(r, JSON.stringify({windowMsg:'dismiss',nextIntent:'close'}));
+                });
+                return;
+            }
             var action = null;
-            if (typeof msg.open === 'boolean') action = msg.open ? 'open' : 'close';
+            if (msg.windowMsg === 'adopt' && msg.open === true) action = 'adopt';
+            else if (typeof msg.open === 'boolean') action = msg.open ? 'open' : 'close';
             else if (msg.windowMsg === 'dismiss' || msg.windowMsg === 'close') action = 'close';
             else if (msg.windowMsg === 'open') action = 'open';
             else if (msg.windowMsg === 'overlayToggle') {
@@ -340,11 +352,19 @@ function flushPageAction() {
     if (action === deliveredPageAction) return;
     deliveredPageAction = action;
     pageOpenState = action === 'open';
-    var text = JSON.stringify({windowMsg: action === 'close' ? 'dismiss' : 'overlayToggle'});
+    var event = {windowMsg: action === 'close' ? 'dismiss' : 'overlayToggle'}; if (cfg.nativeUiPlayground === true) event.nextIntent = action; var text = JSON.stringify(event);
     listeners.forEach(function (r) { emit(r, text); });
 }
 
 global.__crimsonShim.pageAction = function (action) {
+    // Angular already opened the specialist route; acknowledge state without
+    // emitting an overlayToggle (which would close it or navigate Main Menu).
+    if (action === 'adopt') {
+        pendingPageAction = null;
+        deliveredPageAction = 'open';
+        pageOpenState = true;
+        return;
+    }
     if (action === 'toggle') {
         var currentlyOpen = pendingPageAction === null ? pageOpenState : pendingPageAction === 'open';
         action = currentlyOpen ? 'close' : 'open';
@@ -356,3 +376,53 @@ global.__crimsonShim.pageAction = function (action) {
 };
 
 })(typeof window !== 'undefined' ? window : globalThis);
+
+
+
+
+// TEMP: Main-menu bottom alignment, remove after the native manifest build ships.
+// Only acts on the older compiled menu where Game Profile follows the divider.
+(function nextMainMenuBottomCompat() {
+    'use strict';
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    if (window.__nextMainMenuBottomCompat) return;
+    window.__nextMainMenuBottomCompat = true;
+    function repair(menu) {
+        if (!menu || !menu.isConnected) return;
+        const column = menu.firstElementChild;
+        if (!column) return;
+        const profile = column.querySelector(':scope > nv-item-button[titlestring="nextGameProfiles.title"]');
+        const statistics = column.querySelector(':scope > nv-item-button[titlestring="perfmon.performance"]');
+        const divider = column.querySelector(':scope > nv-divider');
+        if (!profile || !statistics || !divider) return;
+        // The native build will already have the correct order and min-height.
+        // This deliberately moves the existing Angular element, not a clone.
+        if (!(divider.compareDocumentPosition(profile) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
+        column.insertBefore(profile, divider);
+        column.style.setProperty('min-height', '100%', 'important');
+        column.style.setProperty('height', 'max-content', 'important');
+        divider.style.setProperty('margin-top', 'auto', 'important');
+    }
+    function start() {
+        if (!document.body) return;
+        let active = document.querySelector('app-main-menu');
+        repair(active);
+        const observer = new MutationObserver(records => {
+            for (const record of records) {
+                if (active && active.isConnected &&
+                    (record.target === active || record.target === active.firstElementChild)) {
+                    repair(active);
+                }
+                if (active && active.isConnected) continue;
+                for (const node of record.addedNodes) {
+                    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+                    active = node.matches('app-main-menu') ? node : node.querySelector('app-main-menu');
+                    if (active) { repair(active); break; }
+                }
+            }
+        });
+        observer.observe(document.body, {childList:true, subtree:true});
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, {once:true});
+    else start();
+})();

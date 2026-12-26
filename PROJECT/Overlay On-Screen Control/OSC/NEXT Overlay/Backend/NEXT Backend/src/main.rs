@@ -91,6 +91,8 @@ impl Request {
 struct RuntimeState {
     store: OverlayDataStore,
     open_share: bool,
+    panel_owned: bool,
+    pending_panel: Option<(String, std::time::Instant)>,
     theme: theme::Session,
     hotkey_epoch: u64,
     hotkey_capture: Option<hotkeys::CaptureLease>,
@@ -124,6 +126,8 @@ fn run() -> io::Result<()> {
     let runtime = RuntimeState {
         store,
         open_share: false,
+        panel_owned: false,
+        pending_panel: None,
         theme: theme::Session::default(),
         hotkey_capture: None,
         hotkey_monitor_sequences: std::collections::HashMap::new(),
@@ -544,7 +548,8 @@ fn handle_open_share_get(
         runtime = next;
     }
     let current = if runtime.open_share { "open" } else { "closed" };
-    send_text(stream, 200, current, &[("X-SPN-OpenShare-Watch", "1")])
+    let owner = if runtime.open_share && runtime.panel_owned { "panel" } else { "share" };
+    send_text(stream, 200, current, &[("X-SPN-OpenShare-Watch", "1"), ("X-SPN-OpenShare-Owner", owner)])
 }
 
 fn handle_open_share_post(
@@ -579,7 +584,9 @@ fn handle_open_share_post(
     if !(object.len() == 1 || (object.len() == 2 && object.contains_key("cursor"))) {
         return send_json(stream, 400, json!({"error":"invalid_mode"}));
     }
+    let adopt = object.get("mode").and_then(Value::as_str) == Some("panel");
     let mode = match object.get("mode") {
+        Some(Value::String(value)) if value == "panel" => Some(true),
         Some(Value::Bool(value)) => Some(*value),
         Some(Value::String(value)) if value == "toggle" => None,
         _ => return send_json(stream, 400, json!({"error":"invalid_mode"})),
@@ -612,22 +619,33 @@ fn handle_open_share_post(
         }
     }
     let before = runtime.open_share;
+    let pending_visible = runtime.pending_panel.as_ref().is_some_and(|(_,t)| t.elapsed() <= Duration::from_secs(5));
+    if adopt {
+        if before { return send_json(stream, 200, json!({"ok":true,"open":true})); }
+        if !runtime.pending_panel.as_ref().is_some_and(|(_, t)| t.elapsed() <= Duration::from_secs(5)) {
+            runtime.pending_panel = None;
+            return send_json(stream, 409, json!({"error":"no_pending_specialist_panel"}));
+        }
+    }
+    runtime.pending_panel = None;
     let next = match mode {
         Some(value) => value,
         None => {
             if hotkeys_enabled(&runtime) != Some(true) {
                 return send_json(stream, 409, json!({"error":"hotkeys_disabled"}));
             }
-            !before
+            !before && !pending_visible
         }
     };
-    if before != next {
+    let cancel_pending = !before && !next && pending_visible;
+    if before != next || cancel_pending {
         if runtime.next_event_id == u64::MAX {
             return send_json(stream, 503, json!({"error":"event_id_exhausted"}));
         }
         runtime.open_share = next;
-        // Toggle is an input intent; publish the resulting absolute state.
-        let event = if next { "open" } else { "close" };
+        runtime.panel_owned = next && adopt;
+        // Panel adoption changes native visibility without toggling a route.
+        let event = if cancel_pending { "cancelPanel" } else if adopt { "adopt" } else if next { "open" } else { "close" };
         if let Err(error) = publish_open_share_event(&mut runtime, event) {
             return send_json(
                 stream,
@@ -699,6 +717,13 @@ fn hotkey_config_snapshot(runtime: &RuntimeState) -> Option<Value> {
     };
     let mut hotkeys = serde_json::Map::new();
     for name in HOTKEY_NAMES {
+        // Keep an explicit unbound entry for dormant actions. This protects
+        // even an older SPHelper whose fallback defaults would revive omissions.
+        // The stored override and GetHotkeyShortcut compatibility value remain.
+        if !hotkeys::is_active(name) {
+            hotkeys.insert(name.to_ascii_lowercase(), json!([]));
+            continue;
+        }
         let override_value = custom.and_then(|values| {
             values
                 .iter()
@@ -773,12 +798,16 @@ fn handle_hotkey_fire(
         }
     }
     if action.eq_ignore_ascii_case("OpenShare") {
-        let next = !runtime.open_share;
+        let pending_visible = runtime.pending_panel.as_ref().is_some_and(|(_,t)| t.elapsed() <= Duration::from_secs(5));
+        let cancel_pending = !runtime.open_share && pending_visible;
+        let next = !runtime.open_share && !pending_visible;
         if runtime.next_event_id == u64::MAX {
             return send_json(stream, 503, json!({"error":"event_id_exhausted"}));
         }
+        runtime.pending_panel = None;
+        runtime.panel_owned = false;
         runtime.open_share = next;
-        publish_open_share_event(&mut runtime, if next { "open" } else { "close" })?;
+        publish_open_share_event(&mut runtime, if cancel_pending { "cancelPanel" } else if next { "open" } else { "close" })?;
     } else {
         let Some(native_action) = hotkeys::event_name(action) else {
             return send_json(
@@ -787,6 +816,17 @@ fn handle_hotkey_fire(
                 json!({"error":"hotkey_action_provider_unavailable","action":action}),
             );
         };
+        // Only visibility-bearing specialist page hotkeys can request adoption.
+        // Actual page acknowledgement must still arrive before open_share changes.
+        if matches!(action, "ModsUI" | "NvCameraUI") && !runtime.open_share {
+            if runtime.pending_panel.as_ref().is_some_and(|(old,t)| old==action && t.elapsed()<=Duration::from_secs(5)) {
+                runtime.pending_panel=None;
+                publish_open_share_event(&mut runtime,"cancelPanel")?;
+                state.changed.notify_all();
+                return send_json(stream,202,json!({"ok":true,"queued":true,"action":action}));
+            }
+            runtime.pending_panel = Some((action.to_owned(), std::time::Instant::now()));
+        }
         let data =
             json!({"hotkey":native_action,"hotKeyName":action,"hotkeyId":action}).to_string();
         push_event(
@@ -1077,6 +1117,8 @@ mod tests {
                 runtime: Mutex::new(RuntimeState {
                     store,
                     open_share: false,
+                    panel_owned: false,
+                    pending_panel: None,
                     theme: theme::Session::default(),
                     hotkey_capture: None,
                     hotkey_monitor_sequences: std::collections::HashMap::new(),
@@ -1503,6 +1545,65 @@ mod tests {
     }
 
     #[test]
+    fn specialist_hotkeys_wait_for_panel_ack_without_generic_toggle() {
+        let (state, directory)=test_state();
+        let fire=|action| send_request(Arc::clone(&state),&format!("POST /?hk={action} HTTP/1.1\r\nHost: localhost\r\nX-SPN-Overlay-Control: {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n","a".repeat(64)));
+        let get=|| send_request(Arc::clone(&state),"GET /Backend/v.1.0/OpenShare HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+        let panel=|| hotkey_toggle(&state,json!("panel"),None);
+        assert_eq!(response_status(&panel()),"409");
+        assert_eq!(response_status(&fire("FPS")),"202");
+        assert_eq!(response_status(&panel()),"409");
+        for action in ["ModsUI","NvCameraUI"] {
+            assert_eq!(response_status(&fire(action)),"202");
+            assert!(!state.runtime.lock().unwrap().open_share);
+            assert_eq!(response_json(&panel())["open"],true);
+            assert!(String::from_utf8_lossy(&get()).contains("X-SPN-OpenShare-Owner: panel"));
+            let events=state.runtime.lock().unwrap();
+            let msg:Value=serde_json::from_str(events.events.back().unwrap()["text"].as_str().unwrap()).unwrap();
+            assert_eq!(msg["windowMsg"],"adopt");
+            let count=events.events.len();drop(events);
+            assert_eq!(response_json(&panel())["open"],true);
+            assert_eq!(state.runtime.lock().unwrap().events.len(),count);
+            assert_eq!(response_json(&hotkey_toggle(&state,json!("toggle"),None))["open"],false);
+            assert_eq!(response_status(&panel()),"409");
+        }
+        assert_eq!(response_status(&fire("ModsUI")),"202");
+        let _=hotkey_toggle(&state,json!(false),None);
+        assert_eq!(response_status(&panel()),"409");
+        assert_eq!(response_status(&fire("NvCameraUI")),"202");
+        state.runtime.lock().unwrap().pending_panel=Some(("NvCameraUI".into(),std::time::Instant::now()-Duration::from_secs(6)));
+        assert_eq!(response_status(&panel()),"409");
+        assert_eq!(response_json(&hotkey_toggle(&state,json!("toggle"),None))["open"],true);
+        assert!(String::from_utf8_lossy(&get()).contains("X-SPN-OpenShare-Owner: share"));
+        drop(state);fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn alt_z_cancels_pending_panel_before_adoption_and_next_press_can_open_main() {
+        let (state,directory)=test_state();
+        let fire=|action|send_request(Arc::clone(&state),&format!("POST /?hk={action} HTTP/1.1\r\nHost: localhost\r\nX-SPN-Overlay-Control: {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n","a".repeat(64)));
+        assert_eq!(response_status(&fire("NvCameraUI")),"202");
+        assert_eq!(response_status(&fire("ModsUI")),"202");
+        assert_eq!(response_json(&hotkey_toggle(&state,json!("toggle"),None))["open"],false);
+        let last:Value=serde_json::from_str(state.runtime.lock().unwrap().events.back().unwrap()["text"].as_str().unwrap()).unwrap();
+        assert_eq!(last["windowMsg"],"cancelPanel");
+        assert_eq!(response_status(&hotkey_toggle(&state,json!("panel"),None)),"409");
+        assert_eq!(response_json(&hotkey_toggle(&state,json!("toggle"),None))["open"],true);
+        drop(state);fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn repeated_same_pending_panel_cancels_without_stealing_window_ownership() {
+        let (state,directory)=test_state();
+        let fire=||send_request(Arc::clone(&state),&format!("POST /?hk=ModsUI HTTP/1.1\r\nHost: localhost\r\nX-SPN-Overlay-Control: {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n","a".repeat(64)));
+        assert_eq!(response_status(&fire()),"202");assert_eq!(response_status(&fire()),"202");
+        assert!(state.runtime.lock().unwrap().pending_panel.is_none());
+        assert_eq!(response_status(&hotkey_toggle(&state,json!("panel"),None)),"409");
+        assert_eq!(response_json(&hotkey_toggle(&state,json!("toggle"),None))["open"],true);
+        drop(state);fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn container_event_names_map_to_share_server_subscriptions_atomically() {
         let (state, directory) = test_state();
         let body = json!({
@@ -1616,7 +1717,7 @@ mod tests {
             response_json(&hotkey_ui_request(
                 &state,
                 "SetHotkeyShortcut",
-                json!({"hotkey":"OpenIGO","keys":[164,88],"leaseId":"test-page"})
+                json!({"hotkey":"OpenIGO","keys":[164,77],"leaseId":"test-page"})
             ))["_return_internal"],
             -2146897916
         );
@@ -1716,6 +1817,66 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
+    fn dormant_default_and_saved_chords_do_not_reserve_or_dispatch() {
+        let (state, dir) = test_state();
+        state.runtime.lock().unwrap().store.patch(0,
+            json!({"hotkeys":{"FreestyleToggle":[16,18,114],"CameraToggle":[18,75],"PTT":[18,90]}})).unwrap();
+        let config = hotkey_snapshot(&state);
+        // Hide all dormant defaults AND overrides from the effective OS plan.
+        // Explicit empty values also guard old SPHelper fallback behavior.
+        for action in ["modstoggle", "instantreplaytoggle", "cameratoggle", "ptt",
+            "broadcasttoggle", "broadcastpausetoggle", "commentstoggle", "overlayfocus",
+            "overlayaswitch", "overlaybswitch", "overlaycswitch", "octooluitoggle"] {
+            assert_eq!(config["hotkeys"][action], json!([]), "{action}");
+        }
+        assert_eq!(config["hotkeys"]["modsui"], json!([18,114]));
+        assert_eq!(config["hotkeys"]["openshare"], json!([18,90]));
+        // A dormant alias remains readable through the saved-settings API.
+        assert_eq!(response_json(&hotkey_ui_request(&state, "GetHotkeyShortcut",
+            json!({"hotkey":"FreestyleToggle"})))["keys"], json!([16,18,114]));
+        let _ = hotkey_toggle(&state, json!(true), None);
+        let _ = hotkey_ui_request(&state, "SetHotkeyMonitoring",
+            json!({"enable":false,"leaseId":"page","leaseSeq":1}));
+        let set = |name: &str, keys: Value|
+            response_json(&hotkey_ui_request(&state, "SetHotkeyShortcut",
+            json!({"hotkey":name,"keys":keys,"leaseId":"page"})))["_return_internal"]
+            .as_i64().unwrap();
+        // Hidden default Alt+F6, hidden alias Shift+Alt+F3 and saved hidden
+        // CameraToggle Alt+K are all available for currently visible actions.
+        assert_eq!(set("OpenIGO", json!([18,117])), 0);
+        assert_eq!(set("MicToggle", json!([18,16,114])), 0);
+        assert_eq!(set("PMOCOverlay", json!([18,75])), 0);
+        // Visible ModsUI still owns Alt+F3, independent of modifier side.
+        assert_eq!(set("DVRSave", json!([164,114])), -2146897916);
+        // Reserved OS chords remain forbidden.
+        assert_eq!(set("DVRSave", json!([18,115])), -2147024809);
+        let saved = state.runtime.lock().unwrap().store.snapshot();
+        assert_eq!(saved["values"]["hotkeys"]["FreestyleToggle"], json!([16,18,114]));
+        assert_eq!(saved["values"]["hotkeys"]["CameraToggle"], json!([18,75]));
+        assert_eq!(saved["values"]["hotkeys"]["PTT"], json!([18,90]));
+        let _ = hotkey_ui_request(&state, "SetHotkeyMonitoring",
+            json!({"enable":true,"leaseId":"page","leaseSeq":2}));
+        let active = hotkey_snapshot(&state);
+        assert_eq!(active["hotkeys"]["openshare"], json!([18,117]));
+        assert_eq!(active["hotkeys"]["mictoggle"], json!([18,16,114]));
+        assert_eq!(active["hotkeys"]["fps"], json!([18,75]));
+        assert_eq!(active["hotkeys"]["modstoggle"], json!([]));
+        assert_eq!(active["hotkeys"]["instantreplaytoggle"], json!([]));
+        let fire = |action: &str| {
+            let request = format!("POST /?hk={action} HTTP/1.1\r\nHost: localhost\r\nX-SPN-Overlay-Control: {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                "a".repeat(64));
+            response_status(&send_request(Arc::clone(&state), &request)).to_owned()
+        };
+        assert_eq!(fire("ModsToggle"), "501");
+        assert_eq!(fire("InstantReplayToggle"), "501");
+        assert_eq!(fire("CameraToggle"), "501");
+        assert_eq!(fire("PTT"), "501");
+        assert_eq!(fire("ModsUI"), "202");
+        drop(state);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn reset_only_overrides_restores_backend_defaults_and_preserves_other_data() {
         let (state, dir) = test_state();
         let _ = hotkey_toggle(&state, json!(true), None);
@@ -1813,3 +1974,4 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 }
+

@@ -206,14 +206,16 @@ test('keyboard row geometry remains native and one-line on the Shortcuts page on
     assert.ok(!rules.includes('background')&&!rules.includes('font-size')&&!rules.includes('border'));
 });
 
-test('native local Game Filter opens unavailable UI with no provider calls and keeps Highlights hidden',()=>{
+test('native local Game Filter opens unavailable UI and restores native Highlights and unsupported rows',()=>{
     const find=label=>manifest.edits.find(e=>e.label===label);
     const visibility=find('local photo highlights and game filter visibility').replacement;
     const conditions=[...visibility.matchAll(/f\.Y8G\("ngIf",([^;]+?)\)(?=,f.R7\$\(\)|$)/g)];
     assert.equal(conditions.length,4);
     const ctx={window:{__CRIMSON_CONFIG__:{nativeUiPlayground:true}},Pt:{photoMode:true,isNgxAvailable:true,isGalleryEnabled:true,gameFilter:false,isGfn:false}};
-    assert.equal(vm.runInNewContext(conditions[1][1],ctx),false);
-    assert.equal(vm.runInNewContext(conditions[2][1],ctx),false);
+    assert.equal(vm.runInNewContext(conditions[1][1],ctx),true);
+    assert.equal(vm.runInNewContext(conditions[2][1],ctx),true);
+    assert.ok(find("DEV native Highlights visible with unavailable status").replacement.includes("mainMenu.NotAvailable"));
+    assert.ok(find("show native webcam selector").replacement.includes("Pt.isWebcamEnabled"));
     assert.equal(vm.runInNewContext(conditions[3][1],ctx),true);
     const e=find('game filter UI-only route skips provider initialization');
     const end=e.replacement.indexOf('return this.logger.info("Game filter INIT")');
@@ -317,4 +319,63 @@ test('original native AppThemeService applies light/dark and authoritative Syste
     assert.ok(operations.every(([cmd])=>cmd!=='Write'&&cmd!=='Delete'),'authoritative event application must not write');
     assert.ok(operations.some(([cmd,p])=>cmd==='Frame'&&p.systemTheme==='light'));
     const css=fs.readFileSync(path.join(__dirname,'../../../Frontend/osc/styles.ce91e2858f72d1ca.css'),'utf8');assert.ok(css.includes('body.light-theme{--hig-dialog-bg-color: #f7f7f7'));
+});
+
+test('local unavailable feature entries preserve provider guards and navigation origin',()=>{
+    const find=label=>manifest.edits.find(e=>e.label===label).replacement;
+    assert.match(find('DEV NGX native disabled state'),/dlssoverride.dlssoverride/);
+    assert.match(find('DEV G-Assist disabled when no provider'),/mainMenu.NotAvailable/);
+    const window={__CRIMSON_CONFIG__:{nativeUiPlayground:true}};
+    for(const [label,method] of [['DEV NGX click guard','onNgxClicked'],['DEV G-Assist click guard','onGAssistClicked']]){
+        const replacement=find(label);
+        const prefix=replacement.slice(0,replacement.lastIndexOf('this.logger'));
+        const obj=vm.runInNewContext('({'+prefix+'throw Error("provider accessed");}})',{window,M:{jby:{mainMenu:"main"}}});
+        const calls=[];assert.doesNotThrow(()=>obj[method].call({isGfn:false,route:{parent:{}},navigationService:{navigate:(...a)=>calls.push(a)}}));assert.equal(calls.length,1);assert.equal(calls[0][0][1].nextUiOnly,"true");
+        assert.throws(()=>obj[method].call({isGfn:true}),/provider accessed/);
+    }
+    const replacement=find('DEV Highlights page without SDK queries');
+    const prefix=replacement.slice(0,replacement.indexOf('this.highlightsOnL0&&'));
+    const obj=vm.runInNewContext('({'+prefix+'throw Error("SDK accessed");}})',{window});
+    Object.setPrototypeOf(obj,{ngOnInit(){}});
+    for(const [origin,caller] of [['settings','../settings/settings'],['main','../main-menu']]){
+        const state={igoConfig:{branding:'GFE'},route:{snapshot:{params:{nextHighlightsOrigin:origin}}}};
+        obj.ngOnInit.call(state);
+        assert.equal(state.caller,caller);
+        assert.equal(state.hlCaptureSwitchModel,false);
+        assert.equal(state.nextHighlightsUnavailable,true);
+    }
+    assert.match(find('DEV Highlights capture toggle disabled'),/nextHighlightsUnavailable/);
+});
+test('native main menu scrolls internally without shrinking the content group',()=>{
+    const edit=manifest.edits.find(e=>e.label==='native main menu vertical scroll with fixed app bar');
+    assert.ok(edit);
+    assert.match(edit.replacement,/overflow-y:auto;overflow-x:hidden/);
+    assert.match(edit.replacement,/align-self:flex-start;height:max-content!important;min-height:100%!important/);
+    assert.match(edit.replacement,/nv-divider\[_ngcontent-%COMP%\]\{margin-top:auto!important\}/);
+    const gameProfile=manifest.edits.find(e=>e.label==='native Game Profiles main menu insert');
+    assert.ok(gameProfile);
+    assert.match(gameProfile.replacement,/f\.k0s\(\),f\.DNE\(18,NextGameProfilesMainRow,1,2,"ng-container",3\),f\.qex\(9\),f\.nrm\(10,"nv-divider",7\)/);
+    assert.match(edit.replacement,/div\[fxflex\]\{flex:0 0 auto!important;max-height:none!important\}/);
+    const row=manifest.edits.find(e=>e.label==='native Game Profiles main menu constants');
+    assert.match(row.replacement,/nextGameProfiles.preference/);
+    const moved=manifest.edits.find(e=>e.label==='native main menu Game Filter before G Assist');
+    assert.match(moved.replacement,/NextLocalFilterRow/);
+    const oldFilter=manifest.edits.find(e=>e.label==='local photo highlights and game filter visibility');
+    assert.match(oldFilter.replacement,/Pt.isGfn&&Pt.gameFilter/);
+    const webcam=manifest.edits.find(e=>e.label==='local main menu webcam visibility');
+    assert.match(webcam.replacement,/gn.isGfn&&gn.isWebcamEnabled/);
+    assert.ok(!edit.replacement.includes('.sidebar-content'));
+});
+test('deep native lazy bundles are pinned, deterministic and provider-guarded',()=>{
+    for(const name of ['177.51c6c837ebd192b5.js','137.b12ae6cf932a6e38.js']){
+      const chunk=manifest.additionalBundles.find(b=>b.vendorFile===name);
+      const raw=fs.readFileSync(path.join(vendorDir,name));
+      assert.equal(sha(raw),chunk.inputSha256);
+      let body=raw.toString('utf8');
+      for(const e of chunk.edits){assert.equal(body.split(e.anchor).length,2,e.label);body=body.replace(e.anchor,()=>e.replacement);}
+      assert.equal(sha(Buffer.from(body)),chunk.outputSha256);
+      assert.match(body,/nextUiOnly/);
+      assert.match(body,/mainMenu.NotAvailable/);
+      new vm.Script(body);
+    }
 });

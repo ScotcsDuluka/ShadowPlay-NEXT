@@ -97,6 +97,7 @@
     <ClCompile Include="src\launcher_intro.cpp" />
     <ClCompile Include="src\launcher_win.cpp" />
     <ClCompile Include="src\launcher_util.cpp" />
+    <ClCompile Include="src\launcher_diagnostics.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\launcher_app.h" />
@@ -104,12 +105,15 @@
     <ClInclude Include="src\launcher_query_handler.h" />
     <ClInclude Include="src\launcher_supervisor.h" />
     <ClInclude Include="src\launcher_http_server.h" />
+    <ClInclude Include="src\launcher_game_profile_policy.h" />
     <ClInclude Include="src\launcher_intro.h" />
     <ClInclude Include="src\launcher_win.h" />
     <ClInclude Include="src\launcher_util.h" />
     <ClInclude Include="src\launcher_script.h" />
     <ClInclude Include="src\launcher_main.h" />
     <ClInclude Include="src\launcher_json.h" />
+    <ClInclude Include="src\launcher_diagnostics.h" />
+    <ClInclude Include="src\launcher_diagnostics_policy.h" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="src\version.rc" />

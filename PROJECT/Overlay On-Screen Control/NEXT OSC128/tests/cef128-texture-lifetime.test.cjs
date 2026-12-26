@@ -17,7 +17,7 @@ test('CEF 128 imports each callback rather than reusing numerical handles',()=>{
 test('retained GPU image is allocated without shared flags, copied and submitted before returning',()=>{
   assert.match(capture,/ownedDesc\.MiscFlags = 0/);
   assert.match(capture,/ownedDesc\.CPUAccessFlags = 0/);
-  assert.match(capture,/CopyResource\(g_shared_tex, source\.get\(\)\);\s*g_gpu_ctx->Flush\(\);/);
+  assert.match(capture,/CopyResource\(g_shared_tex, source\.get\(\)\);\s*(?:LogSlowGpuStage\("cef-copy", copyStartUs\);\s*const auto flushStartUs = OscPerfNowUs\(\);\s*)?g_gpu_ctx->Flush\(\);/);
   assert.match(capture,/g_shared_desc\.Format != desc\.Format/);
   assert.match(capture,/desc\.MipLevels != 1/);
 });
@@ -27,4 +27,18 @@ test('both rendering paths capture into host-owned resources and never publish f
   assert.match(cef,/compositeResult != OscPresentResult::Failed\)[\s\S]{0,400}QueueD3D9ExGpuFrameLocked\(/);
   assert.match(win,/g_shared_desc\.Width/);
   assert.match(win,/g_shared_desc\.Height/);
+});
+
+test('desktop shared drawing is coalesced after capacity wait without retaining CEF pool handles',()=>{
+  const comp=gpu.slice(gpu.indexOf('static OscPresentResult GpuComposite('),gpu.indexOf('static void GpuUploadComposite('));
+  const worker=gpu.slice(gpu.indexOf('static DWORD WINAPI OscDesktopPresentWorkerProc('),gpu.indexOf('static bool OscStartDesktopPresentWorker('));
+  assert.match(comp,/CaptureCefOwnedTexture\(shared_handle, false, w, h\)/);
+  assert.match(comp,/OscQueueDesktopPresentFrame\(srv, w, h\)/);
+  assert.match(comp,/if \(transitionDraw\) \{[\s\S]*?DrawSharedTexture\(srv, w, h\)[\s\S]*?return PresentToSwap\(w, h, true\);/);
+  assert.match(comp,/OscOpeningVisibilityActive\(GetTickCount64\(\)\)/);
+  assert.match(worker,/WaitForMultipleObjects\(2, capacityWaits[\s\S]*?g_desktop_frames\.NeedsCopy\(\)[\s\S]*?DrawSharedTexture\(g_desktop_pending_shared_srv[\s\S]*?CopyOwnRTToSwap\(/);
+  assert.match(gpu,/if \(srv\) srv->AddRef\(\)/);
+  assert.match(gpu,/g_desktop_pending_shared_srv->Release\(\)/);
+  assert.match(gpu,/g_desktop_frames\.MarkCopied\(\);\s*OscSetPendingSharedDrawLocked\(nullptr, 0, 0\)/);
+  assert.match(cef,/lockStartUs = OscPerfNowUs\(\);\s*std::lock_guard[^;]+;\s*LogSlowGpuStage\("publisher-lock", lockStartUs\)/);
 });

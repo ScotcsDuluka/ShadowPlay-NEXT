@@ -50,7 +50,9 @@ module.exports=function(add){
         {id:105,icon:'replay',iconColor:'icon-highlighted',message:'Instant Replay saved'},
         {id:106,icon:'bell',iconColor:'icon-normal',message:'Test notification - Normal (preview)'},
         {id:107,icon:'record',iconColor:'icon-highlighted',message:'Test notification - On (preview)'},
-        {id:108,icon:'record',iconColor:'icon-normal',message:'Test notification - Off (preview)'}
+        {id:108,icon:'record',iconColor:'icon-normal',message:'Test notification - Off (preview)'},
+        {id:109,icon:'',iconColor:'icon-normal',message:'nextGameProfiles.notifierPreference',wordBreak:'break-word'},
+        {id:110,icon:'',iconColor:'icon-normal',message:'nextGameProfiles.notifierRuntime',wordBreak:'break-word'}
     ].map(x=>JSON.stringify(x)).join(',');
     add('native catalog local OBS-only paused/resumed/broadcast and no-duration replay',record,record+','+extra);
         // The current native template has one black panel with a green border.

@@ -28,6 +28,8 @@ struct OscVisibilityReadbackSlot {
     ID3D11Buffer* staging = nullptr;
     bool pending = false;
     std::uint64_t serial = 0;
+    std::uint64_t queuedUs = 0;
+    std::uint64_t transitionId = 0;
 };
 static ID3D11ComputeShader* g_visibility_cs = nullptr;
 static ID3D11Buffer* g_visibility_params = nullptr;
@@ -189,9 +191,28 @@ static void OscSetSurfaceHasContent(bool hasContent, const char* source) {
 }
 static std::atomic<bool> g_first_composite_seen{ false };
 static std::atomic<bool> g_first_composite_message_queued{ false };
-// CEF owns texture access and ownRT drawing. The worker owns swap-chain access.
-// Frame queue state is protected by the publisher GPU mutex.
+// CEF copies every pooled frame into a Host-owned texture during its callback.
+// Desktop shared rendering and swap-chain access are coalesced by the worker.
+// All pending shared-view and queue operations hold the publisher GPU mutex.
 static osc::DesktopFrameQueue g_desktop_frames;
+static ID3D11ShaderResourceView* g_desktop_pending_shared_srv = nullptr;
+static int g_desktop_pending_shared_w = 0;
+static int g_desktop_pending_shared_h = 0;
+static std::uint64_t g_desktop_shared_queued = 0;
+static std::uint64_t g_desktop_shared_drawn = 0;
+static void OscSetPendingSharedDrawLocked(ID3D11ShaderResourceView* srv, int w, int h) {
+    if (srv != g_desktop_pending_shared_srv) {
+        if (srv) srv->AddRef();
+        if (g_desktop_pending_shared_srv) g_desktop_pending_shared_srv->Release();
+        g_desktop_pending_shared_srv = srv;
+    }
+    g_desktop_pending_shared_w = w;
+    g_desktop_pending_shared_h = h;
+}
+static void OscResetDesktopQueueLocked() {
+    g_desktop_frames.Reset();
+    OscSetPendingSharedDrawLocked(nullptr, 0, 0);
+}
 static std::mutex g_desktop_present_queue_mutex;
 static HANDLE g_desktop_present_frame_event = nullptr; // auto-reset
 static HANDLE g_desktop_present_stop_event = nullptr;  // manual-reset
@@ -440,7 +461,7 @@ static bool EnsureOwnRT(int w, int h) {
     return true;
 }
 enum class OscPresentResult { Presented, Busy, Failed, Queued };
-static bool OscQueueDesktopPresentFrame();
+static bool OscQueueDesktopPresentFrame(ID3D11ShaderResourceView* sharedSrv = nullptr, int w = 0, int h = 0);
 static OscPresentResult PresentCurrentBackBuffer(bool forceNonBlocking,
     std::uint64_t* presentStartUsOut = nullptr);
 
@@ -763,6 +784,13 @@ static void OscPollSurfaceVisibilityProbeLocked() {
             *static_cast<const std::uint32_t*>(mapped.pData);
         g_gpu_ctx->Unmap(slot.staging, 0);
         slot.pending = false;
+        if (slot.transitionId && OscTransitionTraceEnabled()) {
+            Log("[alpha-probe] id=" + std::to_string(slot.transitionId) +
+                " serial=" + std::to_string(slot.serial) + " visible=" +
+                std::to_string(value != 0) + " age_us=" +
+                std::to_string(OscPerfNowUs() - slot.queuedUs) +
+                " qpc_us=" + std::to_string(OscPerfNowUs()));
+        }
         if (slot.serial > newestSerial) {
             newestSerial = slot.serial;
             newestVisible = value != 0;
@@ -829,15 +857,18 @@ static void OscQueueSurfaceVisibilityProbeLocked(
     g_gpu_ctx->CopyResource(slot.staging, g_visibility_result);
     slot.pending = true;
     slot.serial = ++g_visibility_probe_serial;
+    slot.transitionId = OscTransitionTraceEnabled() && OscOpeningVisibilityActive(now)
+        ? g_transition_sample.load(std::memory_order_acquire) : 0;
+    slot.queuedUs = slot.transitionId ? OscPerfNowUs() : 0;
     g_visibility_probe_next =
         (static_cast<unsigned>(selected) + 1u) % _countof(g_visibility_readback);
     g_visibility_last_probe_ms = now;
 }       // shared texture ของ CEF = premultiplied มาแล้ว ห้ามซ้ำ
 
-static OscPresentResult DrawSharedTexture(ID3D11ShaderResourceView* srv,
+static bool DrawSharedTexture(ID3D11ShaderResourceView* srv,
     int w, int h) {
     if (!srv || !g_gpu_vs_shared || !g_gpu_ps_pass || !EnsureOwnRT(w, h))
-        return OscPresentResult::Failed;
+        return false;
 
     D3D11_VIEWPORT vp{ 0, 0, (float)w, (float)h, 0, 1 };
     g_gpu_ctx->OMSetRenderTargets(1, &g_gpu_rtv, nullptr);
@@ -850,7 +881,7 @@ static OscPresentResult DrawSharedTexture(ID3D11ShaderResourceView* srv,
     g_gpu_ctx->Draw(3, 0);
     ID3D11ShaderResourceView* null_srv = nullptr;
     g_gpu_ctx->PSSetShaderResources(0, 1, &null_srv);
-    return PresentToSwap(w, h, true);
+    return true;
 }
 
 // Native CEF Hook capture needs a D3D11 device/context, not a desktop swap chain,
@@ -1110,6 +1141,8 @@ static void OscHostD3D11PublisherLog(const std::string& message) { Log(message);
 // ends: open every callback, submit a GPU copy to a Host-owned texture,
 // and release the imported resource before returning to CEF. Never retain
 // a numeric HANDLE as identity and never read the pool from a timer.
+static void LogSlowGpuStage(const char* stage, unsigned long long start) { const auto us = OscPerfNowUs() - start; if (us >= 20000) Log(std::string("[gpu-stall] ") + stage + " us=" + std::to_string(us)); }
+
 static bool CaptureCefOwnedTexture(uint64_t shared_handle,
     bool nativeCapture, int& width, int& height) {
     if (!g_gpu_dev || !g_gpu_ctx || !shared_handle)
@@ -1118,6 +1151,7 @@ static bool CaptureCefOwnedTexture(uint64_t shared_handle,
     ID3D11Texture2D* imported = nullptr;
     ID3D11Device1* device1 = nullptr;
     const HANDLE handle = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(shared_handle));
+    const auto importStartUs = OscPerfNowUs();
     HRESULT hr = E_FAIL;
     if (SUCCEEDED(g_gpu_dev->QueryInterface(
             __uuidof(ID3D11Device1), reinterpret_cast<void**>(&device1)))) {
@@ -1129,6 +1163,7 @@ static bool CaptureCefOwnedTexture(uint64_t shared_handle,
         hr = g_gpu_dev->OpenSharedResource(handle, __uuidof(ID3D11Texture2D),
             reinterpret_cast<void**>(&imported));
     }
+    LogSlowGpuStage("import", importStartUs);
     if (FAILED(hr) || !imported) {
         if (imported) imported->Release();
         static int failures = 0;
@@ -1164,6 +1199,7 @@ static bool CaptureCefOwnedTexture(uint64_t shared_handle,
     if (!g_shared_tex || !g_shared_srv ||
         g_shared_desc.Width != desc.Width || g_shared_desc.Height != desc.Height ||
         g_shared_desc.Format != desc.Format) {
+        const auto allocationStartUs = OscPerfNowUs();
         D3D11_TEXTURE2D_DESC ownedDesc = desc;
         ownedDesc.Usage = D3D11_USAGE_DEFAULT;
         ownedDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
@@ -1186,13 +1222,18 @@ static bool CaptureCefOwnedTexture(uint64_t shared_handle,
         g_shared_tex = owned;
         g_shared_srv = srv;
         g_shared_desc = ownedDesc;
+        LogSlowGpuStage("allocate", allocationStartUs);
         Log("[gpu] Host-owned CEF frame allocated " + std::to_string(desc.Width) +
             "x" + std::to_string(desc.Height));
     }
     // OnAcceleratedPaint supplies the full texture. Copy on the same GPU,
     // not through CPU staging; flush submission before CEF may recycle it.
+    const auto copyStartUs = OscPerfNowUs();
     g_gpu_ctx->CopyResource(g_shared_tex, source.get());
+    LogSlowGpuStage("cef-copy", copyStartUs);
+    const auto flushStartUs = OscPerfNowUs();
     g_gpu_ctx->Flush();
+    LogSlowGpuStage("cef-flush", flushStartUs);
     width = static_cast<int>(desc.Width);
     height = static_cast<int>(desc.Height);
     g_last_cef_gpu_shared_tick.store(GetTickCount64(), std::memory_order_relaxed);
@@ -1275,7 +1316,9 @@ static OscPresentResult GpuComposite(uint64_t shared_handle, int w, int h,
         Log("[gpu] shared texture size mismatch");
         return OscPresentResult::Failed;
     }
+    const auto probeStartUs = OscPerfNowUs();
     OscQueueSurfaceVisibilityProbeLocked(srv, w, h);
+    LogSlowGpuStage("alpha-probe", probeStartUs);
     if (g_game_focused.load(std::memory_order_acquire)) {
         // The hook consumes the original CEF texture. It needs neither ownRT
         // allocation nor a draw/copy/Present on the hidden desktop swap chain.
@@ -1283,7 +1326,25 @@ static OscPresentResult GpuComposite(uint64_t shared_handle, int w, int h,
         return OscPresentResult::Queued;
     }
     // ★ tex/srv = cache ของ g_shared_tex/g_shared_srv — ห้าม release ต่อ frame (12:1x)
-    return DrawSharedTexture(srv, w, h);
+    // Only queue our retained SRV, never a CEF pool handle. Render the newest
+    // frame after DXGI capacity/pacing allows a real copy. CPU fallback keeps
+    // its existing ownRT path. No FPS or quality reduction.
+    // The first visible frame and the closing transition use the original
+    // immediate draw path. While steady-visible, coalesce on actual Present.
+    const bool transitionDraw = OscOpeningVisibilityActive(GetTickCount64()) ||
+        (!g_ui_open_snapshot.load(std::memory_order_acquire) &&
+         g_surface_has_content.load(std::memory_order_acquire) &&
+         !g_notifier_overlay_visible.load(std::memory_order_acquire));
+    if (transitionDraw) {
+        const auto transitionStartUs = OscPerfNowUs();
+        if (!DrawSharedTexture(srv, w, h)) return OscPresentResult::Failed;
+        LogSlowGpuStage("transition-draw", transitionStartUs);
+        return PresentToSwap(w, h, true);
+    }
+    const auto queueStartUs = OscPerfNowUs();
+    const bool queued = OscQueueDesktopPresentFrame(srv, w, h);
+    LogSlowGpuStage("queue-shared", queueStartUs);
+    return queued ? OscPresentResult::Queued : OscPresentResult::Failed;
 }
 
 // โหมดกึ่ง GPU (fallback): CEF ส่ง BGRA มาทาง CPU ครั้งเดียว → upload → shader premultiply
@@ -1456,11 +1517,22 @@ static DWORD WINAPI OscDesktopPresentWorkerProc(LPVOID) {
                     !g_desktop_frames.HasPendingFrame())
                     break;
                 if (g_desktop_frames.NeedsCopy()) {
+                    if (g_desktop_pending_shared_srv) {
+                        const auto drawStartUs = OscPerfNowUs();
+                        if (!DrawSharedTexture(g_desktop_pending_shared_srv,
+                                g_desktop_pending_shared_w, g_desktop_pending_shared_h)) {
+                            OscResetDesktopQueueLocked();
+                            break;
+                        }
+                        ++g_desktop_shared_drawn;
+                        LogSlowGpuStage("worker-draw", drawStartUs);
+                    }
                     if (!CopyOwnRTToSwap(g_own_w, g_own_h)) {
-                        g_desktop_frames.Reset();
+                        OscResetDesktopQueueLocked();
                         break;
                     }
                     g_desktop_frames.MarkCopied();
+                    OscSetPendingSharedDrawLocked(nullptr, 0, 0);
                 }
                 result = PresentCurrentBackBuffer(true, &presentStartUs);
                 if (result == OscPresentResult::Presented) {
@@ -1480,7 +1552,7 @@ static DWORD WINAPI OscDesktopPresentWorkerProc(LPVOID) {
                     }
                     lastPresentStartUs = presentStartUs;
                 } else if (result == OscPresentResult::Failed) {
-                    g_desktop_frames.Reset();
+                    OscResetDesktopQueueLocked();
                 }
             }
 
@@ -1503,7 +1575,7 @@ static DWORD WINAPI OscDesktopPresentWorkerProc(LPVOID) {
                 g_osc_perf.presentBusyDrops.fetch_add(1, std::memory_order_relaxed);
                 {
                     std::lock_guard<std::mutex> gpuLock(osc::d3d11_frame_publisher::Mutex());
-                    g_desktop_frames.Reset();
+                    OscResetDesktopQueueLocked();
                 }
                 Log("[gpu] desktop Present retry timed out after 1500ms; pending frame dropped");
                 break;
@@ -1573,7 +1645,7 @@ static bool OscStartDesktopPresentWorker() {
     return true;
 }
 
-static bool OscQueueDesktopPresentFrame() {
+static bool OscQueueDesktopPresentFrame(ID3D11ShaderResourceView* sharedSrv, int w, int h) {
     if (g_desktop_present_shutting_down.load(std::memory_order_acquire))
         return true;
     if (!OscStartDesktopPresentWorker())
@@ -1583,10 +1655,16 @@ static bool OscQueueDesktopPresentFrame() {
     if (g_desktop_present_shutting_down.load(std::memory_order_acquire))
         return true;
     // Caller owns the publisher GPU mutex, as do all worker queue accesses.
+    // A CPU-fallback ownRT frame replaces any pending shared draw.
+    OscSetPendingSharedDrawLocked(sharedSrv, w, h);
     g_desktop_frames.QueueFrame();
+    if (sharedSrv && ++g_desktop_shared_queued % 120 == 0) {
+        Log("[gpu-coalesce] shared_queued=" + std::to_string(g_desktop_shared_queued) +
+            " shared_drawn=" + std::to_string(g_desktop_shared_drawn));
+    }
     if (!g_desktop_present_frame_event ||
         !SetEvent(g_desktop_present_frame_event)) {
-        g_desktop_frames.Reset();
+        OscResetDesktopQueueLocked();
         Log("[gpu] desktop Present worker signal failed err=" +
             std::to_string(GetLastError()));
         return false;
@@ -1625,6 +1703,8 @@ static void OscStopDesktopPresentWorker() {
         return;
     }
 
+    std::lock_guard<std::mutex> gpuLock(osc::d3d11_frame_publisher::Mutex());
+    OscResetDesktopQueueLocked();
     std::lock_guard<std::mutex> lock(g_desktop_present_queue_mutex);
     if (g_desktop_present_thread == thread) {
         CloseHandle(g_desktop_present_thread);

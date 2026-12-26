@@ -3,6 +3,8 @@
 mod eyedropper;
 mod native_overlay;
 mod obs_bridge;
+mod gpu_profile_bridge;
+mod sdk_viewer;
 
 use serde_json::json;
 use std::{
@@ -30,6 +32,8 @@ struct Request {
     origin: Option<String>,
     referer: Option<String>,
     sec_fetch_site: Option<String>,
+    game_profile_header: Option<String>,
+    content_type: Option<String>,
 }
 
 #[derive(Debug)]
@@ -279,10 +283,20 @@ fn handle_connection_to(
         );
     }
 
+    if gpu_profile_bridge::handles(&request.path) {
+        return gpu_profile_bridge::proxy(&mut stream, &request);
+    }
+
     match (
         request.method.as_str(),
         request.path.split('?').next().unwrap_or(""),
     ) {
+        ("POST", "/__crimson/sdk-stats") if dev_playground_enabled(overlay_root) => {
+            if !eyedropper_origin(&request) || !request.body.is_empty() {
+                return send_json(&mut stream, 403, json!({"error":"sdk_stats_denied"}));
+            }
+            send_json(&mut stream, 200, sdk_viewer::sample(overlay_root))
+        }
         ("GET", "/health") => send_json(
             &mut stream,
             200,
@@ -670,7 +684,7 @@ fn handle_ipc(
             _ => {}
         }
     }
-    if module == "Duluka" && method == "OBSNotification" {
+    if module == "Duluka" && matches!(method, "OBSNotification" | "GpuPreferenceApplied" | "GpuRuntimeState") {
         // The native shim registers the callback against Backend's event stream.
         // This is a subscription acknowledgement, never a simulated notification.
         return send_response(stream, 200, "application/json; charset=utf-8", b"null");
@@ -1113,7 +1127,9 @@ fn serve_static(
         contents = inject_shim_for_lane(&html, dev_playground_enabled(overlay_root)).into_bytes();
     } else if root_relative == "Frontend/osc"
         && (relative_path == Path::new(native_overlay::VENDOR_FILE)
-            || relative_path == Path::new(native_overlay::REPLAY_FILE))
+            || relative_path == Path::new(native_overlay::REPLAY_FILE)
+            || relative_path == Path::new(native_overlay::NGX_FILE)
+            || relative_path == Path::new(native_overlay::PERF_FILE))
     {
         contents = match native_overlay::transform_named(
             relative_path.to_str().unwrap_or_default(),
@@ -1240,7 +1256,7 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, RequestError> {
     if header_end > MAX_HEADER_BYTES {
         return Err(RequestError::BadRequest);
     }
-    let (method, path, content_length, wait_for_event, host, origin, referer, sec_fetch_site) = {
+    let (method, path, content_length, wait_for_event, host, origin, referer, sec_fetch_site, game_profile_header, content_type) = {
         let header =
             std::str::from_utf8(&bytes[..header_end]).map_err(|_| RequestError::BadRequest)?;
         let mut lines = header.split("\r\n");
@@ -1263,6 +1279,8 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, RequestError> {
         let mut origin = None;
         let mut referer = None;
         let mut sec_fetch_site = None;
+        let mut game_profile_header = None;
+        let mut content_type = None;
         for line in lines {
             let (name, value) = line.split_once(':').ok_or(RequestError::BadRequest)?;
             if name.eq_ignore_ascii_case("transfer-encoding") {
@@ -1299,6 +1317,14 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, RequestError> {
                 }
                 referer = Some(value.trim().to_owned());
             }
+            if name.eq_ignore_ascii_case("x-next-game-profile") {
+                if game_profile_header.is_some() { return Err(RequestError::BadRequest); }
+                game_profile_header = Some(value.trim().to_owned());
+            }
+            if name.eq_ignore_ascii_case("content-type") {
+                if content_type.is_some() { return Err(RequestError::BadRequest); }
+                content_type = Some(value.trim().to_ascii_lowercase());
+            }
             if name.eq_ignore_ascii_case("sec-fetch-site") {
                 if sec_fetch_site.is_some() {
                     return Err(RequestError::BadRequest);
@@ -1315,6 +1341,8 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, RequestError> {
             origin,
             referer,
             sec_fetch_site,
+            game_profile_header,
+            content_type,
         )
     };
     let body_start = header_end + 4;
@@ -1342,6 +1370,8 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, RequestError> {
         origin,
         referer,
         sec_fetch_site,
+        game_profile_header,
+        content_type,
     })
 }
 
@@ -1513,6 +1543,18 @@ mod tests {
         );
     }
     #[test]
+    fn http_frontend_delivers_exact_native_deep_chunks() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        for filename in [native_overlay::NGX_FILE, native_overlay::PERF_FILE] {
+            let path = format!("/next-overlay/osc/{filename}");
+            let response = serve_request("GET", &path, "");
+            assert!(response.starts_with(b"HTTP/1.1 200"));
+            let header_end = response.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+            let raw = fs::read(root.join("Frontend/osc").join(filename)).unwrap();
+            assert_eq!(&response[header_end..], native_overlay::transform_named(filename, &raw).unwrap().as_slice());
+        }
+    }
+    #[test]
     fn injected_frontend_shim_precedes_app_scripts() {
         let html = "<html><head><meta charset=\"utf-8\"></head><body></body></html>";
         let result = inject_shim(html);
@@ -1536,6 +1578,8 @@ mod tests {
             origin: Some("http://localhost:59014".into()),
             referer: Some("http://localhost:59014/next-overlay/osc/index.html".into()),
             sec_fetch_site: Some("same-origin".into()),
+            game_profile_header: None,
+            content_type: None,
         };
         assert!(eyedropper_origin(&r));
         r.referer = Some("http://localhost:59014/".into());
@@ -1561,6 +1605,8 @@ mod tests {
             origin: Some("http://localhost:59014".to_owned()),
             referer: Some("http://localhost:59014/next-overlay/osc/".to_owned()),
             sec_fetch_site: Some("same-origin".to_owned()),
+            game_profile_header: None,
+            content_type: None,
         };
         assert!(request_is_authorized(&request));
         request.origin = Some("https://attacker.example".to_owned());

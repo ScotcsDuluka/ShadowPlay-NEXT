@@ -145,8 +145,8 @@ module.exports=function(add,vendorText){
         'i.nrm(9,"igo-next-obs-entry"),i.k0s()',
         'i.nrm(9,"igo-next-obs-entry"),i.nrm(10,"igo-next-notifier-entry"),i.k0s()');
     add('native Notifications imports owned Customize Notifier item',
-        'dependencies:[n.YU,n.Sq,n.bT,a.$,m.DJ,m.sA,m.UI,Qe.PW,se.BC,se.vS,Ve.P2,Z.So,Se.tG,Ce.nM,Be.D9,NextObsEntry],styles:',
-        'dependencies:[n.YU,n.Sq,n.bT,a.$,m.DJ,m.sA,m.UI,Qe.PW,se.BC,se.vS,Ve.P2,Z.So,Se.tG,Ce.nM,Be.D9,NextObsEntry,NextNotifierEntry],styles:');
+        'dependencies:[n.YU,n.Sq,n.bT,a.$,m.DJ,m.sA,m.UI,Qe.PW,se.BC,se.vS,Ve.P2,Z.So,Se.tG,Ce.nM,Be.D9,NextObsEntry,NextGpuNotifyEntry],styles:',
+        'dependencies:[n.YU,n.Sq,n.bT,a.$,m.DJ,m.sA,m.UI,Qe.PW,se.BC,se.vS,Ve.P2,Z.So,Se.tG,Ce.nM,Be.D9,NextObsEntry,NextGpuNotifyEntry,NextNotifierEntry],styles:');
     add('native Customize Notifier settings child route',
         '{path:"obs",component:NextObsSettingsPage,data:{level:3}},{path:"shortcuts",component:qn,data:{level:2}}',
         '{path:"obs",component:NextObsSettingsPage,data:{level:3}},{path:"customize-notifier",component:NextCustomizeNotifierPage,data:{level:3}},{path:"shortcuts",component:qn,data:{level:2}}');

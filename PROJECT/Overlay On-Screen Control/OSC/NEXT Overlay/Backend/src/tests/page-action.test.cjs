@@ -140,3 +140,23 @@ test('browser harness applies absolute Backend state once, ignoring replayed IDs
     backendState(x, 4, 'close', false);
     assert.deepEqual(x.events, ['overlayToggle', 'dismiss']);
 });
+ test('adopt marks the existing specialist page open without toggling Main Menu; next close and open are delivered once',()=>{
+  const x=boot(true);x.reg();x.page('close');x.page('adopt');x.page('adopt');assert.deepEqual(x.events,['dismiss']);
+  x.page('close');x.page('close');x.page('open');assert.deepEqual(x.events,['dismiss','dismiss','overlayToggle']);
+ });
+ test('adoption supersedes undelivered startup close and only latest subsequent close is emitted',()=>{
+  const x=boot(true);x.page('close');x.page('adopt');x.reg();x.flush();assert.deepEqual(x.events,[]);x.page('close');assert.deepEqual(x.events,['dismiss']);
+ });
+
+test('native DEV explicit pending panel cancellation is delivered even while Host still says closed',()=>{
+    const events=[], timers=[];
+    const window={__nativecefQuery(){return 1;},__CRIMSON_CONFIG__:{nativeUiPlayground:true}};
+    vm.runInNewContext(source,{window,setTimeout(fn){timers.push(fn);},fetch:async()=>({status:200,text:async()=>'null'})});
+    window.cefQuery({request:JSON.stringify({command:'QUERY_IPC_EXTENSION_MESSAGE',module:'ShareServer',method:'RegisterWindowStateChangeNotifications'}),persistent:true,onSuccess:text=>events.push(JSON.parse(text))});
+    window.__crimsonShim.deliver({id:1,module:'ShareServer',method:'RegisterWindowStateChangeNotifications',text:'{"windowMsg":"cancelPanel","open":false}'});
+    assert.deepEqual(events,[{windowMsg:'dismiss',nextIntent:'close'}]);
+    window.__crimsonShim.pageAction('open');
+    assert.deepEqual(events[1],{windowMsg:'overlayToggle',nextIntent:'open'});
+    window.__crimsonShim.deliver({id:1,module:'ShareServer',method:'RegisterWindowStateChangeNotifications',text:'{"windowMsg":"cancelPanel","open":false}'});
+    assert.equal(events.length,2);
+});

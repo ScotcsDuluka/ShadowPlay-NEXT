@@ -34,7 +34,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         {
             std::lock_guard<std::mutex> lock(osc::d3d11_frame_publisher::Mutex());
             // Mode changes must wait for a fresh desktop paint, not an old ownRT.
-            g_desktop_frames.Reset();
+            OscResetDesktopQueueLocked();
         }
         g_overlay_keyboard_capture.store(false, std::memory_order_release);
         ApplyOpenShareInputMode();
@@ -300,6 +300,15 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     }
 #ifdef SHADOWPLAY_CBT1
     case WM_OSC_PANEL_INPUT: {
+        if (!w && g_specialist_panel_ack.exchange(false,std::memory_order_acq_rel)) {
+            g_backend_panel_requested.store(false);
+            g_backend_close_requested.store(true);
+        }
+        if (w && !g_ui_open_snapshot.load(std::memory_order_acquire)) {
+            g_specialist_panel_ack.store(true,std::memory_order_release);
+            g_backend_panel_requested.store(true);
+            return 0;
+        }
         if (g_game_focused.load(std::memory_order_acquire)) return 0;
         const bool panel = w != 0 && g_ui_open_snapshot.load(std::memory_order_acquire);
         const bool before = g_panel_input.exchange(panel,std::memory_order_acq_rel);
@@ -325,7 +334,12 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
 #endif
     case WM_OSC_VIS: {
 #ifdef SHADOWPLAY_CBT1
-        if (l != 2) return 0;
+        if (l != 2 && l != 3) return 0;
+        // A panel may have closed while its asynchronous adoption was in flight.
+        if (l==3 && !g_specialist_panel_ack.load(std::memory_order_acquire)) {
+            g_backend_close_requested.store(true);
+            return 0;
+        }
 #endif
         // ★ [P1#1 Copilot] UI thread เป็นเจ้าของ g_ui_open ผู้เดียว — HTTP/หน้า/ผู้ตาย
         //   ส่ง "intent" มาเท่านั้น: w=0 close · w=1 open · w=2 toggle
@@ -345,6 +359,11 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             ? g_transition_sample.fetch_add(1, std::memory_order_acq_rel) + 1 : 0;
         OscTransitionTrace(ns ? "wm_open" : "wm_close", sampleId);
         g_ui_open = ns;
+#ifdef SHADOWPLAY_CBT1
+        g_page_adopted.store(ns&&l==3,std::memory_order_release);
+        if(ns&&l==3) g_panel_input.store(true,std::memory_order_release);
+        if(!ns || l!=3) { g_specialist_panel_ack.store(false); g_backend_panel_requested.store(false); }
+#endif
         g_ui_open_snapshot.store(ns);
         OscBeginOpeningVisibility(h, ns);
         if (!ns) g_panel_input.store(false,std::memory_order_release);
@@ -368,7 +387,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
 
         if (ns) {
             if (g_browser && !g_cfg.windowed) {
+                OscTransitionTrace("wake_begin", sampleId);
                 OscWakeWindowlessBrowser();
+                OscTransitionTrace("wake_end", sampleId);
                 Log("[gpu] OSR CEF view awakened and invalidated on OSC open");
             }
             if (!was) {
@@ -380,7 +401,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             }
             if (IsOverlayInputEnabled() && !SetFullOverlayRegion())
                 Log("[window] OSC opened but full hit-test region could not be restored");
+            OscTransitionTrace("monitor_refresh_begin", sampleId);
             OscRefreshDesktopMonitor();
+            OscTransitionTrace("monitor_refresh_end", sampleId);
             const RECT selectedScreen=OscRenderScreenRect();
             MONITORINFO mi{ sizeof(mi) };mi.rcMonitor=selectedScreen;
             {

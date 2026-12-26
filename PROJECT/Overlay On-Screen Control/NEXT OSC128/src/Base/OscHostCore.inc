@@ -321,12 +321,16 @@ static unsigned long long OscPerfNowUs() {
 }
 
 static bool OscTransitionTraceEnabled() {
+#if defined(OSC_DIAG_TRANSITIONS)
+    return true;
+#else
     static const bool enabled = []() {
         char value[8] = {};
         return GetEnvironmentVariableA("OSC_TRACE_TRANSITIONS", value, sizeof(value)) > 0
             && value[0] == '1';
     }();
     return enabled;
+#endif
 }
 static std::atomic<unsigned long long> g_transition_sample{ 0 };
 static std::atomic<unsigned long long> g_transition_paint{ 0 };

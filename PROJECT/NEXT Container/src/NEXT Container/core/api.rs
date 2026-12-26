@@ -4,6 +4,8 @@
 //! checks are those of the legacy control API: loopback Host only, no
 //! cross-site browser requests, JSON POSTs only. They protect against web
 //! pages, not against another process of the same user.
+#[path = "gpu_foreground.rs"]
+mod gpu_foreground;
 #[path = "gpu_bridge.rs"]
 mod gpu_bridge;
 #[path = "gpu_manager.rs"]
@@ -14,6 +16,8 @@ mod gpu_profiles;
 mod gpu_telemetry;
 #[path = "obs.rs"]
 mod obs;
+#[path = "account_runtime.rs"]
+mod account_runtime;
 use serde_json::{json, Value};
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
@@ -39,8 +43,11 @@ const UNVERIFIED: &str = "NvGraphics process identity could not be verified.";
 const GPU_UNAVAILABLE: &str = "GPU routes are not available in this build";
 
 pub(super) type Log = Arc<dyn Fn(String) + Send + Sync>;
-type EventPublisher = Arc<dyn Fn(Value) -> io::Result<()> + Send + Sync>;
+pub(super) type EventPublisher = Arc<dyn Fn(Value) -> io::Result<()> + Send + Sync>;
 
+pub(super) fn start_gpu_notifier(log: Log) -> io::Result<impl Drop> {
+    gpu_foreground::GpuForegroundWatcher::start(log, Arc::new(publish_overlay_events))
+}
 pub(super) struct ControlApi {
     stop: Arc<AtomicBool>,
     worker: Option<thread::JoinHandle<()>>,
@@ -56,6 +63,7 @@ impl ControlApi {
         obs_config_path: PathBuf,
     ) -> io::Result<Self> {
         listener.set_nonblocking(true)?;
+        let account = Arc::new(account_runtime::AccountRuntime::start(obs_config_path.parent().unwrap_or(std::path::Path::new(".")).to_path_buf()));
         let obs = obs::ObsRuntime::start(obs_config_path, log.clone(), publish.clone())?;
         let stop = Arc::new(AtomicBool::new(false));
         let clients = Arc::new(AtomicUsize::new(0));
@@ -72,12 +80,13 @@ impl ControlApi {
                                 clients.fetch_sub(1, Ordering::Relaxed);
                                 continue;
                             }
-                            let (log, mods, clients, publish, obs) = (
+                            let (log, mods, clients, publish, obs, account) = (
                                 log.clone(),
                                 mods.clone(),
                                 clients.clone(),
                                 publish.clone(),
                                 worker_obs.clone(),
+                                account.clone(),
                             );
                             // The release profile aborts on a panic, so nothing below
                             // may panic on request data; the guard serves test builds.
@@ -85,7 +94,7 @@ impl ControlApi {
                                 .name("spn-control-api-request".into())
                                 .spawn(move || {
                                     match catch_unwind(AssertUnwindSafe(|| {
-                                        serve(stream, &mods, &publish, &log, &obs)
+                                        serve(stream, &mods, &publish, &log, &obs, &account)
                                     })) {
                                         Ok(Ok(())) => {}
                                         Ok(Err(message)) => log(message),
@@ -446,6 +455,7 @@ fn serve(
     publish: &EventPublisher,
     log: &Log,
     obs: &obs::ObsRuntime,
+    account: &account_runtime::AccountRuntime,
 ) -> Result<(), String> {
     let _ = (
         stream.set_nodelay(true),
@@ -462,6 +472,10 @@ fn serve(
     };
     let (status, body) = match validate(&request.method, &request) {
         Err((status, message)) => (status, json!({ "error": message })),
+        Ok(()) if request.path.starts_with("/v1/account/") => {
+            let (status, body) = account.route(&request.method, &request.path, &request.body);
+            (200, json!({"handled":true,"statusCode":status,"body":body,"events":[]}))
+        },
         Ok(()) => match route_live(
             &request.method,
             &request.path,

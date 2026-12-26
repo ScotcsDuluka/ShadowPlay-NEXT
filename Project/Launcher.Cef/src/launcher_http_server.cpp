@@ -10,6 +10,7 @@
 
 #include "launcher_util.h"
 #include "launcher_http_policy.h"
+#include "launcher_game_profile_policy.h"
 
 namespace {
 
@@ -49,6 +50,12 @@ int StatusReason(int code, std::string* reason) {
   switch (code) {
     case 200: *reason = "OK"; return 200;
     case 400: *reason = "Bad Request"; return 400;
+    case 403: *reason = "Forbidden"; return 403;
+    case 409: *reason = "Conflict"; return 409;
+    case 413: *reason = "Payload Too Large"; return 413;
+    case 415: *reason = "Unsupported Media Type"; return 415;
+    case 502: *reason = "Bad Gateway"; return 502;
+    case 504: *reason = "Gateway Timeout"; return 504;
     case 404: *reason = "Not Found"; return 404;
     case 405: *reason = "Method Not Allowed"; return 405;
     case 429: *reason = "Too Many Requests"; return 429;
@@ -92,14 +99,14 @@ void SendAll(SOCKET s, const char* data, int len) {
 }
 
 void SendResponse(SOCKET s, int code, const std::string& content_type,
-                  const std::string* body_text, const wchar_t* file_path) {
+                  const std::string* body_text, const wchar_t* file_path, bool no_store = false) {
   std::string reason;
   StatusReason(code, &reason);
   std::ostringstream head;
   head << "HTTP/1.1 " << code << " " << reason << "\r\n"
        << "Content-Type: " << content_type << "\r\n"
        << "Connection: close\r\n"
-       << "Cache-Control: no-cache\r\n"
+       << (no_store ? "Cache-Control: no-store\r\n" : "Cache-Control: no-cache\r\n")
        << "X-Content-Type-Options: nosniff\r\n"
        << "X-Frame-Options: DENY\r\n";
   if (body_text) {
@@ -133,6 +140,92 @@ void SendResponse(SOCKET s, int code, const std::string& content_type,
     }
     CloseHandle(f);
   }
+}
+
+// Only the fixed per-user Container, even when Overlay/Helper is disabled.
+// Native CEF worker threads do the bounded request; no recurring background job.
+void SendGameProfileResponse(SOCKET client, const launcher_game_profile::Request& incoming,
+                             const std::string& body, const std::atomic<bool>& stopping) {
+  const bool picker = incoming.route == "/v1/gpu/file-picker/executable";
+  const ULONGLONG deadline = GetTickCount64() + (picker ? 120000 : 8000);
+  SOCKET upstream = socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
+  std::string wire, reply;
+  int status=502;
+  bool complete=false;
+  if(upstream!=INVALID_SOCKET) {
+    const DWORD io_timeout=250, send_timeout=750;
+    setsockopt(upstream,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<const char*>(&io_timeout),sizeof(io_timeout));
+    setsockopt(upstream,SOL_SOCKET,SO_SNDTIMEO,reinterpret_cast<const char*>(&send_timeout),sizeof(send_timeout));
+    sockaddr_in address{};
+    address.sin_family=AF_INET;
+    address.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+    address.sin_port=htons(59012);
+    if(!stopping.load() && connect(upstream,reinterpret_cast<sockaddr*>(&address),sizeof(address))==0) {
+      const std::string request=incoming.method+" "+incoming.route+
+          " HTTP/1.1\r\nHost: 127.0.0.1:59012\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: "+
+          std::to_string(body.size())+"\r\n\r\n"+body;
+      size_t sent=0;
+      while(sent<request.size() && !stopping.load() && GetTickCount64()<deadline){
+        const int n=send(upstream,request.data()+sent,static_cast<int>(request.size()-sent),0);
+        if(n<=0)break;
+        sent+=static_cast<size_t>(n);
+      }
+      if(sent==request.size()){
+        char buf[8192];
+        while(!stopping.load() && GetTickCount64()<deadline){
+          const int n=recv(upstream,buf,sizeof(buf),0);
+          if(n==0){complete=true;break;}
+          if(n<0){
+            const int error=WSAGetLastError();
+            if(error==WSAETIMEDOUT||error==WSAEWOULDBLOCK)continue;
+            break;
+          }
+          if(wire.size()+static_cast<size_t>(n)>launcher_game_profile::kMaxResponse+16*1024)break;
+          wire.append(buf,n);
+        }
+      }
+    }
+    closesocket(upstream);
+  }
+  if(stopping.load())return; // Don't make Launcher shutdown wait for a native picker.
+  bool ok=false;
+  if(complete){
+    const size_t split=wire.find("\r\n\r\n");
+    if(split!=std::string::npos && split<=16*1024 && wire.compare(0,9,"HTTP/1.1 ")==0 &&
+       wire.size()>12 && wire[9]>='2'&&wire[9]<='5' && wire[10]>='0'&&wire[10]<='9' &&
+       wire[11]>='0'&&wire[11]<='9' && wire[12]==' '){
+      status=(wire[9]-'0')*100+(wire[10]-'0')*10+(wire[11]-'0');
+      const size_t first=wire.find("\r\n");
+      size_t at=first+2, length=0;
+      bool length_seen=false, json_type=false, valid=first<split;
+      while(valid && at<split){
+        const size_t e=wire.find("\r\n",at);
+        if(e==std::string::npos||e>split){valid=false;break;}
+        const auto line=wire.substr(at,e-at);
+        const auto colon=line.find(':');
+        if(colon==std::string::npos){valid=false;break;}
+        const auto name=launcher_http_policy::LowerAscii(line.substr(0,colon));
+        const auto value=launcher_http_policy::Trim(line.substr(colon+1));
+        if(name=="transfer-encoding"){valid=false;break;}
+        if(name=="content-length"){
+          if(length_seen||value.empty()||value.size()>8){valid=false;break;}
+          length_seen=true;
+          for(char c:value){if(c<'0'||c>'9'){valid=false;break;}length=length*10+static_cast<size_t>(c-'0');}
+        }
+        if(name=="content-type")json_type=launcher_http_policy::LowerAscii(value).compare(0,16,"application/json")==0;
+        at=e+2;
+      }
+      reply=wire.substr(split+4);
+      ok=valid && length_seen && json_type && length==reply.size() &&
+          length<=launcher_game_profile::kMaxResponse && (status<300||status>=400);
+    }
+  }
+  if(!ok){
+    status=GetTickCount64()>=deadline?504:502;
+    reply=status==504?"{\"error\":\"game_profile_service_timeout\"}":
+                      "{\"error\":\"game_profile_service_unavailable\"}";
+  }
+  SendResponse(client,status,"application/json; charset=utf-8",&reply,nullptr,true);
 }
 
 const char* kNotFoundBody = "not found";
@@ -246,6 +339,31 @@ void LauncherHttpServer::HandleConnection(SOCKET s) {
     const int n = recv(s, buf, sizeof(buf), 0);
     if (n <= 0) break;
     request.append(buf, n);
+  }
+  launcher_game_profile::Request game_request;
+  const int game_result = launcher_game_profile::ValidateHeaders(
+      request, static_cast<unsigned>(port_.load()), &game_request);
+  if (game_result != 0) {
+    int status = game_result;
+    std::string body;
+    if (status == 200) {
+      const size_t start = request.find("\r\n\r\n") + 4;
+      const size_t expected = start + game_request.content_length;
+      while(request.size()<expected && GetTickCount64()<deadline) {
+        const int n = recv(s,buf,sizeof(buf),0);
+        if(n<=0)break;
+        request.append(buf,n);
+      }
+      if(request.size()!=expected ||
+          !launcher_game_profile::ValidateBody(game_request,request.substr(start)))status=400;
+    }
+    if(status==200)SendGameProfileResponse(s,game_request,request.substr(request.find("\r\n\r\n")+4),stop_);
+    else {
+      body="{\"error\":\"invalid_game_profile_request\"}";
+      SendResponse(s,status,"application/json",&body,nullptr,true);
+    }
+    closesocket(s);
+    return;
   }
   std::string target;
   const int result = launcher_http_policy::ValidateHeaders(

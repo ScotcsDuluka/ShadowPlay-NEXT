@@ -285,7 +285,7 @@ fn base64(bytes: &[u8]) -> String {
     output
 }
 
-fn image(pid: u32) -> Option<String> {
+pub(super) fn image(pid: u32) -> Option<String> {
     let mut buf = vec![0u16; 32768];
     let mut len = buf.len() as u32;
     unsafe {
@@ -658,6 +658,20 @@ pub(super) fn update_profile_preference(
     status: u64,
     status_message: &str,
 ) -> io::Result<bool> {
+    update_profile_preference_inner(exe_path, adapter_id, applied_utc, status, status_message, false)
+}
+pub(super) fn reset_profile_preference(exe_path: &str) -> io::Result<bool> {
+    update_profile_preference_inner(exe_path, None, None, 1,
+        "Windows GPU preference reset to system default.", true)
+}
+fn update_profile_preference_inner(
+    exe_path: &str,
+    adapter_id: Option<&str>,
+    applied_utc: Option<&str>,
+    status: u64,
+    status_message: &str,
+    clear_selection: bool,
+) -> io::Result<bool> {
     let (path, legacy) = locations()?;
     let _guard = STORE.lock().unwrap_or_else(|e| e.into_inner());
     let mut data = load(&path, legacy.as_deref())?;
@@ -670,12 +684,24 @@ pub(super) fn update_profile_preference(
     let Some(profile) = profile else {
         return Ok(false);
     };
+    set_profile_preference_metadata(profile, adapter_id, applied_utc, status, status_message, clear_selection);
+    persist(&path, &data)?;
+    Ok(true)
+}
+
+fn set_profile_preference_metadata(
+    profile: &mut Value,
+    adapter_id: Option<&str>,
+    applied_utc: Option<&str>,
+    status: u64,
+    status_message: &str,
+    clear_selection: bool,
+) {
+    if clear_selection { profile["SelectedAdapterId"] = Value::Null; }
     profile["Status"] = json!(status);
     profile["StatusMessage"] = json!(status_message);
     profile["LastAppliedAdapterId"] = adapter_id.map_or(Value::Null, |value| json!(value));
     profile["LastAppliedUtc"] = applied_utc.map_or(Value::Null, |value| json!(value));
-    persist(&path, &data)?;
-    Ok(true)
 }
 
 pub(super) fn remove_profile(exe_path: &str) -> io::Result<bool> {
@@ -696,6 +722,18 @@ pub(super) fn remove_profile(exe_path: &str) -> io::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn resetting_gpu_preference_clears_selection_and_preserves_unrelated_fields() {
+        let mut profile=json!({"SelectedAdapterId":"A","LastAppliedAdapterId":"A","LastAppliedUtc":"old","Status":2,"Name":"Game","extra":42});
+        set_profile_preference_metadata(&mut profile,None,None,1,"reset",true);
+        assert!(profile["SelectedAdapterId"].is_null());
+        assert!(profile["LastAppliedAdapterId"].is_null());
+        assert_eq!(profile["Status"],1);
+        assert_eq!(profile["Name"],"Game");
+        assert_eq!(profile["extra"],42);
+        assert!(profile["LastAppliedUtc"].is_null());
+    }
+
     #[test]
     fn icon_data_uri_is_png_and_base64_padding_is_correct() {
         assert_eq!(base64(b"Man"), "TWFu");
@@ -855,7 +893,8 @@ pub(super) fn picker() -> Reply {
     {
         return err(400, "The selected path must be an existing executable.");
     }
-    (200, json!({"cancelled":false,"exePath":path}))
+    let icon = icon_data_uri(Path::new(&path));
+    (200, json!({"cancelled":false,"exePath":path,"iconDataUri":icon}))
 }
 #[test]
 fn duplicate_picker_is_rejected_without_opening_ui() {
