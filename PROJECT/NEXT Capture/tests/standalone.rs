@@ -820,3 +820,14 @@ fn p12_both_processes_lost_without_receipt_never_restart(){
     }
     println!("P12 both owned processes terminated; two restarts Unknown, Start rejected, original journal unchanged, zero Saved files");
 }
+
+#[test]
+fn product_override_rejected_before_creating_data(){
+    let t=tempfile::tempdir().unwrap();
+    let root=t.path().join("ShadowPlay NEXT").join("NEXT Capture");fs::create_dir_all(&root).unwrap();
+    let exe=root.join("NEXT Capture.exe");fs::copy(env!("CARGO_BIN_EXE_NEXT-Capture"),&exe).unwrap();
+    let sandbox=t.path().join("Override");fs::create_dir(&sandbox).unwrap();
+    let result=Command::new(&exe).arg("--check").env("SHADOWPLAY_NEXT_DATA",&sandbox).output().unwrap();
+    assert!(!result.status.success());assert!(String::from_utf8_lossy(&result.stderr).contains("production_settings_override"));
+    assert_eq!(fs::read_dir(&sandbox).unwrap().count(),0,"must reject before any writes");
+}

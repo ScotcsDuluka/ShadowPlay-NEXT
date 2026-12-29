@@ -220,6 +220,9 @@ impl GatewayClient {
     pub fn channel(&self) -> &'static str {
         crate::paths::channel(&self.expected)
     }
+    pub fn owner_present(&self)->Result<bool>{
+        crate::platform::owner_present(self.channel(),crate::platform::session_id()?)
+    }
     pub fn call(&self, request_id: &str, command: &str, body: Value) -> Result<Value> {
         if !duluka_control::valid_id(request_id)
             || !matches!(

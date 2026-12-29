@@ -11,13 +11,13 @@ use std::{
     ptr,
 };
 use windows_sys::Win32::{
-    Foundation::{GetLastError, ERROR_ALREADY_EXISTS},
+    Foundation::{GetLastError, ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND},
     Security::{GetLengthSid, GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER},
     Storage::FileSystem::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION},
     System::{
         Com::{CoCreateGuid, CoTaskMemFree},
         RemoteDesktop::ProcessIdToSessionId,
-        Threading::{CreateMutexW, GetCurrentProcess, GetCurrentProcessId, OpenProcessToken},
+        Threading::{CreateMutexW, GetCurrentProcess, GetCurrentProcessId, OpenProcessToken, OpenMutexW},
     },
     UI::Shell::{FOLDERID_LocalAppData, SHGetKnownFolderPath},
 };
@@ -82,7 +82,7 @@ fn sid_string(process: windows_sys::Win32::Foundation::HANDLE, hex: bool) -> Res
     }
 }
 
-pub fn acquire(channel: &str, session: u32) -> Result<OwnedHandle> {
+fn owner_name(channel:&str,session:u32)->Result<Vec<u16>>{
     // The named object's lifetime, not thread ownership, is the instance lease.
     let name = format!(
         "Local\\ShadowPlay.NEXT.Capture.{}.{}.{}\0",
@@ -91,7 +91,17 @@ pub fn acquire(channel: &str, session: u32) -> Result<OwnedHandle> {
         // Keep the original P1 lease name (binary SID encoded as hex).
         sid_string(unsafe { GetCurrentProcess() }, true)?
     );
-    let wide: Vec<u16> = name.encode_utf16().collect();
+    Ok(name.encode_utf16().collect())
+}
+/// Query only the same-user, same-session application owner lease. No process enumeration.
+pub fn owner_present(channel:&str,session:u32)->Result<bool>{
+    let wide=owner_name(channel,session)?;
+    let h=unsafe{OpenMutexW(0x00100000,0,wide.as_ptr())};
+    if h.is_null(){let code=unsafe{GetLastError()};return if code==ERROR_FILE_NOT_FOUND{Ok(false)}else{Err("owner_lease_unknown")}}
+    let _h=unsafe{OwnedHandle::from_raw_handle(h)};Ok(true)
+}
+pub fn acquire(channel: &str, session: u32) -> Result<OwnedHandle> {
+    let wide=owner_name(channel,session)?;
     // SAFETY: null security attributes make the handle non-inheritable. Read
     // last-error immediately, including on a successful open of an existing name.
     unsafe {

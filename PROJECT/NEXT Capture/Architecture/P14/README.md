@@ -38,3 +38,9 @@ On the 29 December rerun, gateway host PID 30196 was replaced by 30444. The Capt
     cargo test --release --offline --locked -j 1 --lib capture_gateway::tests -- --include-ignored --skip p15_gateway_host --test-threads=1 --nocapture
 
 Evidence is under Build/Build-Validation/NEXT-Capture-P15-Bridge-1229 in p14-18172.log and restart-18172. The installed supervisor and CEF were outside both runs.
+
+## Installed owner lifecycle preparation — 29 December 2026 ICT
+
+Read-only inspection of current Build-DEV showed Container User/Backend/Helper/OSC running but NEXT Capture absent; gateway Status/Capabilities returned pipe_unavailable (503). The new per-user Container owner watcher is decoupled from the overlay kill-on-close job and native Record command. It checks same-user/session/channel mutex lease and authenticated fixed-path Health, fails closed on unknown/mismatched owner identity, launches the exact installed NEXT Capture.exe with no arguments only when the NEXT Overlay lane is enabled and the Capture owner is absent, and observes rather than kills an existing owner. Container restart may reattach; Overlay OFF/legacy does not terminate a recording owner. No automatic Start or replay, and Product capture mutation remains disabled.
+
+Isolated installed-like TEST startup/dedup fixture opened the actual unarmed Capture owner, verified Idle/canStart=false and the same runtime over repeated owner attachment, then terminated only its owned process. No real desktop/audio or installed runtime was modified.

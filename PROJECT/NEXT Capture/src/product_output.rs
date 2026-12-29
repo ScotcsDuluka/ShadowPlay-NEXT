@@ -45,7 +45,7 @@ fn writable(path:&Path)->bool {
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT).open(path).is_ok()
 }
 
-fn pin_selected(path:&Path,revision:u64)->Result<PinnedRoot>{
+fn pin_selected(path:&Path,revision:u64,require_write:bool)->Result<PinnedRoot>{
     paths::validate_absolute(path)?;
     if path.parent().is_none() || path.parent()==Some(path) {return Err("gallery_root_required")}
     let drive=path.ancestors().last().ok_or("invalid_data_root")?;
@@ -54,7 +54,7 @@ fn pin_selected(path:&Path,revision:u64)->Result<PinnedRoot>{
     if unsafe {GetDriveTypeW(wide.as_ptr())} != 3 {return Err("gallery_fixed_drive_required")}
     let handles=pin_chain(path)?;
     let (volume_serial,file_index)=directory_identity(handles.last().ok_or("gallery_identity_unavailable")?)?;
-    if !writable(path){return Err("gallery_not_writable")}
+    if require_write&&!writable(path){return Err("gallery_not_writable")}
     Ok(PinnedRoot{binding:OutputBinding{gallery_root:path.to_owned(),volume_serial,file_index,storage_revision:revision},handles})
 }
 
@@ -69,12 +69,13 @@ impl OutputBinding {
     }
     pub(crate) fn repin(&self)->Result<PinnedRoot>{
         if !self.validate(){return Err("invalid_gallery_binding")}
-        let pinned=pin_selected(&self.gallery_root,self.storage_revision)?;
+        let pinned=pin_selected(&self.gallery_root,self.storage_revision,false)?;
         if &pinned.binding!=self {return Err("gallery_root_changed")}
         Ok(pinned)
     }
     pub(crate) fn job_parent(&self,create:bool)->Result<(PathBuf,Vec<File>)>{
         let mut p=self.repin()?;
+        if create&&!writable(&self.gallery_root){return Err("gallery_not_writable")}
         let parent=self.gallery_root.join(OWNED_DIR);
         // Never create an arbitrary path from IPC; this subdirectory belongs to Capture.
         p.handles.push(if create {paths::ensure_dir(&parent)?} else {paths::pin_dir(&parent)?});
@@ -93,7 +94,7 @@ fn read_selection(path:&Path)->Result<PinnedRoot>{
     let store:Stored=serde_json::from_slice(&bytes).map_err(|_|"gallery_settings_invalid")?;
     let raw=store.values.gallery.ok_or("gallery_not_configured")?.path;
     if raw.is_empty(){return Err("gallery_not_configured")}
-    pin_selected(Path::new(&raw),store.revision)
+    pin_selected(Path::new(&raw),store.revision,true)
 }
 
 pub(crate) fn resolve()->Result<PinnedRoot>{
@@ -117,7 +118,7 @@ mod tests{
         let settings=t.path().join("data.json");selection(&settings,&root);
         let p=read_selection(&settings).unwrap();assert_eq!(p.binding.gallery_root,root);
         assert_eq!(p.binding.storage_revision,7);assert!(!root.join(OWNED_DIR).exists());
-        let binding=p.binding.clone();drop(p);
+        let binding=p.binding.clone();drop(p);assert!(binding.job_parent(false).is_err());assert!(!root.join(OWNED_DIR).exists());
         let (parent,guard)=binding.job_parent(true).unwrap();assert_eq!(parent,root.join(OWNED_DIR));drop(guard);
         let old=t.path().join("Old");std::fs::rename(&root,&old).unwrap();std::fs::create_dir(&root).unwrap();
         assert_eq!(binding.repin().err(),Some("gallery_root_changed"));
@@ -126,10 +127,10 @@ mod tests{
         let t=tempfile::tempdir().unwrap();let settings=t.path().join("data.json");
         std::fs::write(&settings,br#"{"revision":1,"values":{}}"#).unwrap();
         assert_eq!(read_selection(&settings).err(),Some("gallery_not_configured"));
-        for path in [Path::new(r"C:\"),Path::new(r"\\host\share"),Path::new(r"C:relative")]{assert!(pin_selected(path,1).is_err())}
+        for path in [Path::new(r"C:\"),Path::new(r"\\host\share"),Path::new(r"C:relative")]{assert!(pin_selected(path,1,true).is_err())}
         let target=t.path().join("Original");std::fs::create_dir(&target).unwrap();
         let link=t.path().join("Redirect");junction::create(&target,&link).unwrap();
-        assert!(pin_selected(&link,1).is_err());junction::delete(&link).unwrap();
+        assert!(pin_selected(&link,1,true).is_err());junction::delete(&link).unwrap();
     }
     #[test]fn root_selection_changes_do_not_retarget_accepted_binding(){
         let t=tempfile::tempdir().unwrap();let old=t.path().join("A");let new=t.path().join("B");std::fs::create_dir(&old).unwrap();std::fs::create_dir(&new).unwrap();

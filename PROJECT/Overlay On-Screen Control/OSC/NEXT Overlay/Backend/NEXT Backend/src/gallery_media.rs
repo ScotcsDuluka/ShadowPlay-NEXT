@@ -26,7 +26,7 @@ fn mime(path:&Path)->Option<&'static str>{Some(match path.extension()?.to_str()?
 #[cfg(not(windows))] fn verified_open(_: &Path,m:&Media)->io::Result<File>{File::open(&m.path)}
 pub(super) fn serve(stream:&mut TcpStream,root:&Path,body:&Value)->io::Result<()>{
  let Some(m)=body["file"].as_str().and_then(|p|validated_file(root,p)) else{return super::super::super::send_json(stream,403,serde_json::json!({"error":"file_outside_gallery_or_unavailable"}))};
- let _capture_guard=match super::held_capture_guard(&m.path){Ok(g)=>g,Err((code,reason))=>return super::super::super::send_json(stream,code,serde_json::json!({"error":reason}))};
+ let _capture_guard=match super::held_capture_guard(root,&m.path){Ok(g)=>g,Err((code,reason))=>return super::super::super::send_json(stream,code,serde_json::json!({"error":reason}))};
  if body["mode"]=="info"{return match transcode::info(&m){Some(v)=>super::super::super::send_json(stream,200,v),None=>super::super::super::send_json(stream,503,serde_json::json!({"error":"playback_codec_unavailable"}))}}
  if body["mode"]=="segment"{
   let target=body["segment"].as_u64().zip(body["track"].as_str()).and_then(|(n,t)|transcode::segment(&m,n,t));

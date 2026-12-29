@@ -108,7 +108,7 @@ impl Adapter {
         job: &str,
     ) -> Result<()> {
         use std::os::windows::fs::OpenOptionsExt;
-        let (dir, _folder) = rt.job_folder(config, job)?;
+        let (dir, _folder) = rt.existing_job_folder(config, job)?;
         let until = Instant::now() + Duration::from_secs(3);
         let _guard = paths::pin_dir(&dir)?;
         let receipt = dir.join("verified.bin");

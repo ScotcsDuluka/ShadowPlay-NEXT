@@ -46,12 +46,20 @@ impl Runtime {
     pub fn start() -> Result<Self> {
         let exe = env::current_exe().map_err(|_| "identity_unavailable")?;
         let channel = paths::channel(&exe);
+        if channel=="Product"&&(env::var_os("SHADOWPLAY_NEXT_DATA").is_some()||env::var_os("NEXT_OVERLAY_DATA_FILE").is_some()){
+            return Err("production_settings_override");
+        }
         let session_id = platform::session_id()?;
         let owner = platform::acquire(channel, session_id)?;
         let runtime_id = platform::runtime_id()?;
         let mut dirs = DataDirs::open(channel, session_id)?;
         // Preflight the configured output before opening a log or creating a config.
-        let loaded = Config::load(&dirs.root);
+        let loaded=Config::load(&dirs.root).and_then(|v|{
+            if v.as_ref().is_some_and(|c|(channel!="Product"&&c.production_output.is_some())||(channel=="Product"&&c.desktop_test.is_some())){
+                return Err("config_channel_mismatch")
+            }
+            Ok(v)
+        });
         if matches!(loaded, Err("unsafe_path")) {
             return Err("unsafe_path");
         }
@@ -143,15 +151,19 @@ impl Runtime {
         next.validate()?;
         // Product destinations are derived only from the user's explicit saved
         // Gallery choice. Never accept a path or identity supplied by IPC.
+        let mut selected_guard=None;
         let guard = if self.sessions.status().channel == "Product" {
             if self.sessions.status().active_job.is_some(){ return Err("recording_active"); }
-            next.production_output = Some(product_output::resolve()?.binding);
+            let selected=product_output::resolve()?;
+            next.production_output=Some(selected.binding.clone());
+            selected_guard=Some(selected);
             None
         } else {
             if next.production_output.is_some(){return Err("production_output_not_allowed");}
             Some(resources.dirs.pin_output(&next.output_folder)?)
         };
         next.save(&resources.dirs.root, Some(current))?;
+        drop(selected_guard);
         resources.dirs.output_guard = guard;
         self.sessions.revision += 1;
         self.sessions.config = Some(next);
@@ -176,9 +188,10 @@ impl Runtime {
         let dirs = &self.resources.as_ref().ok_or("runtime_unavailable")?.dirs;
         if self.status().channel == "Product" {
             let b = config.production_output.as_ref().ok_or("gallery_not_configured")?;
-            let current=product_output::resolve()?.binding;
-            if !b.same_root(&current) {return Err("gallery_selection_changed");}
-            let (parent, guards) = b.job_parent(true)?;
+            let current=product_output::resolve()?;
+            if !b.same_root(&current.binding) {return Err("gallery_selection_changed");}
+            let (parent, mut guards) = b.job_parent(true)?;
+            guards.extend(current.handles);
             return Ok((parent.join(id), guards));
         }
         if config.production_output.is_some(){return Err("production_output_not_allowed");}
@@ -192,25 +205,32 @@ impl Runtime {
         ))
     }
 
+    /// Resolve previously accepted output without creating directories or following
+    /// the current Gallery preference. Read-only historical media remains readable.
+    pub(crate) fn existing_job_folder(&self, config:&Config, id:&str)
+        ->Result<(std::path::PathBuf,Vec<std::fs::File>)>{
+        if !duluka_control::valid_id(id){return Err("invalid_job")}
+        config.validate()?;
+        let dirs=&self.resources.as_ref().ok_or("runtime_unavailable")?.dirs;
+        let (folder,guards)=if self.status().channel=="Product"{
+            config.production_output.as_ref().ok_or("gallery_not_configured")?.job_parent(false)?
+        }else{
+            if config.production_output.is_some(){return Err("production_output_not_allowed")}
+            let output=dirs.root.join("Output");let guard=paths::pin_dir(&output)?;
+            let folder=output.join(&config.output_folder);let inner=paths::pin_dir(&folder)?;
+            (folder,vec![guard,inner])
+        };
+        Ok((folder.join(id),guards))
+    }
+
     /// Only the Capture owner resolves the historic accepted job's output.
     /// No caller-supplied filesystem path or current-config substitution.
     pub(crate) fn gallery_receipt(
         &self, runtime: &str, job: &str, session: &str,
     ) -> Result<serde_json::Value> {
         let (config, result, expected) = self.sessions.gallery_binding(runtime, job, session)?;
-        let dirs = &self.resources.as_ref().ok_or("runtime_unavailable")?.dirs;
-        let (folder, _guards) = if self.status().channel == "Product" {
-            config.production_output.as_ref().ok_or("gallery_not_configured")?.job_parent(false)?
-        } else {
-            if config.production_output.is_some(){ return Err("production_output_not_allowed"); }
-            let output=dirs.root.join("Output");
-            let guard=paths::pin_dir(&output)?;
-            let folder=output.join(&config.output_folder);
-            let folder_guard=paths::pin_dir(&folder)?;
-            (folder,vec![guard,folder_guard])
-        };
-        let dir = folder.join(job);
-        let _job_guard = paths::pin_dir(&dir)?;
+                let (dir,_guards)=self.existing_job_folder(&config,job)?;
+let _job_guard = paths::pin_dir(&dir)?;
         let file_path = dir.join("recording.mp4");
         let (_file, observed) = paths::verified_media(&file_path)?;
         if observed != expected {

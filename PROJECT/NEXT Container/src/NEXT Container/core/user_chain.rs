@@ -525,6 +525,14 @@ pub(crate) fn run() -> io::Result<()> {
     // Optional, fixed-path metadata observer; no old Hook arguments, process discovery or injection.
     let mut adapter = Supervisor::new();
     let adapter_path = paths.root.join("NEXT Adapter").join("OSC Adapter").join("OSC Adapter.exe");
+    // Capture ownership is independent of this UI chain: never attach it to
+    // the kill-on-close job or restart it because of an Overlay transition.
+    let capture_enabled=Arc::new(std::sync::atomic::AtomicBool::new(false));
+    if api.is_ok() && std::env::var_os("SHADOWPLAY_NEXT_DATA").is_none(){
+        let owner_paths=super::paths::Paths{root:paths.root.clone(),shared:paths.shared.clone(),local:paths.local.clone()};
+        let owner_logging=config.logging;
+        super::capture_owner::watch(paths.root.clone(),capture_enabled.clone(),move |m|{let _=logging::write(&owner_paths,owner_logging,&m);});
+    }
     let (mut chain, mut reported) = (Chain::new(), None::<String>);
     chain.legacy = OverlayPower::legacy_selected(&paths);
     let mut fast_until = None::<Instant>;
@@ -534,6 +542,7 @@ pub(crate) fn run() -> io::Result<()> {
         let now = Instant::now();
         let power = OverlayPower::read(&paths);
         let requested_legacy = OverlayPower::legacy_selected(&paths);
+        capture_enabled.store(power==OverlayPower::On&&!requested_legacy,std::sync::atomic::Ordering::Release);
         // An engine transition stops all owned children before the other lane starts.
         if requested_legacy != chain.legacy {
             let old_legacy = chain.legacy;

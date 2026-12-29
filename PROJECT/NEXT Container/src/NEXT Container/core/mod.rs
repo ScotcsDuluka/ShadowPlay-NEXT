@@ -12,6 +12,9 @@ pub(crate) mod supervisor;
 #[cfg(windows)]
 pub mod user_chain;
 
+#[cfg(windows)]
+mod capture_owner;
+
 // Loopback control API (127.0.0.1:59012), served by the per-user chain.
 #[cfg(windows)]
 pub mod api;

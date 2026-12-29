@@ -5,11 +5,11 @@ use std::{collections::{BTreeMap,hash_map::DefaultHasher},fs,hash::{Hash,Hasher}
 #[path="gallery_media.rs"] mod media;
 #[path="gallery_recycle.rs"] mod recycle;
 #[path="gallery_watch.rs"] mod watch;
-#[derive(Clone)] struct Media {path:PathBuf,group:String,kind:&'static str,size:u64,modified:u64}
+#[derive(Clone)] struct Media {path:PathBuf,group:String,kind:&'static str,size:u64,modified:u64,owned:bool}
 fn media_type(path:&Path)->Option<&'static str>{match path.extension()?.to_str()?.to_ascii_lowercase().as_str(){
  "png"|"jpg"|"jpeg"|"bmp"|"gif"|"webp"=>Some("image"),"mp4"|"mkv"|"mov"|"webm"|"avi"|"m4v"=>Some("video"),_=>None}}
 fn make_media(root:&Path,path:PathBuf,meta:&fs::Metadata)->Option<Media>{
- if capture_owned_path(&path)&&capture_registered(&path).is_none(){return None}
+ if capture_owned_path(root,&path)&&capture_registered(&path).is_none(){return None}
  make_media_raw(root,path,meta)
 }
 fn make_media_raw(root:&Path,path:PathBuf,meta:&fs::Metadata)->Option<Media>{
@@ -17,7 +17,7 @@ fn make_media_raw(root:&Path,path:PathBuf,meta:&fs::Metadata)->Option<Media>{
  let kind=media_type(&path)?;let rel=path.strip_prefix(root).ok()?;
  let group=rel.parent().filter(|p|!p.as_os_str().is_empty()).map(|p|p.to_string_lossy().into_owned()).unwrap_or_else(||".".into());
  let modified=meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64;
- Some(Media{path,group,kind,size:meta.len(),modified})
+ let owned=capture_owned_path(root,&path);Some(Media{path,group,kind,size:meta.len(),modified,owned})
 }
 // Capture-owned TEST files are not ordinary media until the owner supplies
 // a verified terminal receipt. Registry is memory-only authority; a new
@@ -34,15 +34,23 @@ fn capture_test_path(path:&Path)->bool {
     && p[6].len()==32 && p[6].bytes().all(|c|c.is_ascii_hexdigit())
     // Exclude pending.mp4 and any unverified media in an owned job folder.
 }
-fn capture_owned_path(path:&Path)->bool {
+fn capture_owned_path(root:&Path,path:&Path)->bool {
     if capture_test_path(path){return true}
-    // Reserved Product job namespace: no ordinary Gallery media until verified receipt.
-    let Some(parent)=path.parent() else{return false};
-    let Some(job)=parent.file_name().and_then(|v|v.to_str()) else{return false};
-    job.len()==32 && job.bytes().all(|b|b.is_ascii_hexdigit())
-        && parent.parent().and_then(Path::file_name)
-            .is_some_and(|v|v.eq_ignore_ascii_case("ShadowPlay NEXT Capture Outputs"))
+    path.strip_prefix(root).ok().and_then(|p|p.components().next())
+        .is_some_and(|v|v.as_os_str().eq_ignore_ascii_case("ShadowPlay NEXT Capture Outputs"))
 }
+#[cfg(windows)]
+fn capture_parent_guards(path:&Path)->Option<Vec<fs::File>>{
+    use std::os::windows::fs::{MetadataExt,OpenOptionsExt};
+    let parent=path.parent()?;
+    parent.ancestors().collect::<Vec<_>>().into_iter().rev().map(|p|{
+        let f=fs::OpenOptions::new().access_mode(0x80).share_mode(3).custom_flags(0x02000000|0x00200000).open(p).ok()?;
+        let m=f.metadata().ok()?;if !m.is_dir()||m.file_attributes()&0x400!=0{return None}Some(f)
+    }).collect()
+}
+#[cfg(not(windows))]
+fn capture_parent_guards(_: &Path)->Option<Vec<fs::File>>{None}
+struct CaptureMediaGuard{_dirs:Vec<fs::File>,_file:fs::File}
 #[cfg(windows)]
 fn capture_file_identity(path:&Path)->Option<(fs::File,Value)> {
     use std::os::windows::{fs::OpenOptionsExt,io::AsRawHandle};
@@ -64,15 +72,16 @@ fn capture_file_identity(path:&Path)->Option<(fs::File,Value)> {
 fn capture_file_identity(_: &Path)->Option<(fs::File,Value)>{None}
 fn capture_registered(path:&Path)->Option<Value>{
     let data=CAPTURE_FILES.get()?.lock().ok()?.get(path)?.clone();
-    let (_,observed)=capture_file_identity(path)?;
+    let _dirs=capture_parent_guards(path)?;let (_,observed)=capture_file_identity(path)?;
     (observed==data["identity"]).then_some(data)
 }
-fn held_capture_guard(path:&Path)->Result<Option<fs::File>,(u16,&'static str)>{
-    if !capture_owned_path(path){return Ok(None)}
+fn held_capture_guard(root:&Path,path:&Path)->Result<Option<CaptureMediaGuard>,(u16,&'static str)>{
+    if !capture_owned_path(root,path){return Ok(None)}
     let data=CAPTURE_FILES.get().and_then(|reg|reg.lock().ok()?.get(path).cloned()).ok_or((403,"capture_receipt_missing"))?;
+    let dirs=capture_parent_guards(path).ok_or((403,"capture_media_unavailable"))?;
     let (guard,identity)=capture_file_identity(path).ok_or((403,"capture_media_unavailable"))?;
     if identity!=data["identity"]{return Err((403,"capture_media_changed"))}
-    Ok(Some(guard))
+    Ok(Some(CaptureMediaGuard{_dirs:dirs,_file:guard}))
 }
 pub(super) fn register_capture_receipt(root_raw:&str,r:&Value)->Result<Value,&'static str>{
     let root=local_dir(root_raw).ok_or("gallery_binding_unavailable")?;
@@ -105,6 +114,7 @@ pub(super) fn register_capture_receipt(root_raw:&str,r:&Value)->Result<Value,&'s
         || (super::capture_test_enabled() && root.parent().and_then(Path::parent).and_then(Path::file_name)
             .and_then(|n|n.to_str()).and_then(|n|n.parse::<u64>().ok())!=r["windowsSessionId"].as_u64())
     {return Err("gallery_binding_unavailable")}
+    let _dirs=capture_parent_guards(&candidate).ok_or("gallery_media_unavailable")?;
     let (_guard,identity)=capture_file_identity(&candidate).ok_or("gallery_media_unavailable")?;
     if identity!=r["mediaIdentity"]{return Err("gallery_media_changed")}
     let meta=fs::symlink_metadata(&candidate).map_err(|_|"gallery_media_unavailable")?;
@@ -168,12 +178,13 @@ fn cached(root:&Path)->(Vec<Media>,bool){
  let s=lock.as_ref().unwrap();
  // Files in Capture job folders never become ordinary items if their
  // immutable identity fails between inventory scan and a cached read.
- let items=s.items.iter().filter(|m|!capture_owned_path(&m.path)||capture_registered(&m.path).is_some()).cloned().collect();
+ let items=s.items.iter().filter(|m|!m.owned||capture_registered(&m.path).is_some()).cloned().collect();
  (items,s.partial)
 }
 pub(super) fn poll_events(root_raw:&str)->Vec<Value>{
  let Some(cache)=CACHE.get()else{return vec![]};let Some(root)=local_dir(root_raw)else{return vec![]};let Ok(mut lock)=cache.try_lock()else{return vec![]};
- if lock.is_none(){return vec![]}refresh(&mut lock,&root);lock.as_mut().map(|s|std::mem::take(&mut s.events)).unwrap_or_default()
+ if lock.is_none(){return vec![]}refresh(&mut lock,&root);let events=lock.as_mut().map(|s|std::mem::take(&mut s.events)).unwrap_or_default();
+ events.into_iter().filter(|ev|{let Some(path)=ev["captureSaved"]["ugc"]["path"].as_str() else {return true};let p=Path::new(path);p.starts_with(&root)&&(!capture_owned_path(&root,p)||capture_registered(p).is_some())}).collect()
 }
 pub(super) fn remove(root_raw:&str,body:&Value)->Result<Value,(u16,&'static str)>{
  if body["forceDelete"].as_bool()==Some(true){return Err((409,"permanent_delete_not_supported"))}
@@ -191,8 +202,8 @@ fn date(ms:u64)->String{
 }
 fn entry(m:&Media)->Value{
  let mut h=DefaultHasher::new();m.path.hash(&mut h);
- let bound=if capture_owned_path(&m.path){capture_registered(&m.path)}else{None};
- let subtype=if capture_owned_path(&m.path){"Manual"}else{"Normal"};
+ let bound=if m.owned{capture_registered(&m.path)}else{None};
+ let subtype=if m.owned{"Manual"}else{"Normal"};
  let duration=bound.as_ref().and_then(|v|v["duration"].as_str()).unwrap_or("");
  json!({"id":format!("{:x}",h.finish()),"DRSProfileName":m.group,"path":m.path.to_string_lossy(),"fileType":m.kind,"fileSubType":subtype,"fileSource":"Undefined","date":date(m.modified),"fileSizeKB":m.size.div_ceil(1024),"audiotype":"Unknown","duration":duration,"modifiedMs":m.modified})
 }
@@ -208,7 +219,7 @@ pub(super) fn handle(root_raw:&str,method:&str,body:&Value)->Result<Value,(u16,&
  if matches!(method,"GetFileMetadata"|"GetThumbnail"|"GetImageFileDimensions"){
   let raw=body["file"].as_str().ok_or((400,"file_required"))?;
   let m=validated_file(&root,raw).ok_or((403,"file_outside_gallery_or_unavailable"))?;
-  let _capture_guard=held_capture_guard(&m.path)?;
+  let _capture_guard=held_capture_guard(&root,&m.path)?;
   let mut v=entry(&m);
   if method=="GetImageFileDimensions"{return media::dimensions(&m.path).map(|(width,height)|json!({"width":width,"height":height})).ok_or((400,"image_dimensions_unavailable"))} if m.kind=="video"{if let Some(d)=media::duration(&m.path){v["duration"]=json!(d)}} if method=="GetFileMetadata"&&body["width"].as_u64().unwrap_or(0)==0&&body["height"].as_u64().unwrap_or(0)==0{return Ok(v)}
   let w=body["width"].as_u64().unwrap_or(160).clamp(16,256) as i32;let h=body["height"].as_u64().unwrap_or(160).clamp(16,256) as i32;
@@ -287,11 +298,14 @@ mod production_output_tests {
         fs::create_dir_all(&dir).unwrap();
         let pending=dir.join("pending.mp4");let renamed=dir.join("recording.mp4");
         let ordinary=base.join("ordinary.mp4");
-        for f in [&pending,&renamed,&ordinary]{fs::write(f,b"synthetic fixture").unwrap();}
+        let misplaced=base.join("ShadowPlay NEXT Capture Outputs").join("pending.mp4");
+        let nested=base.join("ShadowPlay NEXT Capture Outputs").join("malformed");fs::create_dir(&nested).unwrap();let nested=nested.join("recording.mp4");
+        let other=base.join("Other").join("ShadowPlay NEXT Capture Outputs");fs::create_dir_all(&other).unwrap();let other=other.join("normal.mp4");
+        for f in [&pending,&renamed,&ordinary,&misplaced,&nested,&other]{fs::write(f,b"synthetic fixture").unwrap();}
         let (result,_)=inventory(&base);
-        assert_eq!(result.len(),1);assert_eq!(result[0].path,ordinary);
-        assert_eq!(held_capture_guard(&pending).err(),Some((403,"capture_receipt_missing")));
-        assert_eq!(held_capture_guard(&renamed).err(),Some((403,"capture_receipt_missing")));
+        assert_eq!(result.len(),2);assert!(result.iter().any(|m|m.path==ordinary));assert!(result.iter().any(|m|m.path==other));
+        assert_eq!(held_capture_guard(&base,&pending).err(),Some((403,"capture_receipt_missing")));
+        assert_eq!(held_capture_guard(&base,&renamed).err(),Some((403,"capture_receipt_missing")));
         fs::remove_dir_all(&base).unwrap();
     }
 }
