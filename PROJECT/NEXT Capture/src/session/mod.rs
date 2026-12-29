@@ -216,6 +216,38 @@ impl SessionManager {
             .ok_or("job_not_found")
     }
 
+    /// An immutable historical receipt is independent of the active recording.
+    /// The accepted Start binds the original runtime, even after a restart.
+    pub(crate) fn gallery_binding(
+        &self, runtime: &str, job: &str, session: &str,
+    ) -> Result<(Config, RecordingResult, platform::MediaIdentity)> {
+        let row = self.history.iter().find(|r| r.job_id == job)
+            .ok_or("gallery_receipt_unavailable")?;
+        let Some(Request { command: Command::Start(start), .. }) = row.accepted_commands.first() else {
+            return Err("gallery_receipt_unavailable");
+        };
+        if start.runtime_id != runtime || row.session_id.as_deref() != Some(session) {
+            return Err("gallery_receipt_identity_mismatch");
+        }
+        let result = row.result.as_ref().filter(|r| r.outcome == Outcome::Saved)
+            .ok_or("gallery_receipt_unavailable")?;
+        let identity = row.media_identity.clone().ok_or("gallery_receipt_unavailable")?;
+        let output = result.outputs.first().filter(|f| {
+            result.outputs.len() == 1 && f.file_id == job
+                && f.relative_path == format!("{job}/recording.mp4")
+                && f.duration_ms.is_some_and(|v| v > 0)
+        }).ok_or("gallery_receipt_unavailable")?;
+        let p = &result.verification;
+        if p.level != VerificationLevel::FullDecode || p.passed != Some(true)
+            || p.expected_frames != p.decoded_frames
+            || !p.decoded_frames.is_some_and(|v| v > 0)
+            || output.file_id != row.job_id
+        {
+            return Err("gallery_receipt_unavailable");
+        }
+        Ok((row.config.clone(), result.clone(), identity))
+    }
+
     pub(crate) fn close(&mut self) -> Result<()> {
         if self.active.is_some() {
             return Err("busy");

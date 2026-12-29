@@ -152,6 +152,33 @@ impl Runtime {
         ))
     }
 
+    /// Only the Capture owner resolves the historic accepted job's output.
+    /// No caller-supplied filesystem path or current-config substitution.
+    pub(crate) fn gallery_receipt(
+        &self, runtime: &str, job: &str, session: &str,
+    ) -> Result<serde_json::Value> {
+        let (config, result, expected) = self.sessions.gallery_binding(runtime, job, session)?;
+        let dirs = &self.resources.as_ref().ok_or("runtime_unavailable")?.dirs;
+        let output = dirs.root.join("Output");
+        let _output_guard = paths::pin_dir(&output)?;
+        let folder = output.join(&config.output_folder);
+        let _folder_guard = paths::pin_dir(&folder)?;
+        let dir = folder.join(job);
+        let _job_guard = paths::pin_dir(&dir)?;
+        let file_path = dir.join("recording.mp4");
+        let (_file, observed) = paths::verified_media(&file_path)?;
+        if observed != expected {
+            return Err("gallery_media_changed");
+        }
+        Ok(serde_json::json!({
+            "runtimeId":runtime, "jobId":job, "sessionId":session,
+            "channel":self.status().channel, "windowsSessionId":self.status().windows_session_id,
+            "configRevision":config.config_revision, "outputFolder":config.output_folder,
+            "profile":config.profile, "fileId":job, "path":file_path,
+            "mediaIdentity":observed, "result":result
+        }))
+    }
+
     pub fn shutdown(&mut self) -> Result<()> {
         self.sessions.close()?;
         let Some(resources) = self.resources.take() else {

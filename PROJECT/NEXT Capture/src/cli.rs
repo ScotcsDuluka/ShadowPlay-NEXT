@@ -41,6 +41,7 @@ fn run() -> Result<ExitCode> {
         }
         ["stop",id]=>("Stop",json!({"jobId":id})),
         ["result",id]=>("GetResult",json!({"jobId":id})),
+        ["gallery-receipt",runtime,job,session]=>("GetGalleryReceipt",json!({"runtimeId":runtime,"jobId":job,"sessionId":session})),
         ["set-output",_] | ["select","duluka","nvenc"]=>{
             let (_,c)=ipc::call("GetConfig",json!({}))?;
             if c["status"]!="Ok"{return Err("config_invalid");}

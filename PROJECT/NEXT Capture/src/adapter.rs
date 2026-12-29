@@ -297,18 +297,20 @@ impl Adapter {
                 audio_tracks,
             } if matches(&binding) => {
                 let output = a.dir.join("recording.mp4");
-                let valid_file = a.job_guard.is_some()
-                    && paths::check_file(&output).unwrap_or(false)
-                    && fs::File::open(&output).ok().is_some_and(|file| {
-                        paths::check_handle(&file).is_ok()
-                            && file.metadata().is_ok_and(|m| m.len() > 0)
-                    });
-                if !valid_file {
+                let media = if a.job_guard.is_some() {
+                    paths::verified_media(&output).ok()
+                } else {
+                    None
+                };
+                if media.is_none() {
                     rt.sessions()
                         .adapter_terminal(&a.binding, false, "media_missing")?;
                 } else if rt
                     .sessions()
-                    .adapter_verified(&a.binding, frames, decoded, end_100ns, audio_tracks)
+                    .adapter_verified(
+                        &a.binding, frames, decoded, end_100ns, audio_tracks,
+                        media.as_ref().map(|(_, identity)| identity.clone()),
+                    )
                     .is_err()
                 {
                     rt.sessions()

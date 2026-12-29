@@ -147,6 +147,20 @@ pub fn check_handle(file: &File) -> Result<()> {
     platform::single_link(file)
 }
 
+/// Open only a regular single-link output, denying concurrent writes and
+/// rename/delete while identity is observed. Never follow a reparse point.
+pub(crate) fn verified_media(path: &Path) -> Result<(File, platform::MediaIdentity)> {
+    let file = OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+        .map_err(|_| "media_missing")?;
+    check_handle(&file)?;
+    let identity = platform::media_identity(&file)?;
+    Ok((file, identity))
+}
+
 pub struct DataDirs {
     pub root: PathBuf,
     handles: Vec<File>,

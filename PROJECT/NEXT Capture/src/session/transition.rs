@@ -28,6 +28,7 @@ impl SessionManager {
         decoded: u64,
         end_100ns: u64,
         audio_tracks: u64,
+        identity: Option<crate::platform::MediaIdentity>,
     ) -> Result<()> {
         let mut next = self.active.clone().ok_or("stale_event")?;
         if next.binding()? != *binding
@@ -52,6 +53,7 @@ impl SessionManager {
         }
         next.row.finish(Outcome::Saved, "verified_synthetic", &now);
         Self::attach_proof(&mut next.row, frames, decoded, end_100ns, audio_tracks)?;
+        next.row.media_identity = identity;
         self.commit(next, &now)
     }
     fn attach_proof(

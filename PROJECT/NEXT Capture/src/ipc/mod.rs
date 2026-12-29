@@ -233,6 +233,7 @@ impl GatewayClient {
                     | "Start"
                     | "Stop"
                     | "GetResult"
+                    | "GetGalleryReceipt"
             )
         {
             return Err("invalid_request");

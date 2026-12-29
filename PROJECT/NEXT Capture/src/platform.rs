@@ -143,6 +143,41 @@ pub fn runtime_id() -> Result<String> {
     ))
 }
 
+/// Immutable identity of an owned, verified output; strings retain Windows
+/// 64-bit identifiers without losing precision in JSON consumers.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct MediaIdentity {
+    pub volume_serial: u32,
+    pub file_index: String,
+    pub last_write: String,
+    pub size_bytes: u64,
+}
+
+pub(crate) fn media_identity(file: &File) -> Result<MediaIdentity> {
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // The caller holds a read-only handle that denies write/delete sharing.
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0
+        || info.nNumberOfLinks != 1
+        || info.dwFileAttributes & (0x400 | 0x10) != 0
+    {
+        return Err("unsafe_path");
+    }
+    let size = ((info.nFileSizeHigh as u64) << 32) | info.nFileSizeLow as u64;
+    let index = ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64;
+    let write = ((info.ftLastWriteTime.dwHighDateTime as u64) << 32)
+        | info.ftLastWriteTime.dwLowDateTime as u64;
+    if size == 0 || index == 0 || write == 0 {
+        return Err("media_identity_unavailable");
+    }
+    Ok(MediaIdentity {
+        volume_serial: info.dwVolumeSerialNumber,
+        file_index: format!("{index:016x}"),
+        last_write: format!("{write:016x}"),
+        size_bytes: size,
+    })
+}
+
 pub fn single_link(file: &File) -> Result<()> {
     let mut info = BY_HANDLE_FILE_INFORMATION::default();
     // SAFETY: the borrowed handle stays open for the duration of the call.

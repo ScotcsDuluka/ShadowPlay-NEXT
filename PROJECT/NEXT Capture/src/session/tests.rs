@@ -520,7 +520,7 @@ fn p12_result_requires_matching_binding_and_full_decode() {
     let mut f = Fixture::new();
     let key = f.launch("p12-start");
     assert_eq!(
-        f.manager.adapter_verified(&key, 60, 60, 20_000_000, 0),
+        f.manager.adapter_verified(&key, 60, 60, 20_000_000, 0, None),
         Err("stale_event")
     );
     f.manager.observe(&key, Signal::Progress).unwrap();
@@ -530,20 +530,20 @@ fn p12_result_requires_matching_binding_and_full_decode() {
         session_id: Some("foreign".into()),
     };
     assert_eq!(
-        f.manager.adapter_verified(&wrong, 60, 60, 20_000_000, 0),
+        f.manager.adapter_verified(&wrong, 60, 60, 20_000_000, 0, None),
         Err("stale_event")
     );
     assert_eq!(
-        f.manager.adapter_verified(&key, 60, 59, 20_000_000, 0),
+        f.manager.adapter_verified(&key, 60, 59, 20_000_000, 0, None),
         Err("invalid_media")
     );
     assert_eq!(
-        f.manager.adapter_verified(&key, 60, 60, 20_000_000, 1),
+        f.manager.adapter_verified(&key, 60, 60, 20_000_000, 1, None),
         Err("invalid_media")
     );
     assert!(f.manager.get_result(&key.job_id).unwrap().is_none());
     f.manager
-        .adapter_verified(&key, 60, 60, 19_999_999, 0)
+        .adapter_verified(&key, 60, 60, 19_999_999, 0, None)
         .unwrap();
     let result = f.manager.get_result(&key.job_id).unwrap().unwrap();
     assert_eq!(result.outcome, Outcome::Saved);
@@ -566,7 +566,47 @@ fn p12_failure_never_publishes_and_stale_completion_is_rejected() {
     assert_eq!(result.outcome, Outcome::Failed);
     assert!(result.outputs.is_empty());
     assert_eq!(
-        f.manager.adapter_verified(&key, 60, 60, 20_000_000, 0),
+        f.manager.adapter_verified(&key, 60, 60, 20_000_000, 0, None),
         Err("stale_event")
     );
+}
+
+#[test]
+fn p16_gallery_receipt_is_bound_to_original_job_not_active_state() {
+    let mut f = Fixture::new();
+    let a = f.launch("gallery-a");
+    f.manager.observe(&a, Signal::Progress).unwrap();
+    f.manager.observe(&a, Signal::ConfirmedEnded).unwrap();
+    let identity = platform::MediaIdentity {
+        volume_serial: 7, file_index: "000000000000abcd".into(),
+        last_write: "0000000000001234".into(), size_bytes: 42,
+    };
+    f.manager.adapter_verified(&a, 60, 60, 20_000_000, 0, Some(identity.clone())).unwrap();
+    let session = a.session_id.as_deref().unwrap();
+    assert!(f.manager.gallery_binding("wrong", &a.job_id, session).is_err());
+    assert!(f.manager.gallery_binding("R1", &a.job_id, "wrong").is_err());
+    let b = f.launch("gallery-b");
+    f.manager.observe(&b, Signal::Progress).unwrap();
+    let (_, result, got) = f.manager.gallery_binding("R1", &a.job_id, session).unwrap();
+    assert_eq!(got, identity);
+    assert_eq!(result.job_id, a.job_id);
+    assert_eq!(f.manager.status().active_job.unwrap().job_id, b.job_id);
+    assert!(f.manager.gallery_binding("R1", &b.job_id, b.session_id.as_deref().unwrap()).is_err());
+    f.manager.adapter_terminal(&b, false, "worker_failed").unwrap();
+    assert!(f.manager.gallery_binding("R1", &b.job_id, b.session_id.as_deref().unwrap()).is_err());
+    let mut restarted = SessionManager::new("R2".into(), "TEST", 1, Some(Config::default()), None, f.dir.path().into());
+    restarted.restore_completed().unwrap();
+    assert_eq!(restarted.gallery_binding("R1", &a.job_id, session).unwrap().2, identity);
+    assert!(restarted.gallery_binding("R2", &a.job_id, session).is_err());
+}
+
+#[test]
+fn p16_old_saved_without_identity_is_not_gallery_receipt() {
+    let mut f = Fixture::new();
+    let a = f.launch("gallery-legacy");
+    f.manager.observe(&a, Signal::Progress).unwrap();
+    f.manager.observe(&a, Signal::ConfirmedEnded).unwrap();
+    f.manager.adapter_verified(&a, 60, 60, 20_000_000, 0, None).unwrap();
+    assert_eq!(f.manager.get_result(&a.job_id).unwrap().unwrap().outcome, Outcome::Saved);
+    assert!(f.manager.gallery_binding("R1", &a.job_id, a.session_id.as_deref().unwrap()).is_err());
 }

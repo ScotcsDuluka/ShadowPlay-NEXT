@@ -23,6 +23,13 @@ struct Job {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct GalleryJob {
+    runtime_id: String,
+    job_id: String,
+    session_id: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Update {
     runtime_id: String,
     expected_config_revision: u64,
@@ -91,6 +98,13 @@ fn dispatch(rt: &mut Runtime, r: &Envelope) -> Result<(&'static str, Value)> {
                 output_folder: a.output_folder,
             })?;
             Ok(("Ok", json!(rt.config())))
+        }
+        "GetGalleryReceipt" => {
+            let g = body::<GalleryJob>(r)?;
+            if !valid(&g.runtime_id) || !valid(&g.job_id) || !valid(&g.session_id) {
+                return Err("invalid_request");
+            }
+            Ok(("Ok", rt.gallery_receipt(&g.runtime_id, &g.job_id, &g.session_id)?))
         }
         "GetResult" => {
             let id = body::<Job>(r)?.job_id;

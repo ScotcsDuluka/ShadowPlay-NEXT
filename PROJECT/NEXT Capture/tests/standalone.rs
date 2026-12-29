@@ -578,13 +578,26 @@ fn p12_owned_worker_start_status_stop_result() {
             assert_ne!(j, &job);
             assert_ne!(s, &session);
         }
-        previous = Some((job.clone(), session));
+        previous = Some((job.clone(), session.clone()));
         let file = t
             .data(&initial)
             .join("Output/Synthetic")
             .join(&job)
             .join("recording.mp4");
         assert!(file.metadata().unwrap().len() > 0);
+        let runtime = initial["runtimeId"].as_str().unwrap();
+        let receipt = call(&["gallery-receipt", runtime, &job, &session]);
+        assert_eq!(receipt["status"], "Ok");
+        let receipt = &receipt["data"];
+        assert_eq!(receipt["runtimeId"], runtime);
+        assert_eq!(receipt["jobId"], job);
+        assert_eq!(receipt["sessionId"], session);
+        assert_eq!(receipt["result"], result);
+        assert_eq!(PathBuf::from(receipt["path"].as_str().unwrap()), file);
+        assert_eq!(receipt["mediaIdentity"]["sizeBytes"], file.metadata().unwrap().len());
+        let bad = Command::new(&cli).args(["gallery-receipt", runtime, &job, "foreign"]).output().unwrap();
+        assert_eq!(bad.status.code(), Some(2));
+        assert_eq!(serde_json::from_slice::<Value>(&bad.stdout).unwrap()["error"]["code"], "gallery_receipt_identity_mismatch");
         assert_eq!(
             result["outputs"][0]["relativePath"],
             format!("{job}/recording.mp4")
@@ -632,6 +645,18 @@ fn p12_owned_worker_start_status_stop_result() {
     assert_eq!(result["data"]["sessionId"], session);
     assert_eq!(result["data"]["outcome"], "Saved");
     assert_eq!(call(&["status"])["data"]["activeJob"], Value::Null);
+    let runtime = initial["runtimeId"].as_str().unwrap();
+    let receipt = call(&["gallery-receipt", runtime, &job, &session]);
+    assert_eq!(receipt["data"]["jobId"], job);
+    let path = PathBuf::from(receipt["data"]["path"].as_str().unwrap());
+    // This is only the fixture-generated synthetic file; change its length
+    // after durable verification and confirm the old identity is rejected.
+    use std::io::Write;
+    fs::OpenOptions::new().append(true).open(&path).unwrap().write_all(b"changed").unwrap();
+    let changed = Command::new(&cli).args(["gallery-receipt", runtime, &job, &session]).output().unwrap();
+    assert_eq!(changed.status.code(), Some(2));
+    assert_eq!(serde_json::from_slice::<Value>(&changed.stdout).unwrap()["error"]["code"], "gallery_media_changed");
+    println!("P16 receipt: exact file verified; original runtime survives restart; changed file rejected");
     println!("P13 restart: completed result restored without worker launch");
 }
 

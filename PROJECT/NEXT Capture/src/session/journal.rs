@@ -49,6 +49,10 @@ pub(super) struct Entry {
     pub engine_identity: Option<()>,
     pub artifacts: Vec<Output>,
     pub result: Option<RecordingResult>,
+    // Old journals retain byte-for-byte serialization; no receipt is inferred
+    // retrospectively from an existing output or a Saved state alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_identity: Option<crate::platform::MediaIdentity>,
 }
 
 impl Entry {
@@ -79,6 +83,7 @@ impl Entry {
             engine_identity: None,
             artifacts: Vec::new(),
             result: None,
+            media_identity: None,
         }
     }
 
@@ -234,6 +239,9 @@ impl Journal {
                 || r.ended_at.as_ref() != Some(&result.ended_at)
                 || result.outputs != r.artifacts
             {
+                return Err("journal_pending");
+            }
+            if r.media_identity.is_some() && result.outcome != Outcome::Saved {
                 return Err("journal_pending");
             }
             let interrupted = result.outcome == Outcome::Partial
