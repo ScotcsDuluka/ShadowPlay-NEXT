@@ -1,0 +1,25 @@
+P3 stale-rects clear-on-open — task 000015 (MATEBOOK-GLM2, 2026-11-22)
+UNAPPLIED by design: MateBook has no VS C++/CEF73 toolchain; Main approval
+plus AORUS compile acceptance required before landing. Textual applicability
+is proven by tests/osc-stale-rects-p3-fixture.test.cjs (static fixture = not
+runtime proof).
+--- a/src/osc_main.cpp
++++ b/src/osc_main.cpp
+@@ -4460,7 +4460,17 @@
+             return 0;
+         }
+         g_ui_open = ns;
+         g_ui_open_snapshot.store(ns);
++        {
++            // P3 (task 000015) — UNAPPLIED proposal artifact; requires AORUS
++            // compile acceptance before landing. Every open starts from the
++            // documented empty-rects policy until the page publishes fresh
++            // bounds: intent-close lanes (/toggle, /hide, route-follow) never
++            // cleared the set, so a stale region from a previous session was
++            // the live capture area until the page async clear landed.
++            std::lock_guard<std::mutex> lock(g_ui_rects_mutex);
++            g_ui_rects.clear();
++        }
+         StartAdapterFrameBurst("OSC visibility changed");
+         if (!ns)
+             g_overlay_keyboard_capture.store(false, std::memory_order_release);

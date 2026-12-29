@@ -220,19 +220,35 @@ pub fn default_data_path() -> io::Result<PathBuf> {
         }
         return Ok(file);
     }
+        // Resolve the runtime installation rather than the compiler's staging directory.
+    // Test builds may still discover their repository fixture, but released binaries
+    // never use the build machine's source path.
+    #[cfg(test)]
     for ancestor in Path::new(env!("CARGO_MANIFEST_DIR")).ancestors() {
         let directory = ancestor.join("DataOverlay");
-        if directory.is_dir() {
-            return Ok(directory.join("data.json"));
+        if directory.is_dir() { return Ok(directory.join("data.json")); }
+    }
+    let exe = std::env::current_exe()?;
+    let package = exe.ancestors().find(|a| a.join("Launcher.exe").is_file() && a.join("NEXT Container").is_dir());
+    let name = package.and_then(|a|a.file_name()).and_then(|a|a.to_str()).unwrap_or("");
+    let product = name.eq_ignore_ascii_case("ShadowPlay NEXT")
+        || name.split_once(' ').is_some_and(|(version,tag)| version.split('.').count()==4
+            && version.split('.').all(|v|!v.is_empty()&&v.bytes().all(|c|c.is_ascii_digit()))
+            && tag.starts_with('[')&&tag.ends_with(']'));
+    if name.eq_ignore_ascii_case("Build-DEV") {
+        // Preserve the existing developer repository's data only when discovered
+        // from the actual executable, never from a compiled absolute path.
+        if let Some(root)=package {
+            for ancestor in root.ancestors() {
+                let file=ancestor.join("PROJECT").join("DataOverlay").join("data.json");
+                if file.is_file(){return Ok(file)}
+            }
         }
     }
-    let app_data = std::env::var_os("APPDATA")
-        .filter(|p| !p.is_empty())
+    let app_data = std::env::var_os("APPDATA").filter(|p| !p.is_empty())
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "APPDATA is not available"))?;
-    Ok(PathBuf::from(app_data)
-        .join("ShadowPlay NEXT")
-        .join("Overlay Data")
-        .join("data.json"))
+    let folder=if product {"ShadowPlay NEXT"} else if name.ends_with("-TEST") {"ShadowPlay NEXT TEST"} else {"ShadowPlay NEXT DEV"};
+    Ok(PathBuf::from(app_data).join(folder).join("Overlay Data").join("data.json"))
 }
 
 #[cfg(test)]

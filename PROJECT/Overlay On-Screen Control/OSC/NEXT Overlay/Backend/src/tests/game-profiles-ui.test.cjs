@@ -4,9 +4,9 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
-const methods=require('../Base/Overlay-Base/Settings/Game Profiles/game-profile-state.cjs');
-const dictionary=require('../Base/Overlay-Base/Settings/Game Profiles/game-profile-locales.cjs');
-const pageSource=fs.readFileSync(path.join(__dirname,'../Base/Overlay-Base/Settings/Game Profiles/native-game-profiles-page.cjs'),'utf8');
+const methods=require('../Base/Overlay-Base/Game Profiles/game-profile-state.cjs');
+const dictionary=require('../Base/Overlay-Base/Game Profiles/game-profile-locales.cjs');
+const pageSource=fs.readFileSync(path.join(__dirname,'../Base/Overlay-Base/Game Profiles/native-game-profiles-page.cjs'),'utf8');
 const manifest=require('../Module/NativeUI/native-overlay-edits.json');
 const source=fs.readFileSync(path.join(__dirname,'../../../Frontend/osc',manifest.vendorFile),'utf8');
 const oldPath='C:\\Games\\OldGame.exe';
@@ -34,7 +34,7 @@ function mock(handler){
 function routes(calls){return calls.map(c=>c.method+' '+c.route)}
 test('route is native Angular component; static vendor controls remain intact',()=>{
     const edits=manifest.edits.filter(edit=>/Game Profiles/.test(edit.label));
-    assert.equal(edits.length,9);
+    assert.equal(edits.length,10);const hit=edits.find(e=>e.label==="native Game Profiles app bar hit-test above scrolling rows");assert.ok(hit.replacement.includes(":has(igo-next-game-profiles)>nv-app-bar"));assert.ok(hit.replacement.includes("isolation:isolate;z-index:0"));
     let output=source;
     for(const e of manifest.edits)output=output.replace(e.anchor,()=>e.replacement);
     assert.match(output,/path:"game-profiles",component:NextGameProfilesPage,data:\{level:1,gpPage:"main"\}/);
@@ -51,7 +51,7 @@ test('initial route fetches manager once; no process scan or Windows preference 
     assert.equal(page.loaded,true);
     assert.equal(page.name,'Old Game');
     assert.equal(page.adapterIndex,1);
-    assert.deepEqual([...page.adapterLabels],['nextGameProfiles.systemDefault','Same GPU (1)','Same GPU (2)']);
+    assert.deepEqual([...page.adapterLabels],['nextGameProfiles.systemDefault','Same GPU (1)','Same GPU (2)','nextGameProfiles.powerSaving','nextGameProfiles.highPerformance']);
     assert.equal(page.profileMessage,'nextGameProfiles.runtimeVerified');
     assert.equal(page.profileDetail,'Verified');
     assert.equal(calls[0].headers['X-NEXT-Game-Profile'],'1');
@@ -122,14 +122,14 @@ test('unknown saved GPU cannot be silently reset or applied; user can choose def
     const {page,calls,init}=mock(route=>{
         if(route==='manager')return data;
         if(route==='profiles/save')return {saved:true};
-        if(route==='preference/remove')return {removed:true};
+        if(route==='preference/mode')return {applied:true,mode:'default'};
         throw Error(route);
     });
     await init;assert.equal(page.canSave(),false);assert.equal(page.adapterLabels.at(-1),"mainMenu.NotAvailable");await page.apply();
     assert.deepEqual(routes(calls),['GET manager']);
     page.selectAdapter(0);assert.equal(page.canSave(),true);await page.apply();
     assert.equal(calls[1].body.selectedAdapterId,'');
-    assert.deepEqual(calls[2].body,{exePath:oldPath});
+    assert.equal(calls[2].route,'preference/mode');assert.deepEqual(calls[2].body,{exePath:oldPath,mode:'default'});
     page.stopProfiles();
 });
 test('remove requires explicit confirmation and cancels cleanly; reset clears stored selection',async()=>{

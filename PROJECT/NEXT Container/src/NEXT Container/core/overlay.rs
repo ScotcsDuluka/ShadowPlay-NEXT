@@ -16,6 +16,12 @@ impl OverlayPower {
         Self::read_checked(paths).unwrap_or(Self::Unavailable)
     }
 
+    pub(crate) fn legacy_selected(paths: &Paths) -> bool {
+        let Ok(bytes) = Self::read_bytes(paths) else { return false; };
+        let bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes);
+        serde_json::from_slice::<serde_json::Value>(bytes).ok().and_then(|v| v.get("Overlay")?.get("OverlayUi")?.as_str().map(str::to_owned)).as_deref() == Some("legacy")
+    }
+
     fn read_checked(paths: &Paths) -> io::Result<Self> {
         Ok(Self::parse(&Self::read_bytes(paths)?))
     }

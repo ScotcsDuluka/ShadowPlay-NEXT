@@ -1,0 +1,71 @@
+diff --git a/include/uih.h b/include/uih.h
+index 5d41bb9..ec172a9 100644
+--- a/include/uih.h
++++ b/include/uih.h
+@@ -8,6 +8,11 @@
+ #endif
+ #include <windows.h>
+ 
++struct IDXGISwapChain;
++struct ID3D11Device;
++struct ID3D11DeviceContext;
++struct ID3D11RenderTargetView;
++
+ namespace uih {
+ 
+ enum class Backend {
+@@ -31,6 +36,12 @@ struct Config {
+     bool debugLog = false;
+     // Called every frame between ImGui::NewFrame() and ImGui::Render().
+     void (*render)() = nullptr;
++    // NEXT opt-in cooperative extension. The application supplies its own
++    // exact swap chain; the callback is skipped for every other swap chain.
++    // No ImGui window binding, input hooks or menu UI on this path.
++    IDXGISwapChain* ownedD3D11SwapChain = nullptr;
++    void (*ownedD3D11Present)(IDXGISwapChain*, ID3D11Device*, ID3D11DeviceContext*,
++                               ID3D11RenderTargetView*, UINT, UINT) = nullptr;
+ };
+ 
+ // Installs the hooks from a worker thread. Safe to call from DllMain.
+diff --git a/src/d3d11.cpp b/src/d3d11.cpp
+index da23986..3b9e119 100644
+--- a/src/d3d11.cpp
++++ b/src/d3d11.cpp
+@@ -13,6 +13,7 @@ ID3D11DeviceContext* g_context = nullptr;
+ IDXGISwapChain* g_swapChain = nullptr;
+ 
+ bool Probe(IDXGISwapChain* swapChain) {
++    if (GetConfig().ownedD3D11Present && swapChain != GetConfig().ownedD3D11SwapChain) return false;
+     ID3D11Device* device = nullptr;
+     if (FAILED(swapChain->GetDevice(IID_PPV_ARGS(&device))))
+         return false;
+@@ -70,6 +71,29 @@ ID3D11RenderTargetView* CreateTarget() {
+ }
+ 
+ void Render(IDXGISwapChain* swapChain) {
++    const auto& config = GetConfig();
++    if (config.ownedD3D11Present) {
++        if (!config.ownedD3D11SwapChain || swapChain != config.ownedD3D11SwapChain) return;
++        ID3D11Device* device = nullptr;
++        ID3D11DeviceContext* context = nullptr;
++        ID3D11Texture2D* buffer = nullptr;
++        ID3D11RenderTargetView* target = nullptr;
++        if (SUCCEEDED(swapChain->GetDevice(IID_PPV_ARGS(&device)))) {
++            device->GetImmediateContext(&context);
++            if (context && SUCCEEDED(swapChain->GetBuffer(0, IID_PPV_ARGS(&buffer)))) {
++                D3D11_TEXTURE2D_DESC desc{};buffer->GetDesc(&desc);
++                D3D11_RENDER_TARGET_VIEW_DESC view{};
++                view.Format = RenderTargetFormat(desc.Format);
++                view.ViewDimension = desc.SampleDesc.Count > 1 ? D3D11_RTV_DIMENSION_TEXTURE2DMS : D3D11_RTV_DIMENSION_TEXTURE2D;
++                if (SUCCEEDED(device->CreateRenderTargetView(buffer,&view,&target))) {
++                    // All borrowed renderer resources are valid only within the callback.
++                    config.ownedD3D11Present(swapChain,device,context,target,desc.Width,desc.Height);
++                }
++            }
++        }
++        Release(target);Release(buffer);Release(context);Release(device);
++        return;
++    }
+     if (swapChain != g_swapChain && !Init(swapChain))
+         return;
+     ID3D11RenderTargetView* target = CreateTarget();

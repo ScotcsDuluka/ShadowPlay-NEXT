@@ -1,0 +1,13 @@
+[package]
+name = "duluka-media"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+windows = {version="0.62.2",features=["Win32_Media_MediaFoundation","Win32_System_Com","Win32_Storage_FileSystem"]}
+duluka-session = {path="../session"}
+duluka-audio = {path="../audio"}
+
+[dev-dependencies]
+duluka-video = {path="../video", features=["nvenc"]}

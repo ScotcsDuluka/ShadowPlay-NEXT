@@ -98,6 +98,7 @@ pub(crate) struct Chain {
     backend_seen: bool,
     helper_seen: bool,
     power: Option<OverlayPower>,
+    legacy: bool,
 }
 
 impl Chain {
@@ -113,6 +114,7 @@ impl Chain {
             backend_seen: false,
             helper_seen: false,
             power: None,
+            legacy: false,
         }
     }
 
@@ -153,13 +155,14 @@ impl Chain {
         let (mut command, mut health) = (command, health);
         let backend = health(Worker::NextOverlayBackend);
         self.backend_seen |= matches!(backend, Health::Ready);
-        let helper = if self.backend_seen {
+        let helper = if self.legacy && self.backend_seen { Health::Ready } else if self.backend_seen {
             health(Worker::NextOverlayHelper)
         } else {
             Health::Unknown
         };
         self.helper_seen |= matches!(helper, Health::Ready);
         for (index, worker) in ORDER.into_iter().enumerate() {
+            if self.legacy && worker == Worker::NextOverlayHelper { continue; }
             if matches!(worker, Worker::NextOverlayHelper | Worker::HotkeyHelper)
                 && !self.backend_seen
             {
@@ -501,8 +504,12 @@ pub(crate) fn run() -> io::Result<()> {
             Err(error) => { log(format!("GPU notifier watcher not started: {error}"))?; None }
         }
     } else { None };
-    let command = |worker: Worker| {
-        let path = worker.path(&paths.root);
+    let command = |worker: Worker, legacy: bool| {
+        let path = match (legacy,worker) {
+            (true,Worker::NextOverlayBackend) => paths.root.join("Overlay On-Screen Control").join("NEXT WBHelper").join("NEXT WBHelper.exe"),
+            (true,Worker::OscHost) => paths.root.join("Overlay On-Screen Control").join("NEXT OSC73").join("NEXT OSC.exe"),
+            _ => worker.path(&paths.root),
+        };
         let mut command = Command::new(&path);
         command
             .current_dir(path.parent().unwrap_or(&paths.root))
@@ -515,13 +522,34 @@ pub(crate) fn run() -> io::Result<()> {
         }
         command
     };
+    // Optional, fixed-path metadata observer; no old Hook arguments, process discovery or injection.
+    let mut adapter = Supervisor::new();
+    let adapter_path = paths.root.join("NEXT Adapter").join("OSC Adapter").join("OSC Adapter.exe");
     let (mut chain, mut reported) = (Chain::new(), None::<String>);
+    chain.legacy = OverlayPower::legacy_selected(&paths);
     let mut fast_until = None::<Instant>;
     loop {
         // Read persisted power before any health work; startup has no initial
         // sleep. Only a new enable receives the bounded fast readiness window.
         let now = Instant::now();
         let power = OverlayPower::read(&paths);
+        let requested_legacy = OverlayPower::legacy_selected(&paths);
+        // An engine transition stops all owned children before the other lane starts.
+        if requested_legacy != chain.legacy {
+            let old_legacy = chain.legacy;
+            match chain.tick(now, OverlayPower::Off, |w| command(w,old_legacy), |_| Health::Unknown) {
+                Ok(events) => for event in events { let _ = log(describe(event,&job)); },
+                Err(e) => { let _ = log(format!("overlay lane stop failed: {e}")); thread::park_timeout(IDLE_POLL); continue; }
+            }
+            if [59011,59013,59014,59015].into_iter().any(|port| !matches!(port_open(port), Health::Failed)) { thread::park_timeout(IDLE_POLL); continue; }
+            chain = Chain::new(); chain.legacy = requested_legacy;
+            let _ = log(format!("selected overlay lane: {}", if requested_legacy {"NEXT ShadowPlay"} else {"NEXT Overlay"}));
+        }
+        let legacy = chain.legacy;
+        // A stale or externally-owned opposite engine must not overlap this lane.
+        if power == OverlayPower::On && !chain.running && (if legacy {[59014,59015]} else {[59011,59011]}).into_iter().any(|p| !matches!(port_open(p),Health::Failed)) {
+            thread::park_timeout(IDLE_POLL); continue;
+        }
         if power != OverlayPower::On {
             fast_until = None;
         } else if chain.power != Some(power) {
@@ -530,6 +558,11 @@ pub(crate) fn run() -> io::Result<()> {
         let fast = fast_until.is_some_and(|deadline| now < deadline) && !chain.helper_seen;
         let budget = if fast { STARTUP_HEALTH_BUDGET } else { HEALTH_BUDGET };
         let health = |worker: Worker| match worker {
+            Worker::NextOverlayBackend if legacy => {
+                match http_ready(SocketAddr::from(([127,0,0,1],59011)), "/Backend/v.1.0/health", "NEXT ShadowPlay", budget) {
+                    Some(true) => Health::Ready, Some(false) => Health::Failed, None => Health::Unknown,
+                }
+            }
             Worker::NextOverlayBackend => {
                 match http_ready(
                     NEXT_OVERLAY_BACKEND,
@@ -558,7 +591,7 @@ pub(crate) fn run() -> io::Result<()> {
             Worker::HotkeyHelper => Health::Unknown,
         };
         // A failing log sink must never take the chain down with it.
-        match chain.tick(now, power, &command, health) {
+        match chain.tick(now, power, |w| command(w,legacy), health) {
             Ok(events) => {
                 reported = None;
                 for event in events {
@@ -573,6 +606,27 @@ pub(crate) fn run() -> io::Result<()> {
                 }
             }
         }
+        // Same owner and job; Adapter sleeps on the Ontology generation-change API.
+        // A missing optional component must not affect existing Desktop Mode.
+        if !legacy && power == OverlayPower::On && api.is_ok() && adapter_path.is_file() {
+            let mut child = Command::new(&adapter_path);
+            child.arg("--container-watch").current_dir(adapter_path.parent().unwrap_or(&paths.root))
+                .creation_flags(0x08000000).stdin(std::process::Stdio::null());
+            if let Some(local)=paths.local.as_ref() {
+                let logfile=local.join("Logs").join("OSC Adapter Watch.log");
+                if super::paths::reject_link(&logfile).is_ok(){
+                    if let Ok(file)=std::fs::OpenOptions::new().create(true).append(true).open(&logfile){
+                        child.stdout(std::process::Stdio::from(file));
+                    }
+                }
+            }
+            match adapter.tick(now,Health::Unknown,&mut child){
+                Ok(Tick::Started(pid))=>{if let Err(e)=job.assign(pid){let _=adapter.stop();let _=log(format!("OSC Adapter owner assignment failed: {e}"));}else{let _=log(format!("started OSC Adapter metadata observer pid={pid}"));}},
+                Ok(Tick::Exited(code))=>{let _=log(format!("OSC Adapter observer exited: {code}"));},
+                Err(e)=>{let _=log(format!("OSC Adapter observer launch failed: {e}"));},
+                _=>{}
+            }
+        } else {let _=adapter.stop_for_power_off();}
         // Keep steady state unchanged: no permanent high-frequency polling.
         let pending = power == OverlayPower::On && !chain.helper_seen
             && fast_until.is_some_and(|deadline| Instant::now() < deadline);
@@ -584,6 +638,17 @@ pub(crate) fn run() -> io::Result<()> {
 mod tests {
     use super::{super::supervisor::RETRY_DELAY, *};
     use std::{net::TcpListener, process::Child};
+
+    #[test]
+    fn legacy_chain_does_not_start_new_overlay_helper() {
+        let mut chain=Chain::new();chain.legacy=true;
+        let mut seen=Vec::new();let now=Instant::now();
+        let result=chain.tick(now,OverlayPower::On,|w|{seen.push(w);fixture()},|_|Health::Ready).unwrap();
+        assert!(seen.contains(&Worker::NextOverlayBackend));assert!(seen.contains(&Worker::OscHost));assert!(!seen.contains(&Worker::NextOverlayHelper));
+        assert!(result.iter().any(|e| matches!(e,Event::Started(Worker::OscHost,_))));
+        chain.tick(now,OverlayPower::Off,|_|fixture(),|_|Health::Unknown).unwrap();
+        assert!(!chain.running);
+    }
 
     fn fixture() -> Command {
         let mut command = Command::new(

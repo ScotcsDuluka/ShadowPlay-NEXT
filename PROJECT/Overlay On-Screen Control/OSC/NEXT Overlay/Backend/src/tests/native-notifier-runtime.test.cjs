@@ -1,19 +1,20 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-const runtime=fs.readFileSync(path.join(__dirname,'../Base/Overlay-Base/Notifier/native-notifier-runtime.js'),'utf8');
+const runtime=fs.readFileSync(path.join(__dirname,'../Base/Overlay-Base/!Notifier/native-notifier-runtime.js'),'utf8');
 const prefScript=fs.readFileSync(path.join(__dirname,'../Base/Overlay-Base/Settings/Notifications/obs-notification-preferences.js'),'utf8');
 const manifest=require('../Module/NativeUI/native-overlay-edits.json');
 const flush=()=>new Promise(r=>setImmediate(r));
-function harness(slots=3,animation="slide"){
+function harness(slots=3,animation="slide",fontFixture=null){
     let apply;const appearance={slots,animation,colors:{}};
     let now=0,seq=0;const clock=new Map(),opened=[],closed=[],flips=[],rects=[],slides=[],entryGeometry=[];
-    let obsHandler,nativeHandler,resizeHandler,cancelled=0;const gpuHandlers={},gpuDoc={revision:1,values:{gpuNotifications:true}},gpuProfile={name:"Test Game",exePath:"C:\\Games\\test.exe",iconDataUri:"data:image/png;base64,iVBORw0KGgoAAAA"};const allowed=new Set(Object.keys({RECORD_STARTED:1,RECORD_STOPPED:1,RECORD_PAUSED:1,RECORD_RESUMED:1,INSTANT_REPLAY_STARTED:1,INSTANT_REPLAY_STOPPED:1,INSTANT_REPLAY_SAVED:1,BROADCAST_STARTED:1,BROADCAST_STOPPED:1}));
+    let obsHandler,nativeHandler,resizeHandler,cancelled=0,gameIcon=null;const gamePayloads=[];const gpuHandlers={},gpuDoc={revision:1,values:{gpuNotifications:true}},gpuProfile={name:"Test Game",exePath:"C:\\Games\\test.exe",iconDataUri:"data:image/png;base64,iVBORw0KGgoAAAA"};const allowed=new Set(Object.keys({RECORD_STARTED:1,RECORD_STOPPED:1,RECORD_PAUSED:1,RECORD_RESUMED:1,INSTANT_REPLAY_STARTED:1,INSTANT_REPLAY_STOPPED:1,INSTANT_REPLAY_SAVED:1,BROADCAST_STARTED:1,BROADCAST_STOPPED:1}));
     const old={module:'Duluka',method:'OBSNotification',text:JSON.stringify({selection:'RECORD_STARTED',eventId:'old'})};
     const win={__nextNotifierPreferences:{get:()=>appearance,subscribe:fn=>apply=fn,ensureLoaded:async()=>true},innerWidth:1920,innerHeight:1080,getComputedStyle(){return {boxShadow:'rgba(0, 0, 0, 0.2) 0px 3px 5px -1px'}},setTimeout(fn,ms){const id=++seq;clock.set(id,{fn,time:now+ms});return id},clearTimeout(id){clock.delete(id)},addEventListener(name,fn){if(name==='resize')resizeHandler=fn},
-        fetch:async(url,options={})=>{if(url==="/api/overlay-data"){if(options.method==="PATCH"){const patch=JSON.parse(options.body).patch;gpuDoc.values={...gpuDoc.values,...patch};gpuDoc.revision++}return {ok:true,json:async()=>gpuDoc}}if(url==="/Duluka/v1/gpu/profiles")return {ok:true,json:async()=>({profiles:[gpuProfile]})};return {ok:true,json:async()=>[old]}},
+        fetch:async(url,options={})=>{if(url==="/api/ontology/icon")return {ok:true,json:async()=>gameIcon};if(url==="/Backend/v.1.0/HotkeyConfig")return {ok:true,json:async()=>({hotkeys:{openshare:[18,88]}})};if(url==="/api/overlay-data"){if(options.method==="PATCH"){const patch=JSON.parse(options.body).patch;gpuDoc.values={...gpuDoc.values,...patch};gpuDoc.revision++}return {ok:true,json:async()=>gpuDoc}}if(url==="/Duluka/v1/gpu/profiles")return {ok:true,json:async()=>({profiles:[gpuProfile]})};return {ok:true,json:async()=>[old]}},
         __nextObsPreferences:{isLoaded:()=>true,ensureLoaded:async()=>true,allows:k=>allowed.has(k)},
         cefQuery(o){const req=JSON.parse(o.request);if(req.module==='Duluka'){if(req.method==='OBSNotification'){obsHandler=o.onSuccess;return 44}gpuHandlers[req.method]=o.onSuccess;return req.method==='GpuPreferenceApplied'?46:47}if(req.command==='QUERY_OSC_SET_NOTIFIER_RECTS'){rects.push(req.displayRects);o.onSuccess?.('{}');return 45}},
         cefQueryCancel(){cancelled++}};
+    if(fontFixture)win.document=fontFixture.document;
     const ctx={window:win,Date:{now:()=>now,parse:Date.parse}};
     vm.runInNewContext(runtime,ctx);
     const r=win.__nextNativeNotifier;
@@ -27,14 +28,14 @@ function harness(slots=3,animation="slide"){
             nextZone:{run:fn=>fn()},countDownStart:5,isRTLLayout:false,tvMode:false,
             setupNotifier(ev){
                 if(ev.flip){this.flipToIcon='icon'+ev.selection;this.flipToMessage=String(ev.selection);flips.push(ev.selection)}
-                else{opened.push(ev.selection);this.notifierMessage=String(ev.selection);this.nextGpuCard=!!ev.nextGpu;this.nextGpuSubtext=ev.nextGpuAdapter||'';this.isOpen=true;if(!r.reuseSlot(this)){this.oscDisplayService.setNotificationStart();this.oscDisplayService.openNonInteractiveOSC()}r.prepareOpen(this);entryGeometry.push({selection:ev.selection,offset:props.get("--next-notifier-offset"),wasVisible:classes.has("notifier-open")});this.renderer.addClass(e,"notifier-open");r.opened(this,false)}
+                else{opened.push(ev.selection);if(ev.nextGameDetected)gamePayloads.push(ev);this.notifierMessage=String(ev.selection);this.nextGpuCard=!!ev.nextGpu;this.nextGpuSubtext=ev.nextGpuAdapter||'';this.isOpen=true;if(!r.reuseSlot(this)){this.oscDisplayService.setNotificationStart();this.oscDisplayService.openNonInteractiveOSC()}r.prepareOpen(this);entryGeometry.push({selection:ev.selection,offset:props.get("--next-notifier-offset"),wasVisible:classes.has("notifier-open")});this.renderer.addClass(e,"notifier-open");r.opened(this,false)}
             },
             flip(){},getWidthOfText(){return 120},changeClass(){}};
         const sub=r.register(c);return {c,sub,props,classes,cardProps,contentProps,geometryReads,offsetWrites,endTransition(propertyName){for(const fn of [...transitionHandlers])fn({target:card,propertyName})}};
     }
     const cells=[slot(),slot(),slot()];
     function advance(ms){const end=now+ms;while(true){let best=null;for(const [id,t] of clock)if(t.time<=end&&(!best||t.time<best.t.time))best={id,t};if(!best)break;clock.delete(best.id);now=best.t.time;best.t.fn()}now=end}
-    return {resize:(width)=>{if(width)win.innerWidth=width;resizeHandler?.()},apply:patch=>apply({...appearance,...patch}),r,cells,stat,opened,closed,flips,rects,slides,entryGeometry,advance,obs:(id,selection,extra={})=>obsHandler(JSON.stringify({eventId:id,selection,...extra})),native:selection=>nativeHandler({selection,thumb:'',alternateNotificationData:{useAlternativeMessage:0}}),gpu:(method,event)=>gpuHandlers[method](JSON.stringify({schemaVersion:1,exePath:gpuProfile.exePath,appliedUtc:new Date(now).toISOString(),windowStartUtc:new Date(now).toISOString(),...event})),allowed,stop:()=>cells.forEach(c=>c.sub.unsubscribe()),cancelled:()=>cancelled};
+    return {resize:(width)=>{if(width)win.innerWidth=width;resizeHandler?.()},apply:patch=>apply({...appearance,...patch}),r,cells,stat,opened,closed,flips,rects,slides,entryGeometry,advance,gamePayloads,gameState:(event,icon)=>{gameIcon=icon;gpuHandlers.OntologyForegroundState(JSON.stringify(event))},ontology:(event)=>gpuHandlers.OntologyCatalogUpdated(JSON.stringify(event)),obs:(id,selection,extra={})=>obsHandler(JSON.stringify({eventId:id,selection,...extra})),native:selection=>nativeHandler({selection,thumb:'',alternateNotificationData:{useAlternativeMessage:0}}),gpu:(method,event)=>gpuHandlers[method](JSON.stringify({schemaVersion:1,exePath:gpuProfile.exePath,appliedUtc:new Date(now).toISOString(),windowStartUtc:new Date(now).toISOString(),...event})),allowed,stop:()=>cells.forEach(c=>c.sub.unsubscribe()),cancelled:()=>cancelled};
 }
 test('real OBS events are deduplicated, gated, and routed to actual native three slots with semantic updates',async()=>{
     const h=harness();h.obs('old','RECORD_STARTED');await flush();
@@ -81,7 +82,7 @@ assert.equal(h.stat.start,3,'updating a slot never increments display ownership'
     assert.equal(h.stat.start,h.stat.stop);assert.equal(h.stat.open,h.stat.close);
     assert.equal(h.r.snapshot().active.length,0);
     assert.ok(h.rects.some(x=>x.length===3));assert.deepEqual(Array.from(h.rects.at(-1)),[]);
-    h.stop();assert.equal(h.cancelled(),4);
+    h.stop();assert.equal(h.cancelled(),6);
 });
 test('OBS preference patch retries conflict using fresh revision and never sends hotkeys',async()=>{
     const calls=[];let doc={revision:10,values:{hotkeys:{OpenShare:[18,90]}}},conflict=true;
@@ -99,12 +100,14 @@ test('OBS preference patch retries conflict using fresh revision and never sends
     assert.deepEqual(doc.values.hotkeys.OpenShare,[18,88]);
     for(const c of calls.filter(c=>c.method==='PATCH'))assert.deepEqual(Object.keys(c.body.patch),['obsNotifications']);
 });
-test('Statistics restore is off at DEV startup, native menu and explicit toggles remain untouched',()=>{
-    const edit=manifest.edits.find(e=>e.label==='DEV Statistics HUD starts OFF without disabling menu');
-    let toggled=0;const state={perfmonData:{isPerfOverlayVisible:true},perfOverlayVisibilityChanged$:{next:()=>{}},togglePerfOverlay(){toggled++}};
-    const source=edit.replacement.slice(0,edit.replacement.lastIndexOf(',setTimeout'));
-    const f=vm.runInNewContext('(function(){return '+source+'})',{window:{__CRIMSON_CONFIG__:{nativeUiPlayground:true}}});f.call(state);
-    assert.equal(state.perfmonData.isPerfOverlayVisible,false);assert.equal(toggled,0);
+test('Statistics restore defaults OFF and restores saved ON through native tracking',()=>{
+    const edit=manifest.edits.find(e=>e.label==='Statistics HUD restores saved visibility; defaults OFF');
+    for(const visible of [false,true]){
+        let toggled=0,emitted=[];const state={perfmonData:{isPerfOverlayVisible:true},perfOverlayVisibilityChanged$:{next:value=>emitted.push(value)},togglePerfOverlay(value){toggled++;this.perfmonData.isPerfOverlayVisible=value}};
+        const source=edit.replacement.slice(0,edit.replacement.lastIndexOf(',setTimeout'));
+        const f=vm.runInNewContext('(function(){return '+source+'})',{window:{__nextStatsUi:{restoreVisible:()=>visible}}});f.call(state);
+        assert.equal(state.perfmonData.isPerfOverlayVisible,visible);assert.equal(toggled,visible?1:0);if(!visible)assert.deepEqual(emitted,[false]);
+    }
     assert.ok(manifest.edits.some(e=>e.label==='local main menu performance visibility'));
 });
 test('grouped update uses legacy black-only dance with native parked accent, never flip',()=>{
@@ -385,24 +388,18 @@ test('lower card already exiting moves vertically on actual upper vacancy withou
     assert.deepEqual(h.opened,[7,3]);h.stop();
     for(const side of ['right','left'])assert.ok(manifest.edits.some(e=>e.label==='native notifier '+side+' preserves independent slot glide during normal exit'&&e.replacement.includes('top .25s cubic-bezier(0,0,.2,1)')));
 });
-test('DEV startup clears persisted PerfMon visibility before native initialization; explicit session changes save every other preference',()=>{
-    const load=manifest.edits.find(e=>e.label==='DEV PerfMon stored visibility sanitized before any startup consumers');
-    const save=manifest.edits.find(e=>e.label==='DEV PerfMon visibility resets next launch but explicit current session toggle is real');
+test('Statistics uses saved visibility and preserves explicit live settings in native persistence',()=>{
+    const load=manifest.edits.find(e=>e.label==='Statistics saved visibility used before startup consumers');
+    const save=manifest.edits.find(e=>e.label==='Statistics persists actual HUD visibility');
     const stored={isPerfOverlayVisible:true,isLogging:true,version:3,activeLayout:2};
-    const service={isPerfOverlayEnabled:true};
-    const loadFn=vm.runInNewContext('(function(Z){return ('+load.replacement+')})',{window:{__CRIMSON_CONFIG__:{nativeUiPlayground:true}}});
-    loadFn.call(service,stored);
-    assert.equal(service.perfmonData.isPerfOverlayVisible,false);assert.equal(service.isPerfOverlayEnabled,false);
-    assert.equal(stored.isPerfOverlayVisible,true,'load does not modify persisted input');
-    assert.equal(service.perfmonData.activeLayout,2);
-    let written=null;
-    service.perfmonData.isPerfOverlayVisible=true;service.PerfMonStorageKeyName='PerfMonPersistedData';
-    service.dBStore={setItem(key,value){assert.equal(key,'PerfMonPersistedData');written=value;return {subscribe(){}}}};
-    const mock=vm.runInNewContext('({'+save.replacement+'(()=>{});}})',{window:{__CRIMSON_CONFIG__:{nativeUiPlayground:true}}});
-    mock.savePersistedData.call(service);assert.equal(written.isPerfOverlayVisible,false);assert.equal(service.perfmonData.isPerfOverlayVisible,true,'explicit live toggle is not turned off by save');
-    assert.equal(written.activeLayout,2);
-    const normal=vm.runInNewContext('({'+save.replacement+'(()=>{});}})',{window:{__CRIMSON_CONFIG__:{nativeUiPlayground:false}}});
-    normal.savePersistedData.call(service);assert.equal(written.isPerfOverlayVisible,true,'non-DEV persistence untouched');
+    const service={isPerfOverlayEnabled:true};let requested=false,visibleSaved=null;
+    const ui={savedVisible:()=>requested,saveVisible:value=>visibleSaved=value};
+    const loadFn=vm.runInNewContext('(function(Z){return ('+load.replacement+')})',{window:{__nextStatsUi:ui}});
+    loadFn.call(service,stored);assert.equal(service.perfmonData.isPerfOverlayVisible,false);assert.equal(service.isPerfOverlayEnabled,false);
+    requested=true;loadFn.call(service,stored);assert.equal(service.perfmonData.isPerfOverlayVisible,true);assert.equal(stored.isPerfOverlayVisible,true);assert.equal(service.perfmonData.activeLayout,2);
+    let written=null;service.PerfMonStorageKeyName='PerfMonPersistedData';service.dBStore={setItem(key,value){assert.equal(key,'PerfMonPersistedData');written=value;return {subscribe(){}}}};
+    const mock=vm.runInNewContext('({'+save.replacement+'(()=>{});}})',{window:{__nextStatsUi:ui}});
+    for(const value of [true,false]){service.perfmonData.isPerfOverlayVisible=value;mock.savePersistedData.call(service);assert.equal(written.isPerfOverlayVisible,value);assert.equal(visibleSaved,value);assert.equal(written.activeLayout,2);}
 });
 test('geometry reads are event-driven; vacancy writes only later occupied slots and repeated same-size updates never remeasure',async()=>{
     const h=harness();await flush();h.native(10);h.native(3);h.native(7);h.advance(1000);
@@ -542,4 +539,78 @@ test('GPU native cards have event-driven old dynamic dimensions and cleanly rest
  h.advance(1500);h.native(7);h.advance(2000);
  assert.equal(h.cells[0].classes.has('next-notifier-gpu'),false);
  assert.equal(h.cells[0].props.has('--next-gpu-width'),false);h.stop();
+});
+
+test('Game Profile notice types are independently enabled and legacy master migrates correctly',async()=>{
+ const h=harness();await flush();
+ assert.equal(h.r.gpuPreferences.get().events.preference,true);
+ await h.r.gpuPreferences.set(false);
+ await h.r.gpuPreferences.setEvent('runtime',true);
+ const p=h.r.gpuPreferences.get();
+ assert.equal(p.enabled,true);assert.equal(p.events.preference,false);assert.equal(p.events.default,false);assert.equal(p.events.runtime,true);
+ h.gpu('GpuPreferenceApplied',{eventId:'reject-pref',isSystemDefault:false,adapterName:'Test GPU'});
+ h.gpu('GpuPreferenceApplied',{eventId:'reject-default',isSystemDefault:true,adapterName:''});
+ h.gpu('GpuRuntimeState',{eventId:'allow-runtime',state:'Verified',pid:44,adapters:[{adapterId:'A',name:'Test GPU'}]});await flush();
+ assert.deepEqual(h.opened,[110]);
+ await h.r.gpuPreferences.setEvent('default',true);
+ h.gpu('GpuPreferenceApplied',{eventId:'allow-default',isSystemDefault:true,adapterName:''});await flush();
+ assert.deepEqual(h.opened,[110,109]);assert.equal(h.r.gpuPreferences.get().events.preference,false);
+ await h.r.gpuPreferences.setEvent('runtime',false);h.gpu('GpuRuntimeState',{eventId:'reject-runtime',state:'Verified',pid:45,adapters:[{adapterId:'A',name:'Test GPU'}]});await flush();
+ assert.deepEqual(h.opened,[110,109]);h.stop();
+});
+test('Native Notifications keeps category in its only scrolling region, with footer outside',()=>{
+ const e=manifest.edits.find(x=>x.label==='Game Profile notification category after native groups');
+ assert.ok(e.replacement.includes('i.j41(2,"div",14),i.DNE(3,Fo,2,1,"div",15),i.nrm(4,"igo-next-gpu-notifier-entry"),i.k0s()'));
+ const css=manifest.edits.find(x=>x.label==='native Notifications footer anchors after flexible contents').replacement;
+ assert.ok(css.includes('next-notifications-scroll'));assert.ok(css.includes('overflow-y:auto'));assert.match(css,/box-sizing:border-box;overflow:visible\}/);assert.ok(css.includes('margin-top:auto'));assert.ok(css.includes('overflow:hidden'));
+ const comp=manifest.edits.find(x=>x.label==='owned OBS settings native page and notification entry').replacement;
+ for(const k of ['noticePreference','noticeDefault','noticeRuntime','setEvent'])assert.ok(comp.includes(k));
+ const locales=require('../Base/Overlay-Base/Game Profiles/game-profile-locales.cjs');
+ assert.equal(Object.keys(locales).length,28);for(const l of Object.values(locales))for(const k of ['noticePreference','noticeDefault','noticeRuntime'])assert.ok(l[k]);
+});
+
+
+test('Ontology update notification only for verified applied version, deduplicated',async()=>{
+ const h=harness();await flush();
+ h.ontology({applied:false,catalogVersion:'1.2.11'});
+ h.ontology({applied:true,catalogVersion:'bad'});
+ assert.deepEqual(h.opened,[]);
+ h.ontology({applied:true,catalogVersion:'1.2.11'});
+ h.ontology({applied:true,catalogVersion:'1.2.11'});
+ assert.deepEqual(h.opened,[111]);
+ h.stop();
+});
+
+test('Game Profile Thai glyphs use MiSans only; canvas and CSS agree and remeasure after loading',async()=>{
+ const sheet=fs.readFileSync(path.join(__dirname,'../../../Frontend/osc/next-thai-font.css'),'utf8');
+ assert.match(sheet,/@font-face\{font-family:NEXT-MiSans-Thai;[^}]*MiSansThai\.ttf[^}]*unicode-range:U\+0E00-0E7F\}/);
+ const css=manifest.edits.find(x=>x.label==='native Notifier explicit appearance color overrides').replacement;
+ assert.ok(css.includes('font-family:NEXT-MiSans-Thai,Segoe UI,sans-serif;font-size:16px'));
+ let loadCount=0,fontLoaded=false,resolveFont;
+ const fonts=[],ctx={font:'',measureText(value){fonts.push(this.font);return {width:String(value).length*(fontLoaded?12:9)}}};
+ const fake={document:{createElement:()=>({getContext:()=>ctx}),fonts:{load(font,text){
+  loadCount++;assert.equal(font,'16px NEXT-MiSans-Thai');assert.match(text,/[\u0e00-\u0e7f]/u);
+  return new Promise(resolve=>resolveFont=()=>{fontLoaded=true;resolve([{}])});
+ }}}};
+ const h=harness(3,'slide',fake);await flush();
+ h.gpu('GpuPreferenceApplied',{eventId:'english',isSystemDefault:false,adapterName:'Test GPU'});await flush();
+ assert.equal(loadCount,0);
+ h.gpu('GpuRuntimeState',{eventId:'thai',state:'Verified',pid:512,adapters:[{adapterId:'A',name:'การ์ดจอ'.repeat(12)}]});await flush();
+ assert.equal(loadCount,1);
+ const before=parseInt(h.cells[1].props.get('--next-gpu-width'));
+ resolveFont();await flush();
+ assert.ok(parseInt(h.cells[1].props.get('--next-gpu-width'))>before);
+ assert.ok(fonts.every(font=>font.includes('NEXT-MiSans-Thai, Segoe UI, sans-serif')));
+ h.stop();
+});
+
+test('Container game detection uses exact catalog title, EXE icon and actual OpenShare shortcut without focus duplicates',async()=>{
+ const h=harness();await flush();
+ const game={status:"matched",pid:42,processCreated:"1234567890",gameId:"test.game",displayName:"Test Catalog Game"};
+ const icon={available:true,generation:1,pid:42,processCreated:"1234567890",gameId:"test.game",iconDataUri:"data:image/png;base64,iVBORw0KGgoAAAA"};
+ h.gameState({schemaVersion:1,generation:1,foregroundGame:game},icon);await flush();await flush();
+ assert.equal(h.gamePayloads.length,1);assert.equal(h.gamePayloads[0].arg1,"Test Catalog Game");assert.equal(h.gamePayloads[0].thumb,icon.iconDataUri);assert.deepEqual(Array.from(h.gamePayloads[0].nextGameShortcut),[18,88]);
+ h.gameState({schemaVersion:1,generation:2,foregroundGame:null},null);h.gameState({schemaVersion:1,generation:3,foregroundGame:game},{...icon,generation:3});await flush();assert.equal(h.gamePayloads.length,1);
+ h.gameState({schemaVersion:1,generation:4,foregroundGame:{...game,pid:43,processCreated:"1234567891"}},{...icon,generation:4,pid:42});await flush();assert.equal(h.gamePayloads.length,1);
+ h.stop();
 });

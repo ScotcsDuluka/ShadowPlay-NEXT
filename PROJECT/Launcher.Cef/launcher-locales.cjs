@@ -7,7 +7,7 @@ module.exports={
     "Service",
     "Synchronized with Overlay",
     "Saved locally; waiting for Overlay sync",
-    "Enable and control NEXT Overlay.",
+    "Enable and control Overlay.",
     "Choose the appearance of NEXT Launcher.",
     "Capture every moment."
   ],
@@ -19,7 +19,7 @@ module.exports={
     "Service",
     "Synchronised with Overlay",
     "Saved locally; waiting for Overlay sync",
-    "Enable and control NEXT Overlay.",
+    "Enable and control Overlay.",
     "Choose the appearance of NEXT Launcher.",
     "Capture every moment."
   ],
@@ -31,7 +31,7 @@ module.exports={
     "Služba",
     "Synchronizováno s překryvem",
     "Uloženo místně; čeká se na synchronizaci překryvu",
-    "Povolte a ovládejte NEXT Overlay.",
+    "Povolte a ovládejte Overlay.",
     "Zvolte vzhled aplikace NEXT Launcher.",
     "Zachyťte každý okamžik."
   ],
@@ -43,7 +43,7 @@ module.exports={
     "Tjeneste",
     "Synkroniseret med overlay",
     "Gemt lokalt; afventer synkronisering med overlay",
-    "Aktivér og styr NEXT Overlay.",
+    "Aktivér og styr Overlay.",
     "Vælg udseendet for NEXT Launcher.",
     "Fang hvert øjeblik."
   ],
@@ -55,7 +55,7 @@ module.exports={
     "Dienst",
     "Mit Overlay synchronisiert",
     "Lokal gespeichert; Overlay-Synchronisierung ausstehend",
-    "NEXT Overlay aktivieren und steuern.",
+    "Overlay aktivieren und steuern.",
     "Wähle das Erscheinungsbild von NEXT Launcher.",
     "Halte jeden Moment fest."
   ],
@@ -67,7 +67,7 @@ module.exports={
     "Υπηρεσία",
     "Συγχρονίστηκε με την επικάλυψη",
     "Αποθηκεύτηκε τοπικά· αναμονή συγχρονισμού",
-    "Ενεργοποιήστε και ελέγξτε το NEXT Overlay.",
+    "Ενεργοποιήστε και ελέγξτε το Overlay.",
     "Επιλέξτε την εμφάνιση του NEXT Launcher.",
     "Απαθανατίστε κάθε στιγμή."
   ],
@@ -79,7 +79,7 @@ module.exports={
     "Servicio",
     "Sincronizado con la superposición",
     "Guardado localmente; esperando sincronización",
-    "Activa y controla NEXT Overlay.",
+    "Activa y controla Overlay.",
     "Elige la apariencia de NEXT Launcher.",
     "Captura cada momento."
   ],
@@ -91,7 +91,7 @@ module.exports={
     "Servicio",
     "Sincronizado con la superposición",
     "Guardado localmente; esperando sincronización",
-    "Activa y controla NEXT Overlay.",
+    "Activa y controla Overlay.",
     "Elige la apariencia de NEXT Launcher.",
     "Captura cada momento."
   ],
@@ -103,7 +103,7 @@ module.exports={
     "Palvelu",
     "Synkronoitu peittokuvan kanssa",
     "Tallennettu paikallisesti; odotetaan synkronointia",
-    "Ota NEXT Overlay käyttöön ja hallitse sitä.",
+    "Ota Overlay käyttöön ja hallitse sitä.",
     "Valitse NEXT Launcherin ulkoasu.",
     "Tallenna jokainen hetki."
   ],
@@ -115,7 +115,7 @@ module.exports={
     "Service",
     "Synchronisé avec la superposition",
     "Enregistré localement ; synchronisation en attente",
-    "Activez et contrôlez NEXT Overlay.",
+    "Activez et contrôlez Overlay.",
     "Choisissez l’apparence de NEXT Launcher.",
     "Capturez chaque instant."
   ],
@@ -127,7 +127,7 @@ module.exports={
     "Szolgáltatás",
     "Szinkronizálva az átfedéssel",
     "Helyben mentve; szinkronizálásra vár",
-    "A NEXT Overlay engedélyezése és vezérlése.",
+    "A Overlay engedélyezése és vezérlése.",
     "Válassza ki a NEXT Launcher megjelenését.",
     "Ragadjon meg minden pillanatot."
   ],
@@ -139,7 +139,7 @@ module.exports={
     "Servizio",
     "Sincronizzato con l’overlay",
     "Salvato localmente; sincronizzazione in attesa",
-    "Attiva e controlla NEXT Overlay.",
+    "Attiva e controlla Overlay.",
     "Scegli l’aspetto di NEXT Launcher.",
     "Cattura ogni momento."
   ],
@@ -151,7 +151,7 @@ module.exports={
     "サービス",
     "オーバーレイと同期済み",
     "ローカルに保存済み。同期を待機中",
-    "NEXT Overlay を有効にして操作します。",
+    "Overlay を有効にして操作します。",
     "NEXT Launcher の外観を選択します。",
     "すべての瞬間を記録しよう。"
   ],
@@ -163,7 +163,7 @@ module.exports={
     "서비스",
     "오버레이와 동기화됨",
     "로컬에 저장됨. 동기화 대기 중",
-    "NEXT Overlay를 활성화하고 제어합니다.",
+    "Overlay를 활성화하고 제어합니다.",
     "NEXT Launcher의 모양을 선택합니다.",
     "모든 순간을 담으세요."
   ],
@@ -175,7 +175,7 @@ module.exports={
     "Service",
     "Gesynchroniseerd met overlay",
     "Lokaal opgeslagen; synchronisatie in afwachting",
-    "Schakel NEXT Overlay in en bedien het.",
+    "Schakel Overlay in en bedien het.",
     "Kies het uiterlijk van NEXT Launcher.",
     "Leg elk moment vast."
   ],
@@ -187,7 +187,7 @@ module.exports={
     "Tjeneste",
     "Synkronisert med overlegget",
     "Lagret lokalt; venter på synkronisering",
-    "Aktiver og styr NEXT Overlay.",
+    "Aktiver og styr Overlay.",
     "Velg utseendet til NEXT Launcher.",
     "Fang hvert øyeblikk."
   ],
@@ -199,7 +199,7 @@ module.exports={
     "Usługa",
     "Zsynchronizowano z nakładką",
     "Zapisano lokalnie; oczekiwanie na synchronizację",
-    "Włącz i kontroluj NEXT Overlay.",
+    "Włącz i kontroluj Overlay.",
     "Wybierz wygląd NEXT Launcher.",
     "Uchwyć każdą chwilę."
   ],
@@ -211,7 +211,7 @@ module.exports={
     "Serviço",
     "Sincronizado com a sobreposição",
     "Guardado localmente; a aguardar sincronização",
-    "Ative e controle o NEXT Overlay.",
+    "Ative e controle o Overlay.",
     "Escolha a aparência do NEXT Launcher.",
     "Capture cada momento."
   ],
@@ -223,7 +223,7 @@ module.exports={
     "Serviço",
     "Sincronizado com a sobreposição",
     "Salvo localmente; aguardando sincronização",
-    "Ative e controle o NEXT Overlay.",
+    "Ative e controle o Overlay.",
     "Escolha a aparência do NEXT Launcher.",
     "Capture cada momento."
   ],
@@ -235,7 +235,7 @@ module.exports={
     "Служба",
     "Синхронизировано с оверлеем",
     "Сохранено локально; ожидание синхронизации",
-    "Включайте и управляйте NEXT Overlay.",
+    "Включайте и управляйте Overlay.",
     "Выберите внешний вид NEXT Launcher.",
     "Запечатлейте каждый момент."
   ],
@@ -247,7 +247,7 @@ module.exports={
     "Služba",
     "Synchronizované s prekrytím",
     "Uložené lokálne; čaká sa na synchronizáciu",
-    "Povoľte a ovládajte NEXT Overlay.",
+    "Povoľte a ovládajte Overlay.",
     "Vyberte vzhľad aplikácie NEXT Launcher.",
     "Zachyťte každý okamih."
   ],
@@ -259,7 +259,7 @@ module.exports={
     "Storitev",
     "Sinhronizirano s prekrivanjem",
     "Shranjeno lokalno; čakanje na sinhronizacijo",
-    "Omogočite in upravljajte NEXT Overlay.",
+    "Omogočite in upravljajte Overlay.",
     "Izberite videz aplikacije NEXT Launcher.",
     "Ujemite vsak trenutek."
   ],
@@ -271,7 +271,7 @@ module.exports={
     "Tjänst",
     "Synkroniserat med overlay",
     "Sparat lokalt; väntar på synkronisering",
-    "Aktivera och styr NEXT Overlay.",
+    "Aktivera och styr Overlay.",
     "Välj utseende för NEXT Launcher.",
     "Fånga varje ögonblick."
   ],
@@ -283,7 +283,7 @@ module.exports={
     "บริการ",
     "ซิงโครไนซ์กับโอเวอร์เลย์แล้ว",
     "บันทึกในเครื่องแล้ว กำลังรอซิงโครไนซ์",
-    "เปิดใช้งานและควบคุม NEXT Overlay",
+    "เปิดใช้งานและควบคุม Overlay",
     "เลือกรูปลักษณ์ของ NEXT Launcher",
     "บันทึกทุกช่วงเวลา"
   ],
@@ -295,7 +295,7 @@ module.exports={
     "Hizmet",
     "Kaplamayla eşitlendi",
     "Yerel olarak kaydedildi; eşitleme bekleniyor",
-    "NEXT Overlay’i etkinleştirin ve kontrol edin.",
+    "Overlay’i etkinleştirin ve kontrol edin.",
     "NEXT Launcher’ın görünümünü seçin.",
     "Her anı yakalayın."
   ],
@@ -307,7 +307,7 @@ module.exports={
     "Служба",
     "Синхронізовано з оверлеєм",
     "Збережено локально; очікування синхронізації",
-    "Увімкніть і керуйте NEXT Overlay.",
+    "Увімкніть і керуйте Overlay.",
     "Виберіть вигляд NEXT Launcher.",
     "Збережіть кожну мить."
   ],
@@ -319,7 +319,7 @@ module.exports={
     "服务",
     "已与叠加层同步",
     "已保存到本地，正在等待同步",
-    "启用并控制 NEXT Overlay。",
+    "启用并控制 Overlay。",
     "选择 NEXT Launcher 的外观。",
     "捕捉每个精彩瞬间。"
   ],
@@ -331,7 +331,7 @@ module.exports={
     "服務",
     "已與覆疊同步",
     "已儲存至本機，正在等待同步",
-    "啟用並控制 NEXT Overlay。",
+    "啟用並控制 Overlay。",
     "選擇 NEXT Launcher 的外觀。",
     "捕捉每一刻。"
   ]

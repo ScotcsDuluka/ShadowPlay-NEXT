@@ -71,6 +71,7 @@
 #include "../../../NEXT Adapter/OSC Adapter/Duluka Hook/include/osc_frame_bridge.h"
 #include "OscFramePublisher/OscD3D9FramePublisher/OscD3D9FramePublisher.h"
 #include "OscFramePublisher/OscD3D11FramePublisher/OscD3D11FramePublisher.h"
+#include "OscFramePublisher/NextD3D11FramePublisher/NextD3D11FramePublisher.h"
 #include "OscFramePublisher/Common/OscFrameUtilities.h"
 #include "OscFramePublisher/Common/OscHookTransportPolicy.h"
 #include "OscDesktopFrameQueue.h"

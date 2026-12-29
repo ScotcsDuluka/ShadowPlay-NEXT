@@ -243,7 +243,7 @@ fn loopback_transport_unwraps_settings_and_preserves_password_omission() {
             referer: None,
             sec_fetch_site: Some("same-origin".into()),
             game_profile_header: None,
-            content_type: None,
+            content_type: None, media_range: None,
         };
         assert!(crate::request_is_authorized(&request));
         proxy(&mut server, &request, address).unwrap();

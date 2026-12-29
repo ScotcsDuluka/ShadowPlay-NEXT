@@ -1,0 +1,168 @@
+//! NEXT Capture standalone runtime and session control. No capture providers.
+pub mod adapter;
+mod config;
+mod diagnostics;
+pub mod ipc;
+mod paths;
+mod platform;
+pub mod session;
+
+pub use config::Config;
+use diagnostics::Diagnostics;
+use paths::DataDirs;
+use serde::Serialize;
+pub use session::{SessionManager, Status};
+use std::{env, os::windows::io::OwnedHandle};
+
+pub type Result<T> = std::result::Result<T, &'static str>;
+
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Ready,
+    Degraded,
+    ShuttingDown,
+}
+
+pub struct Runtime {
+    sessions: SessionManager,
+    resources: Option<Resources>,
+}
+
+struct Resources {
+    log: Diagnostics,
+    dirs: DataDirs,
+    // Fields drop in declaration order. Release the lease after files and directories.
+    _owner: OwnedHandle,
+}
+
+impl Runtime {
+    pub fn start() -> Result<Self> {
+        let exe = env::current_exe().map_err(|_| "identity_unavailable")?;
+        let channel = paths::channel(&exe);
+        let session_id = platform::session_id()?;
+        let owner = platform::acquire(channel, session_id)?;
+        let runtime_id = platform::runtime_id()?;
+        let mut dirs = DataDirs::open(channel, session_id)?;
+        // Preflight the configured output before opening a log or creating a config.
+        let loaded = Config::load(&dirs.root);
+        if matches!(loaded, Err("unsafe_path")) {
+            return Err("unsafe_path");
+        }
+        let defaults = Config::default();
+        let settings = loaded
+            .as_ref()
+            .ok()
+            .map(|v| v.as_ref().unwrap_or(&defaults));
+        dirs.prepare(settings.map(|s| s.output_folder.as_str()))?;
+        let log = Diagnostics::new(dirs.root.join("Logs"));
+        let log_ok = log.record(&runtime_id, "initializing", "startup");
+        let config = match loaded {
+            Ok(None) => defaults.save(&dirs.root, None).map(|()| defaults),
+            Ok(Some(existing)) => Ok(existing),
+            Err(code) => Err(code),
+        };
+        let issue = config
+            .as_ref()
+            .err()
+            .copied()
+            .or((!log_ok).then_some("log_unavailable"));
+        let mut sessions = SessionManager::new(
+            runtime_id,
+            channel,
+            session_id,
+            config.ok(),
+            issue,
+            dirs.root.join("Journal"),
+        );
+        if let Err(reason) = sessions.restore_completed() {
+            sessions.fault = issue.or(Some(reason));
+        }
+        let status = sessions.status();
+        if !log.record(
+            &status.runtime_id,
+            "initialized",
+            status.reason.unwrap_or("ok"),
+        ) && issue.is_none()
+        {
+            sessions.fault = Some("log_unavailable");
+        }
+        Ok(Self {
+            sessions,
+            resources: Some(Resources {
+                log,
+                dirs,
+                _owner: owner,
+            }),
+        })
+    }
+
+    pub fn status(&self) -> Status {
+        self.sessions.status()
+    }
+    pub fn sessions(&mut self) -> &mut SessionManager {
+        &mut self.sessions
+    }
+    pub fn config(&self) -> Option<&Config> {
+        self.sessions.config.as_ref()
+    }
+
+    /// In-process settings transaction. The future IPC layer must also verify runtimeId.
+    pub fn update_config(&mut self, mut next: Config) -> Result<()> {
+        let resources = self.resources.as_mut().ok_or("shutting_down")?;
+        if let Some(err) = self.sessions.fault {
+            return Err(err);
+        }
+        let current = self.sessions.config.as_ref().ok_or("config_invalid")?;
+        if next.config_revision != current.config_revision {
+            return Err("config_conflict");
+        }
+        next.config_revision += 1;
+        next.validate()?;
+        let guard = resources.dirs.pin_output(&next.output_folder)?;
+        next.save(&resources.dirs.root, Some(current))?;
+        resources.dirs.output_guard = Some(guard);
+        self.sessions.revision += 1;
+        self.sessions.config = Some(next);
+        if !resources
+            .log
+            .record(&self.sessions.status().runtime_id, "config_updated", "ok")
+        {
+            self.sessions.fault = Some("log_unavailable");
+        }
+        Ok(())
+    }
+
+    pub(crate) fn job_folder(
+        &self,
+        config: &Config,
+        id: &str,
+    ) -> Result<(std::path::PathBuf, std::fs::File)> {
+        if !duluka_control::valid_id(id) {
+            return Err("invalid_job");
+        }
+        config.validate()?;
+        let dirs = &self.resources.as_ref().ok_or("runtime_unavailable")?.dirs;
+        let guard = dirs.pin_output(&config.output_folder)?;
+        Ok((
+            dirs.root
+                .join("Output")
+                .join(&config.output_folder)
+                .join(id),
+            guard,
+        ))
+    }
+
+    pub fn shutdown(&mut self) -> Result<()> {
+        self.sessions.close()?;
+        let Some(resources) = self.resources.take() else {
+            return Ok(());
+        };
+        resources
+            .log
+            .record(&self.status().runtime_id, "shutdown", "normal")
+            .then_some(())
+            .ok_or("log_unavailable")
+    }
+}
+pub mod hardware;
+mod plan;

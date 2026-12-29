@@ -87,22 +87,27 @@ static bool OscDx9WindowedGpuRect(RECT& rect) {
     rect = g_dx9_windowed_gpu_bounds;
     return rect.right > rect.left && rect.bottom > rect.top;
 }
+// Remote service gating is distinct from the native alpha/panel state.
+static std::atomic<bool> g_remote_overlay_enabled{ true };
 static std::atomic<bool> g_ui_open_snapshot{ false };
 static std::atomic<bool> g_notifier_overlay_visible{ false };
 static std::atomic<bool> g_osd_overlay_visible{ false };
 // Native OSD (Statistics, performance, indicators) and toast demand are independent of interactive panel state.
 static bool OscPassiveVisualDemand() noexcept {
-    return g_notifier_overlay_visible.load(std::memory_order_acquire) ||
-           g_osd_overlay_visible.load(std::memory_order_acquire);
+    return g_remote_overlay_enabled.load(std::memory_order_acquire) &&
+        (g_notifier_overlay_visible.load(std::memory_order_acquire) ||
+           g_osd_overlay_visible.load(std::memory_order_acquire));
 }
 // CEF reports cursor handles on its UI thread. Apply them only from the HWND
 // thread through WM_SETCURSOR to avoid Windows replacing the CSS cursor.
 static bool OscAnyVisualIntent() noexcept {
-    return g_ui_open_snapshot.load(std::memory_order_acquire) || OscPassiveVisualDemand();
+    return g_remote_overlay_enabled.load(std::memory_order_acquire) &&
+        (g_ui_open_snapshot.load(std::memory_order_acquire) || OscPassiveVisualDemand());
 }
 static std::atomic<HCURSOR> g_cef_cursor{ nullptr };
 static std::atomic<bool> g_cef_cursor_hidden{ false };
 static bool OscFramePublisherOverlayVisible() {
+    if (!g_remote_overlay_enabled.load(std::memory_order_acquire)) return false;
     if (g_surface_has_content.load(std::memory_order_acquire))
         return true;
     // Native child-HWND capture has no Desktop alpha-probe compositor.
@@ -140,6 +145,9 @@ static void OscRefreshDesktopMonitor() {
         if(!g_desktop_monitor_device.empty()&&entry.device==g_desktop_monitor_device){chosen=&entry;break;}
     }
     g_desktop_monitor_rect=chosen?chosen->rect:RECT{0,0,GetSystemMetrics(SM_CXSCREEN),GetSystemMetrics(SM_CYSCREEN)};
+    DEVMODEW mode{};mode.dmSize=sizeof(mode);
+    const int refresh=chosen&&EnumDisplaySettingsW(chosen->device.c_str(),ENUM_CURRENT_SETTINGS,&mode)&&osc::IsValidDesktopFps(mode.dmDisplayFrequency)?static_cast<int>(mode.dmDisplayFrequency):0;
+    g_desktop_monitor_refresh.store(refresh,std::memory_order_release);
 }
 static RECT OscRenderScreenRect() {
     RECT game{};
@@ -156,6 +164,7 @@ static constexpr UINT WM_OSC_GPU_FRAME_READY = WM_APP + 0x42;
 static constexpr UINT WM_OSC_PRESENTATION_SYNC = WM_APP + 0x44;
 static constexpr UINT WM_OSC_CURSOR_REFRESH = WM_APP + 0x45;
 static constexpr UINT WM_OSC_VISIBILITY_WORK = WM_APP + 0x46;
+static constexpr UINT WM_OSC_SERVICE_GATE = WM_APP + 0x47;
 static void OscRequestVisibilityReadback() {
     if (!g_visibility_work_needed.exchange(true,std::memory_order_acq_rel) && g_hwnd)
         PostMessageW(g_hwnd,WM_OSC_VISIBILITY_WORK,0,0);
@@ -1128,7 +1137,7 @@ static int g_osc_activation_attempts = 0;
 // Once the user opens the OSC, it must accept input even if the page returns
 // to the base hash while Hook Mode is switching focus away from the HWND.
 static bool IsOverlayPanelOpen() {
-    return g_ui_open_snapshot.load(std::memory_order_acquire);
+    return g_remote_overlay_enabled.load(std::memory_order_acquire) && g_ui_open_snapshot.load(std::memory_order_acquire);
 }
 
 static bool IsOverlayInputEnabled() {
@@ -1504,7 +1513,8 @@ static DWORD WINAPI OscDesktopPresentWorkerProc(LPVOID) {
                     !g_desktop_frames.HasPendingFrame()) break;
                 needsCopy = g_desktop_frames.NeedsCopy();
             }
-            const auto remainingUs = fpsLimiter.RemainingUs(OscPerfNowUs());
+            const bool softwarePacing=OscDesktopSoftwarePacing();
+            const auto remainingUs = softwarePacing ? fpsLimiter.RemainingUs(OscPerfNowUs()) : 0;
             if (remainingUs) {
                 DWORD pacedWait = WAIT_FAILED;
                 if (pacingTimer.handle) {
@@ -1584,7 +1594,8 @@ static DWORD WINAPI OscDesktopPresentWorkerProc(LPVOID) {
                         OscTransitionTrace("next_present_accepted",
                             g_transition_present.exchange(0, std::memory_order_acq_rel));
                     g_desktop_frames.MarkPresented();
-                    fpsLimiter.MarkPresented(presentStartUs, OscEffectiveDesktopFps());
+                    if(softwarePacing)fpsLimiter.MarkPresented(presentStartUs, OscEffectiveDesktopFps());
+                    else fpsLimiter.Reset();
                     latencyPermit = false;
                     if (lastPresentStartUs && presentStartUs > lastPresentStartUs) {
                         const auto gapUs = presentStartUs - lastPresentStartUs;

@@ -23,6 +23,10 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="src\Detection\GraphicsApiProbe.cs" />
+    <Compile Include="src\Ontology\OntologySnapshot.cs" />
+    <Compile Include="src\Sessions\OwnedSessionCoordinator.cs" />
+    <Compile Include="src\Sessions\OwnedSessionRunner.cs" />
+    <Compile Include="src\Sessions\ApprovedHookArtifact.cs" />
     <Compile Include="src\Detection\RenderApiPolicy.cs" />
     <Compile Include="src\Detection\RemoteLoaderWaitPolicy.cs" />
   </ItemGroup>

@@ -48,8 +48,8 @@ test('power ON never auto-shows: SET_OVERLAY handler contains no open-overlay ca
 test('engine overlay chain only waits for ports and never posts /show', () => {
   const chainAt = supervisor.indexOf('void LauncherSupervisor::StartEngineOverlayChain()');
   const chain = supervisor.slice(chainAt, supervisor.indexOf('void LauncherSupervisor::StartEngineOverlayChainAsync'));
-  assert.ok(chain.includes('WaitForTcpPort(59015') && chain.includes('WaitForTcpPort(59013'),
-    'chain readiness = Overlay Backend :59015 + OSC host :59013');
+  assert.ok(chain.includes('WaitForTcpPort(LegacyUi() ? 59011 : 59015') && chain.includes('WaitForTcpPort(59013'),
+    'chain readiness uses exactly one selected Backend and OSC host :59013');
   assert.ok(!chain.includes('/show') && !chain.includes('SendOpenOverlay'),
     'chain must not show the presenter');
 });
@@ -128,22 +128,14 @@ test('power toggle error path resets the user hold and re-pulls state', () => {
     'failed save re-pulls authoritative state');
 });
 
-test('first-run offline parity: staged Launcher payload is complete and matches src UI', () => {
-  const dll = path.join(stageRoot, 'NEXT Launcher', 'Launcher.dll');
-  assert.ok(fs.existsSync(dll), 'staged Launcher.dll exists for first run');
-  for (const f of ['index.html', 'app.js', 'quick-ui.js', 'i18n.js']) {
-    const staged = path.join(stagedDir, f);
-    assert.ok(fs.existsSync(staged), 'staged ' + f + ' exists');
-    const src = path.join(uiDir, f);
-    if (fs.existsSync(src)) {
-      assert.equal(
-        require('node:crypto').createHash('sha256')
-          .update(fs.readFileSync(staged)).digest('hex'),
-        require('node:crypto').createHash('sha256')
-          .update(fs.readFileSync(src)).digest('hex'),
-        'staged ' + f + ' matches the working-tree UI (no stale payload)');
-    }
-  }
+test('native WWW candidate payload exactly matches freshly generated source', () => {
+  const candidate=process.env.NEXT_LAUNCHER_CANDIDATE;
+  const os=require('node:os');const fresh=fs.mkdtempSync(path.join(os.tmpdir(),'next-launcher-ui-proof-'));
+  try {execFileSync(process.execPath,[path.join(__dirname,'..','package-desktop-native-review.cjs'),fresh]);
+  for(const f of ['desktop.js','index.html','native-frame.marker']) {assert.ok(fs.existsSync(path.join(fresh,f)),f+' generated');if(candidate)assert.deepEqual(fs.readFileSync(path.join(candidate,f)),fs.readFileSync(path.join(fresh,f)),f+' candidate matches source');}
+  const ui=fs.readFileSync(path.join(fresh,'desktop.js'),'utf8');assert.ok(ui.includes('NEXT Overlay')&&ui.includes('NEXT ShadowPlay')&&ui.includes('LAUNCHER_SET_OVERLAY_UI'));
+  execFileSync(process.execPath,['--check',path.join(fresh,'desktop.js')]);
+  } finally {const resolved=path.resolve(fresh);if(path.dirname(resolved)===path.resolve(os.tmpdir())&&path.basename(resolved).startsWith('next-launcher-ui-proof-')) fs.rmSync(resolved,{recursive:true,force:true});}
 });
 
 test('first-run syntax gate: staged UI bundles parse under node --check', () => {

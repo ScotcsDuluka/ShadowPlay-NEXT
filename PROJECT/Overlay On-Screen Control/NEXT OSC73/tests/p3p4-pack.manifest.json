@@ -1,0 +1,41 @@
+{
+  "pack": "P3P4-PortableGate-Pack",
+  "task": "000020",
+  "created": "2026-11-22",
+  "createdOn": "MATEBOOK-GLM2 (no native toolchain; all hashes are source/text-level)",
+  "baselineSource": {
+    "path": "src/osc_main.cpp",
+    "sha256": "343C8653E18A7CB8F1588BEE2CA9A0B4C441AA0A3705613DD1259CDEDBD7C211",
+    "note": "MateBook working-tree snapshot the patches were built against (includes the uncommitted O1 second-instance logging fix from task 000004); NOT a committed tree"
+  },
+  "artifacts": [
+    {
+      "file": "tests/p3-stale-rects-clear-on-open.patch",
+      "sha256": "CF4F7FE73315F4E9E311BC41596B5E7C601469B824BBAAA38AAE18F58318AEEF",
+      "role": "clear g_ui_rects in the WM_OSC_VIS open branch (after g_ui_open_snapshot.store(ns))"
+    },
+    {
+      "file": "tests/p4-malformed-rects-fail-closed.patch",
+      "sha256": "F56C8B10699C476D431878A1C18EEB946210A4B5D2F1CD1FF3A05F01C605C37B",
+      "role": "fail-closed clears for malformed SET_DISPLAY_RECTS payloads (no key / no array)"
+    }
+  ],
+  "expectedPostBoth": {
+    "sha256": "A37ED6987B00AA11658A24DC696CC5A0D70A2A6B0553AC5CEABB1711CC290920",
+    "g_ui_rects_clear_sites": 5,
+    "applyOrder": "P3 first, then P4"
+  },
+  "preconditions": [
+    "anchor P3: '        g_ui_open_snapshot.store(ns);' occurs exactly once",
+    "anchor P4: 'static void ParseDisplayRects(const std::string& req) {' occurs exactly once",
+    "guard sequence inside ParseDisplayRects matches osc-parse-display-rects-matrix.test.cjs drift anchors",
+    "2 unmerged Git index paths (DdagrabBackend.Worker.vb, Invoke-EngineOfflineChecks.ps1) must remain untouched"
+  ],
+  "aorusValidation": [
+    "1. sha256 AORUS 'Project/Overlay On-Screen Control/NVIDIA OSC/src/osc_main.cpp' and compare with baselineSource.sha256",
+    "2. ANY difference -> STOP: do not integrate; report the AORUS sha to Main (anchors may not exist there)",
+    "3. sha256 both .patch files after transfer; compare with artifacts[].sha256",
+    "4. run tests/verify-p3p4-dryrun.ps1 (isolated %TEMP% dry-run; never touches real src)",
+    "5. only then apply on AORUS + compile per the task 000015/000017 acceptance plans"
+  ]
+}

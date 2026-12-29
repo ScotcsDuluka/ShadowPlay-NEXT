@@ -5,9 +5,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(super) fn snapshot(after: Option<&str>) -> Option<Value> {
+pub(super) fn snapshot(after: Option<&str>, port: u16) -> Option<Value> {
+    if !matches!(port,59011|59015) { return None; }
     let budget = Duration::from_millis(120);
-    let addr = SocketAddr::from(([127, 0, 0, 1], 59015));
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let mut socket = TcpStream::connect_timeout(&addr, budget).ok()?;
     socket.set_write_timeout(Some(budget)).ok()?;
     let path = match after {
@@ -17,7 +18,7 @@ pub(super) fn snapshot(after: Option<&str>) -> Option<Value> {
     };
     write!(
         socket,
-        "GET {path} HTTP/1.0\r\nHost: 127.0.0.1:59015\r\nConnection: close\r\n\r\n"
+        "GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
     )
     .ok()?;
     let deadline = Instant::now()

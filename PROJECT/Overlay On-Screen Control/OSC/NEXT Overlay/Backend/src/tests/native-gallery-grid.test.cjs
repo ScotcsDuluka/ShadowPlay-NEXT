@@ -1,0 +1,37 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const root=process.argv[2]||path.resolve(__dirname,'..','..','..');
+const contract=path.join(root,'Backend/src/Module/NativeUI/native-gallery-contract.cjs');
+const vendor=path.join(root,'Frontend/osc/main.497d57969ef1c036.js');
+let src=fs.readFileSync(vendor,'utf8');const edits=[];require(contract)((n,f,t)=>edits.push({n,f,t}));
+for(const e of edits){assert.equal(src.split(e.f).length-1,1,e.n);src=src.replace(e.f,()=>e.t)}
+global.window={__CRIMSON_CONFIG__:{nativeStorageReal:true}};
+const part=(a,b)=>{let i=src.indexOf(a);assert(i>=0,a);let j=src.indexOf(b,i+1);assert(j>i,b);return src.slice(i,j)};
+const gridCode=part('__nextHydrateGalleryGrid(){','openFile(ft){')+part('processGalleryContent(ft){','isHighlightInUGCPending(ft){');
+const Grid=new Function('V','U','return class { '+gridCode+' }')({CV:{GalleryPopulateFiles:'files'}},{UZ:{folder:'folder'}});
+const rootPath='C:\\Gallery';
+const a={folder:'A',fullFilename:'C:\\Gallery\\A\\a.mp4',fileSize:'10',__nextModifiedMs:1,data:'nativeA',file:{type:'video'}};
+const b={folder:'B',fullFilename:'C:\\Gallery\\B\\b.mp4',fileSize:'20',__nextModifiedMs:2,data:'nativeB',file:{type:'video'}};
+let next;
+const svc={videoPath:rootPath,buildPath(f){return rootPath+'\\'+f},showFolderContents(){return{subscribe(cb){next=cb;return{unsubscribe(){}}}}},fileCounts:{total:1}};
+const cache={folderCache:[{path:svc.buildPath('A')},{path:svc.buildPath('B')}],populatedFolder:[[a],[b]],folderData:[{counts:{total:1}},{counts:{total:1}}]};
+function make(folder){let c=new Grid;Object.assign(c,{currentDropdownSelection:folder,galleryService:svc,cacheService:cache,originalItems:[],useItems:[],galleryItems:[],logger:{info(){}},telemetry:{startUIPerfEvent(){}},telemetryIgo:{startGalleryAccess(){},sendGalleryAccess(){}},fixMissingCounts(){},isHighlightInUGCPending(){return false},checkForZeroEntryDropdown(){},handleView(){},setupFilterList(){},preFilterData(){this.useItems=this.originalItems.slice();this.galleryItems=this.useItems.slice()}});return c}
+const c=make('A');assert.equal(c.__nextHydrateGalleryGrid(),true);assert.deepEqual(c.galleryItems,[a]);c.reloadItems();assert.deepEqual(c.galleryItems,[a],'same-folder refresh must retain real item');
+svc.__nextGalleryGridResult={root:rootPath,folder:'A',ok:false};next([]);assert.deepEqual(c.galleryItems,[a],'failed refresh must not clear grid');
+svc.__nextGalleryGridResult.ok=true;next([]);assert.equal(c.galleryItems.length,0,'confirmed empty must clear');
+const c2=make('A');assert.equal(c2.__nextHydrateGalleryGrid(),true);assert.deepEqual(c2.galleryItems,[a],'new component hydrates native cached folder');
+c2.currentDropdownSelection='B';c2.reloadItems();assert.deepEqual(c2.galleryItems,[b],'folder switch may hydrate only target folder');
+next([a]);assert.deepEqual(c2.galleryItems,[b],'late other-folder data must not replace');
+c2.currentDropdownSelection='C';c2.reloadItems();assert.equal(c2.galleryItems.length,0,'uncached folder never shows another folder');
+const makeObs=(v,e)=>({v,e,pipe(...op){return op.reduce((o,f)=>f(o),this)}});
+const map=f=>o=>o.e?o:(()=>{try{return makeObs(f(o.v))}catch(e){return makeObs(undefined,e)}})();
+const tap=f=>map(v=>(f(v),v));const flat=f=>o=>o.e?o:(()=>{try{return f(o.v)}catch(e){return makeObs(undefined,e)}})();const caught=f=>o=>o.e?f(o.e):o;
+const D={Ts:{Share:{Shareserver:{GetApplicationConfigs:'configs'}},Common:{Gallery:{GetAppUGC:'ugc'}}},Or:{Common:{Gallery:{SubType:{Manual:'Manual',InstantReplay:'InstantReplay',Highlight:'Highlight'},FileType:{video:'video',image:'image'}}}}};
+const GallerySvc=new Function('D','a','m','i','r','d','return class { '+part('getUsableData(A){this.logger','getAppStats(A){return')+' }')(D,{M:tap},{W:caught},{ZZ:flat},{T:map},{of:v=>makeObs(v)});
+const rows=[{...a,file:{...a.file}},{folder:'A',fullFilename:'C:\\Gallery\\A\\c.mp4',fileSize:'12',__nextModifiedMs:2,data:'oldC',file:{type:'video'}}];
+let payload={ugc:[{path:a.fullFilename,fileType:'video',fileSubType:'Manual',fileSizeKB:10,modifiedMs:1},{path:rows[1].fullFilename,fileType:'video',fileSubType:'Manual',fileSizeKB:12,modifiedMs:3}]};
+const gs=new GallerySvc;Object.assign(gs,{videoPath:rootPath,dirSeparator:'\\',buildPath:f=>rootPath+'\\'+f,logger:{info(){},error(){}},telemetryIgo:{setGalleryAccessCached(){},setGalleryFolderCounts(){}},bridgeService:{executeCommand(k){return makeObs(k==='configs'?{apps:[]}:payload)}},cacheService:{useCacheData(){return false},getCurrentPopFolder(){return rows},resetCurrentPopFolder(){rows.length=0},setCacheLoadedPartial(){},setFileCounts(){}}});
+assert.equal(gs.getUsableData('A').v,true);assert.equal(rows[0].data,'nativeA','unchanged file gets original OSC thumbnail');assert.equal(rows[1].data,null,'changed file must load a new thumbnail');assert.equal(gs.__nextGalleryGridResult.ok,true);
+payload={};gs.getUsableData('A');assert.equal(rows.length,2,'malformed response must preserve confirmed folder');assert.equal(gs.__nextGalleryGridResult.ok,false);
+payload={ugc:[]};gs.getUsableData('A');assert.equal(rows.length,0,'confirmed empty inventory clears backend cache');assert.equal(gs.__nextGalleryGridResult.ok,true);
+console.log('PASS: native grid hydrate, same-folder refresh, failure preservation, confirmed empty, folder isolation, unchanged thumbnail reuse, changed-file refresh');

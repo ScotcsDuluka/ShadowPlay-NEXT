@@ -1,5 +1,6 @@
 #pragma once
 #include "cpu_sensors.hpp"
+#include "core_temp.hpp"
 #include "package_meter.hpp"
 #include <pdh.h>
 #include <pdhmsg.h>
@@ -16,9 +17,10 @@ public:
 class CpuMetrics {
     detail::CpuInput input;
     OptionalSensors optional;
+    CoreTempReader coreTemp;
     PackageMeter meter;
     PDH_HQUERY query=nullptr;
-    PDH_HCOUNTER usage=nullptr,performance=nullptr;
+    PDH_HCOUNTER usage=nullptr,performance=nullptr,totalPerformance=nullptr;
     std::vector<uint64_t> scratch;
     CpuSnapshot base{};
     CpuSensors recent{};
@@ -99,18 +101,27 @@ class CpuMetrics {
         }
     }
 public:
+    bool hottestCore=false;
     bool loaded()const{return optional.loaded();}
     explicit CpuMetrics(const wchar_t* path=nullptr,bool wmi=false):optional(path,wmi){
         topology();
         if(PdhOpenQueryW(nullptr,0,&query)!=ERROR_SUCCESS)return;
         PdhAddEnglishCounterW(query,L"\\Processor Information(*)\\% Processor Time",0,&usage);
         PdhAddEnglishCounterW(query,L"\\Processor Information(*)\\% Processor Performance",0,&performance);
+        PdhAddEnglishCounterW(query,L"\\Processor Information(_Total)\\% Processor Performance",0,&totalPerformance);
     }
     ~CpuMetrics(){if(query)PdhCloseQuery(query);}
-    CpuSnapshot sample(uint64_t now,float nominal){
+    CpuSnapshot sample(uint64_t now,float nominal,float& aggregateMHz){
+        aggregateMHz=-1;
         CpuSnapshot s=base;
         s.tick=now;s.nominalMHz=nominal;
         if(query && PdhCollectQueryData(query)==ERROR_SUCCESS){
+            // Collect the total and per-thread CPU counters in the same PDH query.
+            PDH_FMT_COUNTERVALUE perf{};
+            if(totalPerformance && nominal>0 &&
+               PdhGetFormattedCounterValue(totalPerformance,PDH_FMT_DOUBLE|PDH_FMT_NOCAP100,nullptr,&perf)==ERROR_SUCCESS &&
+               perf.CStatus<=1 && perf.doubleValue>0 && perf.doubleValue<1000)
+                aggregateMHz=float(nominal*perf.doubleValue/100.);
             logical(usage,false,s);logical(performance,true,s);
             std::sort(s.logical,s.logical+s.count,[](auto a,auto b){
                 return a.group==b.group?a.index<b.index:a.group<b.group;
@@ -123,6 +134,19 @@ public:
         if(usable(values,now)){
             s.provider=source;s.tempC=values.tempC;s.packageW=values.packageW;
             s.coreV=values.coreV;s.fanRpm=values.fanRpm;
+        }
+        hottestCore=false;
+        if(s.tempC<0){
+            CpuSensors extra{};
+            const auto id=optional.get(extra);
+            if(id && usable(extra,now) && extra.tempC>=0){
+                s.tempC=extra.tempC;
+                if(!s.provider)s.provider=id;
+            }else{
+                s.tempC=coreTemp.read(now);
+                hottestCore=s.tempC>=0;
+                if(hottestCore && !s.provider)s.provider=3; // external shared memory
+            }
         }
         const float watts=meter.sample();
         if(s.packageW<0 && watts>=0){s.packageW=watts;if(!s.provider)s.provider=4;}

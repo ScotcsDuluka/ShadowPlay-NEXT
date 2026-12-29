@@ -14,6 +14,7 @@ struct OscConfig {
     int debug_port = 59099;
     bool windowed = true;          // ★ สเปก OWNER (10:5x): ให้ CEF จัดการ render เอง (GPU native)
     int max_fps = 60;
+    int hook_max_fps = 60;
     bool desktop_vsync = false;
     bool show_fps = true;          // ★ FPS meter บน overlay (นับเฟรมที่แสดงจริง)
     bool gdi_compositor = false;   // true = UpdateLayeredWindow (แสดงผลชัวร์) แทน DComp
@@ -37,11 +38,13 @@ static bool g_config_created = false;
 // The built-in default OSC.json (RCDATA in app.rc).
 static constexpr int kDefaultConfigResource = 101;
 static std::atomic<int> g_desktop_fps_limit{ 60 };
-// The configured Desktop FPS preference is the single source of truth.
-// Native Host does not infer a lower frame rate from processor count.
+static std::atomic<int> g_hook_fps_limit{ 60 };
+static std::atomic<int> g_desktop_monitor_refresh{ 0 };
+// Retain the configured preference; with desktop VSync use the measured monitor rate.
 static int OscEffectiveDesktopFps() noexcept {
-    return g_desktop_fps_limit.load(std::memory_order_acquire);
+    return osc::EffectiveDesktopFps(g_desktop_fps_limit.load(std::memory_order_acquire),g_cfg.desktop_vsync,g_desktop_monitor_refresh.load(std::memory_order_acquire));
 }
+static bool OscDesktopSoftwarePacing() noexcept {return osc::NeedsDesktopSoftwarePacing(g_desktop_fps_limit.load(std::memory_order_acquire),g_cfg.desktop_vsync,g_desktop_monitor_refresh.load(std::memory_order_acquire));}
 static std::atomic<bool> g_config_save_pending{ false };
 static osc::RendererChoice g_desired_ui_renderer = osc::RendererChoice::Auto;
 static osc::RendererChoice g_desired_desktop_renderer = osc::RendererChoice::Auto;
@@ -178,6 +181,10 @@ static void LoadConfig() {
     const double savedFps = CfgNum(json, "maxFps", 60);
     g_cfg.max_fps = osc::IsValidDesktopFps(savedFps) ? static_cast<int>(savedFps) : 60;
     g_desktop_fps_limit.store(g_cfg.max_fps, std::memory_order_release);
+    const double savedHookFps=CfgNum(json,"hookMaxFps",60);
+    g_cfg.hook_max_fps=osc::IsValidHookFps(savedHookFps)?static_cast<int>(savedHookFps):60;
+    g_hook_fps_limit.store(g_cfg.hook_max_fps,std::memory_order_release);
+    osc::next_frame_publisher::SetOwnedLaneFpsLimit(g_cfg.hook_max_fps);
     g_cfg.show_fps = CfgNum(json, "showFps", 1) != 0;
     std::wstring renderModeStr = CfgStr(json, "renderMode");
     if (renderModeStr == L"gpu") g_cfg.render_mode = 1;

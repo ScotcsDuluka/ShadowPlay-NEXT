@@ -1,0 +1,24 @@
+{
+  "scope": "Explicit application-owned swapchain callback only, no ImGui input on that path",
+  "files": [
+    {
+      "file": "minhook.lib",
+      "bytes": 45910,
+      "sha256": "F7DC97992ECA3D485FDA0474B01F2074AD673393780DFFD1EB201565B41017E0"
+    },
+    {
+      "file": "uih_imgui.lib",
+      "bytes": 5019270,
+      "sha256": "C72DAE5D983403DCFF2B3A392649975C6F41DC75CFB559239A75F7313334C2B6"
+    },
+    {
+      "file": "uih.lib",
+      "bytes": 1628338,
+      "sha256": "1EFEB867E01C820198C54EFA486C003C346805C51EA6E81C262AC0192468BD47"
+    }
+  ],
+  "patch": "ThirdParty/Patches/uih-v2.0.0-next-owned-d3d11.patch",
+  "patchSha256": "52976EEEB10BF5A5856E74253B0468AEB16318058D877B72D8268A7ABFCD6E81",
+  "baseRevision": "f876fcdd5bd0cdd0fff5e69ca1b1c2b7057d9cfd",
+  "architecture": "x64"
+}

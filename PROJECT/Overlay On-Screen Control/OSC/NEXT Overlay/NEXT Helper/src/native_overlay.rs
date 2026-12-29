@@ -132,7 +132,10 @@ mod tests {
         assert_eq!(digest(&patched), field(&manifest, "outputSha256").unwrap());
         let text = String::from_utf8(patched).unwrap();
         for marker in [
-            "Overlay FPS render",
+            "Desktop FPS render",
+            "Hook FPS render",
+            "QUERY_OSC_GET_HOOK_FPS",
+            "QUERY_OSC_SET_HOOK_FPS",
             "nv-hig-slider",
             "Rt.onOverlayFpsChange(value)",
             "QUERY_OSC_GET_FPS",

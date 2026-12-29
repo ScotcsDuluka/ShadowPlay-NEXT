@@ -102,7 +102,7 @@ mod tests {
     #[test]
     fn hotkey_is_taken_only_when_the_backend_accepts_the_queue() {
         use std::io::{Read, Write};
-        let control = BackendControl("0".repeat(64));
+        let control = BackendControl("0".repeat(64), None);
         // A stand-in for NEXT Backend: it notes the request and answers as told.
         let answer = |reply: &'static str| {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -143,7 +143,7 @@ mod tests {
     }
 }
 const BACKEND: u16 = 59015;
-pub(super) struct BackendControl(String);
+pub(super) struct BackendControl(String, Option<super::paths::Paths>);
 impl BackendControl {
     pub(super) fn from_paths(paths: &super::paths::Paths) -> Option<Self> {
         use std::io::Read;
@@ -161,7 +161,10 @@ impl BackendControl {
             && data
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
-        .then(|| Self(data.to_owned()))
+        .then(|| Self(data.to_owned(), Some(super::paths::Paths{root:paths.root.clone(),shared:paths.shared.clone(),local:paths.local.clone()})))
+    }
+    pub(super) fn port(&self) -> u16 {
+        if self.1.as_ref().is_some_and(super::overlay::OverlayPower::legacy_selected) { 59011 } else { BACKEND }
     }
     pub(super) fn apply(&self, intent: OpenShareIntent) -> bool {
         self.apply_inner(intent, None).unwrap_or(false)
@@ -173,7 +176,8 @@ impl BackendControl {
             OpenShareIntent::Toggle => "\"toggle\"",
         };
         let body = match cursor { Some(cursor) if super::hotkey_config::valid_cursor(cursor) && intent == OpenShareIntent::Toggle => format!("{{\"mode\":{raw},\"cursor\":\"{cursor}\"}}"), Some(_) => return None, None => format!("{{\"mode\":{raw}}}") };
-        let reply=self.exchange(BACKEND,format!("POST /Backend/v.1.0/OpenShare HTTP/1.0\r\nHost: 127.0.0.1:{BACKEND}\r\nConnection: close\r\nContent-Type: application/json\r\nX-SPN-Overlay-Control: {}\r\nContent-Length: {}\r\n\r\n{body}",self.0,body.len()))?;
+        let port=self.port();
+        let reply=self.exchange(port,format!("POST /Backend/v.1.0/OpenShare HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Type: application/json\r\nX-SPN-Overlay-Control: {}\r\nContent-Length: {}\r\n\r\n{body}",self.0,body.len()))?;
         let (head, body) = reply.split_once("\r\n\r\n")?;
         let raw: serde_json::Value = serde_json::from_str(body).ok()?;
         let open = raw.get("open")?.as_bool()?;
@@ -190,7 +194,7 @@ impl BackendControl {
     pub(super) fn hotkey(&self, action: &str, cursor: &str) -> bool {
         if action == "OpenShare" { return self.apply_inner(OpenShareIntent::Toggle, Some(cursor)).unwrap_or(false); }
         hotkey_request_with_cursor(action, &self.0, Some(cursor))
-            .and_then(|request| self.exchange(BACKEND, request))
+            .and_then(|request| { let port=self.port(); self.exchange(port, request.replace("Host: 127.0.0.1:59015",&format!("Host: 127.0.0.1:{port}"))) })
             .is_some_and(|reply| status(&reply) == Some("202"))
     }
     // One bounded request to NEXT Overlay Backend; None when it does not answer in time.

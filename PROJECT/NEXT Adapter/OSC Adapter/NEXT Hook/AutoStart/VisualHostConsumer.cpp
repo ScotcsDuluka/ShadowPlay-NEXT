@@ -1,0 +1,14 @@
+#include "VisualOffer.h"
+#include <d3d11.h>
+#include <dxgi1_2.h>
+#include <wrl/client.h>
+#include <filesystem>
+#include <cstdio>
+#include <thread>
+#include <chrono>
+using Microsoft::WRL::ComPtr;
+static LRESULT CALLBACK Proc(HWND w,UINT m,WPARAM a,LPARAM b){return DefWindowProcW(w,m,a,b);}
+int wmain(int argc,wchar_t** argv){if(argc!=3)return 1;LUID luid{static_cast<DWORD>(wcstoul(argv[1],nullptr,10)),static_cast<LONG>(wcstol(argv[2],nullptr,10))};ComPtr<IDXGIFactory1> f;if(FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&f))))return 2;ComPtr<IDXGIAdapter1> a;for(UINT i=0;;++i){a.Reset();if(f->EnumAdapters1(i,&a)==DXGI_ERROR_NOT_FOUND)return 3;DXGI_ADAPTER_DESC1 info{};if(SUCCEEDED(a->GetDesc1(&info))&&info.AdapterLuid.LowPart==luid.LowPart&&info.AdapterLuid.HighPart==luid.HighPart)break;}
+ WNDCLASSW wc{};wc.hInstance=GetModuleHandleW(nullptr);wc.lpfnWndProc=Proc;wc.lpszClassName=L"NEXT_Actual_Host_Visual_Fixture";if(!RegisterClassW(&wc))return 4;auto w=CreateWindowExW(WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW,wc.lpszClassName,L"NEXT Host controlled DX11 target",WS_POPUP,0,0,640,360,nullptr,nullptr,wc.hInstance,nullptr);if(!w)return 5;
+ DXGI_SWAP_CHAIN_DESC sd{};sd.BufferDesc.Width=640;sd.BufferDesc.Height=360;sd.BufferDesc.Format=DXGI_FORMAT_B8G8R8A8_UNORM;sd.SampleDesc.Count=1;sd.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;sd.BufferCount=1;sd.OutputWindow=w;sd.Windowed=TRUE;sd.SwapEffect=DXGI_SWAP_EFFECT_SEQUENTIAL;ComPtr<ID3D11Device>d;ComPtr<ID3D11DeviceContext>c;ComPtr<IDXGISwapChain>sw;if(FAILED(D3D11CreateDeviceAndSwapChain(a.Get(),D3D_DRIVER_TYPE_UNKNOWN,nullptr,D3D11_CREATE_DEVICE_BGRA_SUPPORT,nullptr,0,D3D11_SDK_VERSION,&sd,&sw,&d,nullptr,&c)))return 6;
+ wchar_t self[32768];DWORD n=GetModuleFileNameW(nullptr,self,32768);if(!n||n>=32768)return 7;auto dll=std::filesystem::path(std::wstring(self,n)).parent_path()/L"OSC Adapter Hook.dll";HMODULE mod=LoadLibraryExW(dll.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);if(!mod)return 8;using Status=BOOL(WINAPI*)(NextVisualStatus*);using Stop=BOOL(WINAPI*)();auto status=reinterpret_cast<Status>(GetProcAddress(mod,"NextVisual_GetStatus"));auto stop=reinterpret_cast<Stop>(GetProcAddress(mod,"NextVisual_Stop"));if(!status||!stop)return 9;NextVisualStatus s{};auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);while(std::chrono::steady_clock::now()<deadline){sw->Present(0,0);status(&s);if(s.drawn&&s.draws)break;std::this_thread::sleep_for(std::chrono::milliseconds(16));}bool drawn=s.authorized&&s.started&&s.drawn&&s.draws;bool stopped=stop()!=FALSE;FreeLibrary(mod);DestroyWindow(w);return drawn&&stopped?0:10;}

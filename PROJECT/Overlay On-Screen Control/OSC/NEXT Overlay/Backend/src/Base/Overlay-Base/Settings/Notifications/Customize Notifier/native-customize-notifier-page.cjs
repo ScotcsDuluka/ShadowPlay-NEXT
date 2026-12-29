@@ -150,9 +150,10 @@ module.exports=function(add,vendorText){
     // Master-off leaves only the description; keep both owned routes in one
     // bottom-aligned footer while the native notification list can grow/scroll.
     const parentStyle=nativeStyle+
-        '[_nghost-%COMP%]{overflow-y:auto;overflow-x:hidden}'+
-        '[_nghost-%COMP%]>div.nv-hig[_ngcontent-%COMP%]{width:100%!important;max-width:none!important;align-self:stretch!important;min-height:100%!important;height:max-content!important;max-height:none!important;flex:none!important;box-sizing:border-box}'+
+        '[_nghost-%COMP%]{overflow:hidden}'+
+        '[_nghost-%COMP%]>div.nv-hig[_ngcontent-%COMP%]{display:flex!important;flex-direction:column!important;width:100%!important;max-width:none!important;align-self:stretch!important;min-height:0!important;height:100%!important;max-height:100%!important;box-sizing:border-box;overflow:visible}'+
         '[_nghost-%COMP%]>div.nv-hig[_ngcontent-%COMP%]>*{flex:0 0 auto!important;max-height:none!important;min-height:0!important;height:auto!important}'+
+        '[_nghost-%COMP%]>div.nv-hig[_ngcontent-%COMP%]>.next-notifications-scroll[_ngcontent-%COMP%]{flex:1 1 0!important;min-height:0!important;max-height:100%!important;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;width:calc(100% + 32px)!important;max-width:none!important;align-self:stretch!important;margin-inline:-16px!important;padding-inline:16px!important}.tv-view   [_nghost-%COMP%]>div.nv-hig[_ngcontent-%COMP%]>.next-notifications-scroll[_ngcontent-%COMP%]{width:calc(100% + 64px)!important;margin-inline:-32px!important;padding-inline:32px!important}'+
         'igo-next-obs-entry[_ngcontent-%COMP%]{margin-top:auto;flex:0 0 auto!important}'+
         'igo-next-notifier-entry[_ngcontent-%COMP%]{flex:0 0 auto!important}';
     add('native Notifications footer anchors after flexible contents',JSON.stringify(nativeStyle),JSON.stringify(parentStyle));
@@ -160,7 +161,7 @@ module.exports=function(add,vendorText){
     // typography. Keep the TV/GFN responsive native rules and translated text.
     add('native Notifications master description consistent body typography',
         '["marginNotReq","true"],["fxFlex","grow"],[4,"ngFor","ngForOf"],[1,"font-color-secondary","notification-label"],[4,"ngIf"]',
-        '["marginNotReq","true"],["fxFlex","grow"],[4,"ngFor","ngForOf"],[1,"font-color-secondary","notification-label","font-body2"],[4,"ngIf"]');
+        '["marginNotReq","true"],["fxFlex","grow",1,"next-notifications-scroll"],[4,"ngFor","ngForOf"],[1,"font-color-secondary","notification-label","font-body2"],[4,"ngIf"]');
     add('native Customize Notifier settings child route',
         '{path:"obs",component:NextObsSettingsPage,data:{level:3}},{path:"shortcuts",component:qn,data:{level:2}}',
         '{path:"obs",component:NextObsSettingsPage,data:{level:3}},{path:"customize-notifier",component:NextCustomizeNotifierPage,data:{level:3}},{path:"shortcuts",component:qn,data:{level:2}}');

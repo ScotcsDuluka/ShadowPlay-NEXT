@@ -11,6 +11,12 @@ pub(super) fn payload(route: &str, method: &str, input: &[u8]) -> Option<Vec<u8>
     }
     let value: Value = serde_json::from_slice(input).ok()?;
     let fields = value.as_object()?;
+    if route == "/v1/gpu/preference/mode" {
+        if fields.len()!=2 || !matches!(fields.get("mode")?.as_str()?, "default" | "powerSaving" | "highPerformance") {return None}
+        let exe=fields.get("exePath")?.as_str()?;let b=exe.as_bytes();
+        if b.len()<7||b.len()>512||!b[0].is_ascii_alphabetic()||b[1]!=b':'||!matches!(b[2],b'\\'|b'/')||!exe.to_ascii_lowercase().ends_with(".exe")||exe.chars().any(char::is_control)||exe[2..].contains(':'){return None}
+        return serde_json::to_vec(&value).ok()
+    }
     if route == "/v1/gpu/restart" {
         if fields.len()!=2 || fields.get("confirmed")?.as_bool()!=Some(true){return None}
         let exe=fields.get("exePath")?.as_str()?;let b=exe.as_bytes();

@@ -48,6 +48,7 @@ class OptionalSensors {
         if(SUCCEEDED(row->Get(key,0,&v,nullptr,nullptr)) && v.vt==VT_BSTR && v.bstrVal)s=v.bstrVal;
         VariantClear(&v);return s;
     }
+public:
     static bool query(unsigned provider,CpuSensors& out){
         using Microsoft::WRL::ComPtr;
         ComPtr<IWbemLocator> loc;
@@ -89,6 +90,7 @@ class OptionalSensors {
         CloseHandle(h);
         return provider;
     }
+private:
     HANDLE stop=nullptr;
     std::mutex mutex;
     CpuSensors cached{};
@@ -130,7 +132,9 @@ class OptionalSensors {
     }
 public:
     explicit OptionalSensors(const wchar_t* path,bool wmi){
-        if(!path && !wmi)return;
+        // Default: only connect to WMI when a supported monitor is running.
+        // Retain --wmi for existing launchers.
+        (void)wmi;
         stop=CreateEventW(nullptr,TRUE,FALSE,nullptr);
         if(path){
             plugin=LoadLibraryExW(path,nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);

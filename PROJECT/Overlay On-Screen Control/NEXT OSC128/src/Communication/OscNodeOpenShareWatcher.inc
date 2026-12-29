@@ -1,7 +1,7 @@
 #ifdef SHADOWPLAY_CBT1
 static std::atomic<bool> g_backend_close_requested{false}, g_backend_watch_running{true};
 static std::atomic<bool> g_backend_panel_requested{false}, g_specialist_panel_ack{false}, g_page_adopted{false};
-static bool BackendOpenShare(HINTERNET connection, const std::wstring& token, bool close, bool& open, int known=-1, bool* watch=nullptr, bool adopt=false, bool* panel=nullptr) {
+static bool BackendOpenShare(HINTERNET connection, const std::wstring& token, bool close, bool& open, int known=-1, bool* watch=nullptr, bool adopt=false, bool* panel=nullptr, bool* enabled=nullptr) {
     auto req=WinHttpOpenRequest(connection,(close||adopt)?L"POST":L"GET",L"/Backend/v.1.0/OpenShare",
         nullptr,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,0);
     if (!req) return false;
@@ -15,6 +15,7 @@ static bool BackendOpenShare(HINTERNET connection, const std::wstring& token, bo
         headers.clear();
     if (watch) *watch=false;
     if(panel) *panel=false;
+    if(enabled) *enabled=true;
     const DWORD length=(close||adopt)?static_cast<DWORD>(strlen(body)):0;
     bool ok=WinHttpSendRequest(req,headers.empty()?WINHTTP_NO_ADDITIONAL_HEADERS:headers.c_str(),
         static_cast<DWORD>(headers.size()),(close||adopt)?const_cast<char*>(body):WINHTTP_NO_REQUEST_DATA,length,length,0)
@@ -23,6 +24,10 @@ static bool BackendOpenShare(HINTERNET connection, const std::wstring& token, bo
     ok=ok&&WinHttpQueryHeaders(req,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
         WINHTTP_HEADER_NAME_BY_INDEX,&code,&size,WINHTTP_NO_HEADER_INDEX)&&code==200;
     if (ok&&!close&&!adopt) {
+        if(enabled){
+            wchar_t value[16]{};DWORD len=sizeof(value);
+            *enabled=!(WinHttpQueryHeaders(req,WINHTTP_QUERY_CUSTOM,L"X-SPN-Overlay-Enabled",value,&len,WINHTTP_NO_HEADER_INDEX)&&wcscmp(value,L"false")==0);
+        }
         if(panel) {
             wchar_t owner[16]{}; DWORD ownerSize=sizeof(owner);
             *panel=WinHttpQueryHeaders(req,WINHTTP_QUERY_CUSTOM,L"X-SPN-OpenShare-Owner",owner,&ownerSize,WINHTTP_NO_HEADER_INDEX)&&wcscmp(owner,L"panel")==0;
@@ -63,9 +68,10 @@ static void WatchBackendOpenShare() {
         }))token.assign(raw.begin(),raw.end());
     }
     int lastPublished=-1, lastBackend=-1;
+    bool lastService=true;
     ULONGLONG lostSince=0;
     while(g_backend_watch_running.load()){
-        bool wanted=false, watchSupported=false, panel=false;
+        bool wanted=false, watchSupported=false, panel=false, enabled=true;
         if(g_backend_close_requested.exchange(false)&&!token.empty()){
             bool ignored=false;
             if(!BackendOpenShare(connection,token,true,ignored))
@@ -78,12 +84,12 @@ static void WatchBackendOpenShare() {
                 Log("[state-sync] no live specialist panel intent to adopt");
             }
         }
-        const bool reachable=BackendOpenShare(connection,token,false,wanted,lastBackend,&watchSupported,false,&panel);
+        const bool reachable=BackendOpenShare(connection,token,false,wanted,lastBackend,&watchSupported,false,&panel,&enabled);
         int next=lastPublished;
         if(reachable){
             if(lostSince) Log("[state-sync] Backend state restored");
             lostSince=0;
-            lastBackend=wanted?1:0;
+            lastBackend=(enabled&&wanted)?1:0;
             next=lastBackend;
         } else {
             const auto now=GetTickCount64();
@@ -98,6 +104,11 @@ static void WatchBackendOpenShare() {
                 Log("[state-sync] Backend unavailable for 1s; releasing local input");
             }
             lastBackend=-1; // handshake immediately after reconnection
+            enabled=now-lostSince>=1000?true:lastService;
+        }
+        if(enabled!=lastService && g_hwnd){
+            g_remote_overlay_enabled.store(enabled,std::memory_order_release);
+            if(PostMessageW(g_hwnd,WM_OSC_SERVICE_GATE,enabled?1:0,0)) lastService=enabled;
         }
         if(next>=0&&next!=lastPublished&&g_hwnd&&PostMessageW(g_hwnd,WM_OSC_VIS,next,next==1&&panel?3:2))
             lastPublished=next;

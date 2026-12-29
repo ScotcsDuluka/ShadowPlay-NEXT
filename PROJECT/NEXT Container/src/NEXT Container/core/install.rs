@@ -118,17 +118,11 @@ unsafe extern "system" {
 unsafe extern "system" {
     fn GetFileVersionInfoSizeW(path: *const u16, handle: *mut u32) -> u32;
     fn GetFileVersionInfoW(path: *const u16, handle: u32, len: u32, data: H) -> i32;
+    fn GetFileVersionInfoSizeExW(flags:u32,path:*const u16,handle:*mut u32)->u32;
+    fn GetFileVersionInfoExW(flags:u32,path:*const u16,handle:u32,len:u32,data:H)->i32;
     fn VerQueryValueW(data: *const c_void, key: *const u16, value: *mut H, len: *mut u32) -> i32;
 }
-fn validate_product(exe: &Path, original: &str, product: &str) -> io::Result<()> {
-    reject_link(exe)?;
-    if !exe.is_file() { return Err(msg("An installed package executable is missing; ownership cannot be verified.")); }
-    let name = wide_path(exe);
-    let mut ignored = 0;
-    let len = unsafe { GetFileVersionInfoSizeW(name.as_ptr(), &mut ignored) };
-    if len == 0 || len > 1_048_576 { return Err(msg("Package version metadata is missing or invalid.")); }
-    let mut data = vec![0usize; (len as usize).div_ceil(std::mem::size_of::<usize>())];
-    ok(unsafe { GetFileVersionInfoW(name.as_ptr(), 0, len, data.as_mut_ptr().cast()) })?;
+fn version_identity_matches(data:&[usize],original:&str,product:&str)->bool{
     let read = |key: &str| -> Option<String> {
         let mut p = ptr::null_mut(); let mut n = 0;
         let success = unsafe { VerQueryValueW(data.as_ptr().cast(), wide(key).as_ptr(), &mut p, &mut n) };
@@ -136,35 +130,75 @@ fn validate_product(exe: &Path, original: &str, product: &str) -> io::Result<()>
         let chars = unsafe { std::slice::from_raw_parts(p.cast::<u16>(), n as usize) };
         Some(String::from_utf16_lossy(&chars[..chars.iter().position(|c| *c == 0).unwrap_or(chars.len())]))
     };
-    let mut p = ptr::null_mut(); let mut n = 0;
-    if unsafe { VerQueryValueW(data.as_ptr().cast(), wide(r"\VarFileInfo\Translation").as_ptr(), &mut p, &mut n) } == 0 || p.is_null() || n < 4 || n > 4096 {
-        return Err(msg("Package publisher metadata cannot be verified."));
+    // The package resources are English US Unicode. Also consider each advertised
+    // table and the common ANSI/neutral variants; never weaken exact identity checks.
+    let mut tables=vec![(0x0409u16,1200u16),(0x0409,1252),(0,1200),(0,1252)];
+    let mut p=ptr::null_mut();let mut n=0;
+    if unsafe{VerQueryValueW(data.as_ptr().cast(),wide(r"\VarFileInfo\Translation").as_ptr(),&mut p,&mut n)}!=0
+        && !p.is_null() && (4..=4096).contains(&n) && n%4==0 {
+        let pairs=unsafe{std::slice::from_raw_parts(p.cast::<u16>(),(n/2) as usize)};
+        for pair in pairs.chunks_exact(2){let item=(pair[0],pair[1]);if !tables.contains(&item){tables.push(item)}}
     }
-    let pairs = unsafe { std::slice::from_raw_parts(p.cast::<u16>(), (n / 2) as usize) };
-    for pair in pairs.chunks_exact(2) {
-        let prefix = format!(r"\StringFileInfo\{:04x}{:04x}\", pair[0], pair[1]);
-        if read(&(prefix.clone()+"CompanyName")).as_deref() == Some("Duluka Studios")
-            && read(&(prefix.clone()+"ProductName")).as_deref() == Some(product)
-            && read(&(prefix+"OriginalFilename")).as_deref() == Some(original) {
-            return Ok(());
-        }
-    }
-    Err(msg("Executable does not match the NEXT package publisher and product metadata."))
+    tables.into_iter().any(|(lang,code)|{
+        let prefix=format!(r"\StringFileInfo\{lang:04X}{code:04X}\");
+        read(&(prefix.clone()+"CompanyName")).as_deref()==Some("Duluka Studios")
+            && read(&(prefix.clone()+"ProductName")).as_deref()==Some(product)
+            && read(&(prefix+"OriginalFilename")).as_deref()==Some(original)
+    })
 }
-fn validate_package(exe: &Path) -> io::Result<Paths> {
+fn validate_product(exe: &Path, original: &str, product: &str) -> io::Result<()> {
+    reject_link(exe)?;
+    if !exe.is_file() {return Err(msg(&format!("{original}: an installed package executable is missing; ownership cannot be verified.")));}
+    let name=wide_path(exe);
+    // Prefer the language-neutral executable resource (FILE_VER_GET_NEUTRAL),
+    // then standard VERSIONINFO as compatibility fallback. No MUI language
+    // selection is allowed to bypass exact company/product/original filename.
+    for neutral in [true,false]{
+        let mut ignored=0;
+        let len=unsafe{if neutral{GetFileVersionInfoSizeExW(2,name.as_ptr(),&mut ignored)}else{GetFileVersionInfoSizeW(name.as_ptr(),&mut ignored)}};
+        if len==0||len>1_048_576{continue}
+        let mut data=vec![0usize;(len as usize).div_ceil(std::mem::size_of::<usize>())];
+        let result=unsafe{if neutral{GetFileVersionInfoExW(2,name.as_ptr(),0,len,data.as_mut_ptr().cast())}else{GetFileVersionInfoW(name.as_ptr(),0,len,data.as_mut_ptr().cast())}};
+        if result!=0&&version_identity_matches(&data,original,product){return Ok(())}
+    }
+    Err(msg(&format!("{original}: executable does not match NEXT package publisher/product metadata (expected Duluka Studios / {product} / {original}).")))
+}
+pub(super) fn verify_package_only(exe:&Path, pins:&PackageHashes)->io::Result<()> {validate_package_pinned(exe,Some(pins)).map(|_|())}
+pub(super) struct PackageHashes {pub container:&'static str,pub worker:&'static str,pub launcher:&'static str}
+fn validate_hash(exe:&Path,expected:&str)->io::Result<()> {
+    use sha2::{Digest,Sha256};
+    reject_link(exe)?;
+    let mut file=fs::File::open(exe)?;
+    let mut hash=Sha256::new();
+    let mut buf=[0u8;65536];loop{let n=file.read(&mut buf)?;if n==0{break}hash.update(&buf[..n]);}
+    let actual=format!("{:x}",hash.finalize());
+    if !actual.eq_ignore_ascii_case(expected){return Err(msg(&format!("{}: package SHA-256 mismatch; download the complete original installer again.",exe.file_name().unwrap_or_default().to_string_lossy())))}
+    Ok(())
+}
+fn validate_package(exe: &Path) -> io::Result<Paths> {validate_package_pinned(exe,None)}
+fn validate_package_pinned(exe:&Path,pins:Option<&PackageHashes>)->io::Result<Paths> {
     let paths = Paths::for_install_check(exe)?;
     if !exe.file_name().is_some_and(|f| f.eq_ignore_ascii_case("NEXT Container.exe")) {
         return Err(msg("Invalid Container module layout."));
     }
-    validate_product(exe, "NEXT Container.exe", "ShadowPlay NEXT")?;
-    validate_product(&exe.with_file_name("NEXT Container User.exe"), "NEXT Container User.exe", "ShadowPlay NEXT")?;
-    validate_product(&paths.root.join("Launcher.exe"), "Launcher.exe", "NEXT Launcher")?;
+    if let Some(pins)=pins {
+        // The official installer pins every executable by exact SHA-256.
+        // No locale-sensitive resource query is needed for this extracted package.
+        validate_hash(exe,pins.container)?;
+        validate_hash(&exe.with_file_name("NEXT Container User.exe"),pins.worker)?;
+        validate_hash(&paths.root.join("Launcher.exe"),pins.launcher)?;
+    }else{
+        validate_product(exe, "NEXT Container.exe", "ShadowPlay NEXT")?;
+        validate_product(&exe.with_file_name("NEXT Container User.exe"), "NEXT Container User.exe", "ShadowPlay NEXT")?;
+        validate_product(&paths.root.join("Launcher.exe"), "Launcher.exe", "NEXT Launcher")?;
+    }
     Ok(paths)
 }
 // A portable build may have been moved or deleted. Verify every surviving
 // package executable; only an exact stopped service with matching account,
 // data channel and startup task may recover a missing prior package.
-fn previous_package(exe: &Path) -> io::Result<(Paths, bool)> {
+fn previous_package(exe: &Path) -> io::Result<(Paths, bool)> {previous_package_pinned(exe,None)}
+fn previous_package_pinned(exe: &Path,pins:Option<&PackageHashes>) -> io::Result<(Paths, bool)> {
     if !exe.file_name().is_some_and(|f| f.eq_ignore_ascii_case("NEXT Container.exe")) {
         return Err(msg("Invalid previous Container module layout."));
     }
@@ -181,7 +215,20 @@ fn previous_package(exe: &Path) -> io::Result<(Paths, bool)> {
     ] {
         reject_link(&file)?;
         match fs::symlink_metadata(&file) {
-            Ok(_) => validate_product(&file, original, product)?,
+            Ok(_) => {
+                // A previous portable copy of the exact CBT release is already
+                // authenticated by its embedded digest even on a localized OS.
+                let matched=pins.is_some_and(|p|{
+                    let expected=match original{"NEXT Container.exe"=>p.container,"NEXT Container User.exe"=>p.worker,"Launcher.exe"=>p.launcher,_=>return false};
+                    validate_hash(&file,expected).is_ok()
+                });
+                // The prior Launcher and interactive worker are not service identities.
+                // The registered exact LocalService Container executable, configured owner SID/token and
+                // startup task are validated separately below. Older auxiliary builds may use different metadata.
+                if !matched && original=="NEXT Container.exe"{
+                    validate_product(&file,original,product).map_err(|e|msg(&format!("Previous installation at {}: {e}",file.display())))?;
+                }
+            },
             Err(e) if e.kind() == io::ErrorKind::NotFound => missing = true,
             Err(e) => return Err(e),
         }
@@ -190,6 +237,15 @@ fn previous_package(exe: &Path) -> io::Result<(Paths, bool)> {
 }
 fn recovery_allowed(state: u32, prior: &Paths, target: &Paths) -> bool {
     state == STOPPED && exact_path(&prior.shared, &target.shared)
+}
+// A missing package in another channel is not an automatic relocation.
+// Permit an explicit, one-time switch only when the target already belongs
+// to this desktop account, its control token is intact, and a limited
+// interactive startup task corroborates the old/new installation.
+fn cross_channel_recovery_allowed(state:u32,prior:&Paths,target:&Paths,
+    target_owned:bool,target_token_valid:bool,task_verified:bool,approved:bool)->bool {
+    state==STOPPED && !exact_path(&prior.shared,&target.shared)
+        && target_owned && target_token_valid && task_verified && approved
 }
 fn installed_path(binary: &str, account: &str, kind: u32) -> io::Result<PathBuf> {
     if !account.eq_ignore_ascii_case(LOCAL) || kind != 16 {
@@ -559,7 +615,7 @@ fn startup_task(exe: &Path, sid: &str, mode: &str, previous: Option<&Path>, star
     }
 }
 type InstalledService=(u32,u32,String,String,u32);
-fn migrate_service(svc:&Sc, info:&InstalledService, old:&Path, new:&Path, prior:&Paths, target:&Paths, sid:&str)->io::Result<()> {
+fn migrate_service(svc:&Sc, info:&InstalledService, old:&Path, new:&Path, prior:&Paths, target:&Paths, sid:&str, require_preprovisioned_target:bool)->io::Result<()> {
     if ![STOPPED,RUNNING].contains(&info.0) {return Err(msg("Wait for NEXT Container to finish changing state."));}
     let old_token=read(&prior.control_token(),80)?.filter(|b|token_ok(b)).ok_or_else(||msg("Previous account token is invalid."))?;
     let old_cfg=read(&prior.config(),1024*1024)?.ok_or_else(||msg("Previous account configuration is missing."))?;
@@ -575,15 +631,15 @@ fn migrate_service(svc:&Sc, info:&InstalledService, old:&Path, new:&Path, prior:
         let state=read(&target.config(),1024*1024)?;
         let token=read(&target.control_token(),80)?;
         match (state,token) {
-           (None,None)=>{
+           (None,None) if !require_preprovisioned_target=>{
              for (path,bytes) in [(target.config(),old_cfg),(target.control_token(),old_token)] {
                safe_create(&path,&bytes)?;created.push((path,bytes));
              }
            },
-           (Some(_),Some(t)) if target_sid==Some(sid)&&token_ok(&t)=>{},
+           (Some(state),Some(t)) if target_sid==Some(sid)&&token_ok(&t)=>{let current:Value=serde_json::from_slice(&state).map_err(io::Error::other)?;if configured_client(&current)?!=Some(sid){return Err(msg("Target account ownership changed during setup."));}},
            _=>return Err(msg("Target account provisioning is incomplete; repair it before migration.")),
         }
-        if read(&target.launcher_config(),1024*1024)?.is_none() {
+        if !require_preprovisioned_target && read(&target.launcher_config(),1024*1024)?.is_none() {
            if let Some(value)=read_json(&prior.launcher_config())?.pointer("/OSC/Enabled").and_then(Value::as_bool) {
               let bytes=serde_json::to_vec_pretty(&json!({"OSC":{"Enabled":value}})).map_err(io::Error::other)?;
               let path=target.launcher_config();safe_create(&path,&bytes)?;created.push((path,bytes));
@@ -625,13 +681,12 @@ fn migrate_service(svc:&Sc, info:&InstalledService, old:&Path, new:&Path, prior:
     }
     Ok(())
 }
-fn setup() -> io::Result<Option<&'static str>> {
+fn setup(exe:PathBuf,pins:Option<&PackageHashes>) -> io::Result<Option<&'static str>> {
     if env::var_os("SHADOWPLAY_NEXT_DATA").is_some() {
         return Err(msg("Run the installed build outside a test data override."));
     }
-    let exe = env::current_exe()?;
     reject_link(&exe)?;
-    let paths = validate_package(&exe)?;
+    let paths = validate_package_pinned(&exe,pins)?;
     reject_link(&paths.shared)?;
     let (sid, admin) = current_sid()?;
     let args: Vec<String> = env::args().skip(1).collect();
@@ -667,20 +722,42 @@ fn setup() -> io::Result<Option<&'static str>> {
     if let Some(ref i)=info {
         let old=installed_path(&i.2,&i.3,i.4)?;
         if !exact_path(&old,&exe) {
-            let (prior, missing)=previous_package(&old)?;
-            if missing && !recovery_allowed(i.0, &prior, &paths) {
-                return Err(msg("Missing previous package: recovery requires a stopped NEXT service in the same data channel."));
+            let (prior, missing)=previous_package_pinned(&old,pins)?;
+            let cross_missing=missing && !exact_path(&prior.shared,&paths.shared);
+            if missing && i.0!=STOPPED {
+                return Err(msg("The previous NEXT package is missing. Wait until the NEXT Container service is fully stopped, then retry."));
             }
             let prior_cfg=read_json(&prior.config())?;
             if configured_client(&prior_cfg)? != Some(&sid) || !read(&prior.control_token(),80)?.is_some_and(|b| token_ok(&b)) {
                 return Err(msg("Previous installation is not owned by this Windows account."));
+            }
+            // Do not create credentials in a different channel when the old
+            // package is gone. Both data channels must already be provisioned.
+            let (target_owned,target_token_valid)=if cross_missing {
+                let cfg=read_json(&paths.config())?;
+                (configured_client(&cfg)?==Some(&sid),read(&paths.control_token(),80)?.is_some_and(|b|token_ok(&b)))
+            }else{(false,false)};
+            if cross_missing && !(target_owned&&target_token_valid) {
+                return Err(msg("The previous package is missing and the target channel is not already provisioned for this account. Restore the previous package first."));
             }
             if !admin {
                 drop(guard);
                 elevate(&exe,&sid,automatic)?;
                 return Ok(None);
             }
-            if missing && !startup_task(&exe, &sid, "recover-query", Some(&old), false)? {
+            if cross_missing {
+                let task_verified=startup_task(&exe,&sid,"recover-query",Some(&old),false)?;
+                if !cross_channel_recovery_allowed(i.0,&prior,&paths,target_owned,target_token_valid,task_verified,true) {
+                    return Err(msg("Cross-channel recovery requires the exact stopped NEXT service and its verified limited interactive startup task."));
+                }
+                // Cross-channel repair must be approved even in auto-setup;
+                // never silently switch Product to DEV or modify account data.
+                let prompt=format!("The previous NEXT package is missing.\n\nSwitch the stopped NEXT Container and startup task to this existing data channel?\n\nPrevious: {}\nNew: {}\n\nBoth channels' existing account settings will be kept.",old.display(),exe.display());
+                let answer=unsafe{MessageBoxW(ptr::null_mut(),wide(&prompt).as_ptr(),wide(SERVICE).as_ptr(),0x00000004|0x00000030|0x00000100)};
+                if !cross_channel_recovery_allowed(i.0,&prior,&paths,target_owned,target_token_valid,task_verified,answer==6){
+                    return Err(msg("NEXT Container channel switch cancelled; nothing was replaced."));
+                }
+            } else if missing && recovery_allowed(i.0,&prior,&paths) && !startup_task(&exe, &sid, "recover-query", Some(&old), false)? {
                 // No task exists. The stopped exact LocalService registration,
                 // same data channel, configured SID and token were checked.
                 // With the old binary and corroborating task both absent,
@@ -689,7 +766,7 @@ fn setup() -> io::Result<Option<&'static str>> {
                 let answer = unsafe { MessageBoxW(ptr::null_mut(), wide(&prompt).as_ptr(), wide(SERVICE).as_ptr(), 0x00000004 | 0x00000030 | 0x00000100) };
                 if answer != 6 { return Err(msg("NEXT Container recovery cancelled; nothing was replaced.")); }
             }
-            migrate_service(svc.as_ref().unwrap(), i, &old, &exe, &prior, &paths, &sid)?;
+            migrate_service(svc.as_ref().unwrap(), i, &old, &exe, &prior, &paths, &sid,cross_missing)?;
             return Ok(Some("NEXT Container and its user startup now point to this package."));
         }
         if i.1==4 { return Ok(None); } // explicit Disabled startup type is preserved.
@@ -799,8 +876,9 @@ fn setup() -> io::Result<Option<&'static str>> {
     ))
 }
 
-pub(super) fn run() -> io::Result<()> {
-    match setup() {
+pub(super) fn run() -> io::Result<()> { run_for(env::current_exe()?,None) }
+pub(super) fn run_for(exe:PathBuf,pins:Option<&PackageHashes>) -> io::Result<()> {
+    match setup(exe,pins) {
         Ok(Some(text)) => {
             if !env::args().any(|a|a=="--auto-setup"||a=="--quiet") { notify(text, false); }
             Ok(())
@@ -816,6 +894,27 @@ pub(super) fn run() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore]
+    fn prior_auxiliary_metadata_does_not_block_owned_service(){
+        let package=PathBuf::from(env::var_os("SPN_TEST_PACKAGE_ROOT").expect("explicit package root"));
+        let root=env::temp_dir().join(format!("NEXT-prior-metadata-fixture-{}",std::process::id()));
+        let module=root.join("NEXT Container");fs::create_dir_all(&module).unwrap();
+        let exe=module.join("NEXT Container.exe");
+        fs::copy(package.join("NEXT Container").join("NEXT Container.exe"),&exe).unwrap();
+        fs::write(root.join("Launcher.exe"),b"test-only older auxiliary file").unwrap();
+        fs::write(module.join("NEXT Container User.exe"),b"test-only older auxiliary file").unwrap();
+        assert!(previous_package(&exe).is_ok());
+        fs::write(&exe,b"not our service").unwrap();
+        assert!(previous_package(&exe).is_err());
+    }
+    #[test]
+    #[ignore]
+    fn actual_package_metadata_read_only(){
+        let root=PathBuf::from(env::var_os("SPN_TEST_PACKAGE_ROOT").expect("explicit package root"));
+        validate_package(&root.join("NEXT Container").join("NEXT Container.exe")).unwrap();
+        assert!(validate_product(&root.join("Launcher.exe"),"not-the-launcher.exe","NEXT Launcher").is_err());
+    }
     #[test]
     fn relocation_accepts_only_quoted_localservice_own_process() {
         let expected=PathBuf::from(r"C:\Extracted\NEXT Container\NEXT Container.exe");
@@ -837,6 +936,19 @@ mod tests {
         assert!(!recovery_allowed(RUNNING,&old,&new));
         assert!(!recovery_allowed(STOPPED,&old,&product));
         assert!(previous_package(Path::new(r"C:\Old\NEXT Container\other.exe")).is_err());
+    }
+    #[test]
+    fn missing_cross_channel_recovery_requires_existing_verified_target_and_confirmation() {
+        let mk=|root:&str,shared:&str|Paths{root:PathBuf::from(root),shared:PathBuf::from(shared),local:None};
+        let product=mk(r"C:\Old",r"C:\ProgramData\ShadowPlay NEXT");
+        let dev=mk(r"A:\Build-DEV",r"C:\ProgramData\ShadowPlay NEXT DEV");
+        assert!(cross_channel_recovery_allowed(STOPPED,&product,&dev,true,true,true,true));
+        assert!(!cross_channel_recovery_allowed(RUNNING,&product,&dev,true,true,true,true));
+        assert!(!cross_channel_recovery_allowed(STOPPED,&product,&product,true,true,true,true));
+        assert!(!cross_channel_recovery_allowed(STOPPED,&product,&dev,false,true,true,true));
+        assert!(!cross_channel_recovery_allowed(STOPPED,&product,&dev,true,false,true,true));
+        assert!(!cross_channel_recovery_allowed(STOPPED,&product,&dev,true,true,false,true));
+        assert!(!cross_channel_recovery_allowed(STOPPED,&product,&dev,true,true,true,false));
     }
     #[test]
     fn migration_create_never_overwrites_existing_file() {

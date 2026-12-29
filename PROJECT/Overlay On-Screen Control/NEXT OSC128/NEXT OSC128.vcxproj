@@ -67,6 +67,16 @@
       <AdditionalIncludeDirectories>$(IntDir);$(MSBuildProjectDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
   </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(NextVisualSlTest)' == 'true'">
+    <ClCompile><PreprocessorDefinitions>OSC_NEXT_VISUAL_SL_TEST=1;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <Link><AdditionalDependencies>bcrypt.lib;advapi32.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(NextVisualHostProof)' == 'true'">
+    <ClCompile><PreprocessorDefinitions>OSC_NEXT_VISUAL_HOST_PROOF=1;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(NextOwnedHostProof)' == 'true'">
+    <ClCompile><PreprocessorDefinitions>OSC_NEXT_HOST_PROOF=1;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\osc_main.cpp" />
     <ClCompile Include="src\Rendering\OscRenderBackend.cpp" />
@@ -76,7 +86,9 @@
     <ClInclude Include="src\Base\OscHostCore.inc" />
     <ClInclude Include="src\Base\OscCefAppAndEntry.inc" />
     <ClInclude Include="src\Rendering\OscOpeningVisibilityPolicy.h" />
+    <ClInclude Include="src\Rendering\NextOwnedModeController.h" />
     <ClInclude Include="src\Rendering\LegacyGpuPipeline.inc" />
+    <ClInclude Include="src\Rendering\OscNativeGalleryPlayer.inc" />
     <ClInclude Include="src\Rendering\LegacyCpuPresentation.inc" />
     <ClInclude Include="src\Window\OscWindowServices.inc" />
     <ClInclude Include="src\Window\OscWindowProcedure.inc" />
@@ -100,6 +112,8 @@
     <ClInclude Include="$(MSBuildProjectDirectory)\src\OscFramePublisher\OscD3D9ExFramePublisher\OscD3D9ExFramePublisher.h" />
     <ClInclude Include="$(MSBuildProjectDirectory)\src\OscFramePublisher\Common\OscFrameUtilities.h" />
     <ClInclude Include="$(MSBuildProjectDirectory)\src\OscFramePublisher\OscD3D11FramePublisher\OscD3D11FramePublisher.h" />
+    <ClCompile Include="$(MSBuildProjectDirectory)\src\OscFramePublisher\NextD3D11FramePublisher\NextD3D11FramePublisher.cpp" />
+    <ClInclude Include="$(MSBuildProjectDirectory)\src\OscFramePublisher\NextD3D11FramePublisher\NextD3D11FramePublisher.h" />
     <ClInclude Include="src\OscRendererPolicy.h" />
     <ClInclude Include="src\OscFramePublisher\Common\OscD3D9CpuMirrorPolicy.h" />
     <ClInclude Include="src\OscFramePublisher\Common\OscHookTransportPolicy.h" />

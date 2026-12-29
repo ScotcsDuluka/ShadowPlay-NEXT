@@ -31,6 +31,25 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         ApplyPresentationVisibility();
         return 0;
     }
+    if (msg == WM_OSC_SERVICE_GATE) {
+        const bool enabled=g_remote_overlay_enabled.load(std::memory_order_acquire);
+        if(!enabled){
+            g_pending_interactive_activation.store(false,std::memory_order_release);
+            g_overlay_keyboard_capture.store(false,std::memory_order_release);
+            g_panel_input.store(false,std::memory_order_release);
+#ifdef SHADOWPLAY_CBT1
+            g_specialist_panel_ack.store(false);g_backend_panel_requested.store(false);
+#endif
+            KillTimer(h,2);g_osc_activation_attempts=0;
+            if(g_browser)g_browser->GetHost()->SetFocus(false);
+            if(g_ui_open)PostMessageW(h,WM_OSC_VIS,0,2);
+            if(kHookModeEnabled){std::lock_guard<std::mutex> lock(osc::d3d11_frame_publisher::Mutex());osc::d3d11_frame_publisher::PublishMetadataLocked(true);}
+        }
+        ApplyOpenShareInputMode();
+        ApplyPresentationVisibility();
+        Log(enabled?"[service] Overlay enabled":"[service] Overlay disabled; Host retained");
+        return 0;
+    }
     if (msg == WM_OSC_FOCUS_MODE) {
         const bool hookMode = kHookModeEnabled && w != FALSE;
         g_game_focused.store(hookMode, std::memory_order_release);
@@ -246,7 +265,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     }
     if(msg==WM_OSC_DESKTOP_MONITOR||msg==WM_DISPLAYCHANGE) {
         if(!g_game_focused.load(std::memory_order_acquire)) {
-            OscRefreshDesktopMonitor();const RECT screen=OscRenderScreenRect();
+            const int oldHz=g_desktop_monitor_refresh.load(std::memory_order_acquire);OscRefreshDesktopMonitor();const RECT screen=OscRenderScreenRect();if(oldHz!=g_desktop_monitor_refresh.load(std::memory_order_acquire))CefPostTask(TID_UI,new OscApplyCefFpsTask());
             SetWindowPos(h,HWND_TOPMOST,screen.left,screen.top,screen.right-screen.left,screen.bottom-screen.top,SWP_NOACTIVATE);
             if(g_ui_open)SetFullOverlayRegion();
             ApplyGenuineZoom(true);
@@ -305,6 +324,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     }
 #ifdef SHADOWPLAY_CBT1
     case WM_OSC_PANEL_INPUT: {
+        if (w && !g_remote_overlay_enabled.load(std::memory_order_acquire)) return 0;
         if (!w && g_specialist_panel_ack.exchange(false,std::memory_order_acq_rel)) {
             g_backend_panel_requested.store(false);
             g_backend_close_requested.store(true);
@@ -350,7 +370,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         //   ส่ง "intent" มาเท่านั้น: w=0 close · w=1 open · w=2 toggle
         int intent = (int)w;
         bool was = g_ui_open;
-        bool ns = (intent == 1) ? true : (intent == 0) ? false : !was;
+        bool ns = g_remote_overlay_enabled.load(std::memory_order_acquire) && ((intent == 1) ? true : (intent == 0) ? false : !was);
         bool external_request = (l != 0);
         if (ns == was) {
             if (external_request) QueueOscPageAction();
@@ -724,6 +744,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         return 0;
     case WM_DESTROY:
         KillTimer(h, kSurfaceVisibilityTimerId);
+        osc::next_frame_publisher::StopOwnedLaneForHostShutdown();
         osc::d3d11_frame_publisher::Stop();
         PostQuitMessage(0);
         return 0;

@@ -28,7 +28,7 @@ The rolling window holds up to 1024 frame intervals. The 1% low needs at least 1
 
 From a clean Windows command prompt with Visual Studio C++ tools and a recent Windows SDK installed, run build.cmd or build.cmd x86. The output is under Production/Build/Build-Validation/SDK-Viewer. Run sdk-test.exe --windows-only to exercise the non-NVML path. The /MT runtime is linked into the executable.
 
-For a future DEV package, place SDK Viewer/SDK Viewer.exe and NEXT Helper/NEXT Helper.exe under the same NEXT Overlay root. Use the matching Helper build. The DEV PerfMon bridge requests inventory and samples through a same-origin POST to /__crimson/sdk-stats. The hidden collector exits after six seconds without requests. An explicitly opened window stays open. Native PerfMon displays its supported fields. The standalone dashboard also displays memory and the custom metric.
+For a future DEV package, place SDK Viewer/SDK Viewer.exe and NEXT Helper/NEXT Helper.exe under the same NEXT Overlay root. Use the matching Helper build. The DEV PerfMon bridge requests inventory and samples through a same-origin POST to /__crimson/sdk-stats. In --overlay mode, NEXT Helper renews the session pulse on each request. After two missed polling intervals the main sampler waits for a pulse, interval selection or window reveal. It exits after about six seconds without requests. Optional provider workers have their own schedules. Standalone SDK clients should keep a normal Viewer open. An explicitly opened window stays open. Native PerfMon displays its supported fields. The standalone dashboard also displays memory and the custom metric.
 
 To test the loopback path, set NEXT_SDK_TEST_DIR to the validation output directory and run the following from NEXT Helper with the local statistics channel idle. This starts an isolated reader and a synthetic publisher for about eight seconds. It leaves the active Build-DEV runtime untouched.
 
@@ -78,6 +78,20 @@ The default collector queries Windows Energy Metering Interface v2 once at start
 
 Click the cyan interval in the header to cycle 250, 500 (default), 1000 and 1500 ms. The setting lasts for this session. Start with "SDK Viewer.exe" --interval=1000 or add --overlay for background operation. To change a running collector, include next_interval.hpp and call next_stats::setUpdateInterval(1000). Success means the request was signaled. Observe CpuSnapshot.tick to confirm cadence. The upper limit leaves margin before the 1800 ms reader expiry. Sampling may take longer under load. The 60-point charts span 60 samples.
 
-No external application or DLL is required for the Windows meter (provider 4). WMI process detection is opt-in with --wmi. For an in-process hardware provider use --sensor-dll="D:\Sensors\MyProvider.dll" on startup with a trusted absolute path and matching bitness. The DLL runs with Viewer privileges. It must export DulukaReadCpuV1 as specified by next_sensor_provider.h and return promptly. The worker polls it once per second independently of the UI. Do not use --wmi and --sensor-dll together.
+No external application or DLL is required for the Windows meter (provider 4). The Viewer detects running LibreHardwareMonitor and OpenHardwareMonitor processes every 15 seconds. The legacy --wmi flag remains accepted. For an in-process hardware provider use --sensor-dll="D:\Sensors\MyProvider.dll" on startup with a trusted absolute path and matching bitness. The DLL runs with Viewer privileges. It must export DulukaReadCpuV1 as specified by next_sensor_provider.h and return promptly. The worker polls it once per second independently of the UI. Do not use --wmi and --sensor-dll together.
 
 The example tests/emi_provider.cpp demonstrates the DLL ABI using the same real Windows energy counter. It adds no additional sensors. An external CpuPublisher packet takes priority over the selected DLL (5) or WMI (1/2). Built-in EMI can fill missing package power while retaining the primary provider ID. No temperature, voltage or fan RPM is inferred from power, CPU load, fan targets or unverified thermal zones.
+
+
+## CPU temperature
+
+The main dashboard and CPU details show CPU temperature in Celsius. A fresh external CPU publisher or provider DLL takes priority. With no DLL, running LibreHardwareMonitor and OpenHardwareMonitor applications can supply CPU package or AMD control temperature through WMI. No driver is installed by the Viewer.
+
+If temperature is still missing, the Viewer checks for the Core Temp v2 shared mapping (retry every five seconds when absent). On single-socket machines it reports the hottest core as Core Max, not package temperature. Shared temperature uses the existing cpuTemp field and external provider ID 3 when no other provider is active. Fahrenheit and distance to TjMax are supported separately. Ambiguous combined modes, invalid readings and missing sensors show N/A. The mapping provides no timestamp, so a stalled producer cannot be distinguished from stable readings. Sensor refresh depends on the monitoring application.
+## NEXT Hardware.dll
+
+Run Run-Hardware.cmd from either architecture folder to explicitly enable the matching DLL for a new Viewer process. Close any existing Viewer first. Keep the EXE and DLL in a trusted folder. The normal EXE remains independent. No installation, elevation, service changes or driver loading are performed by this DLL.
+
+The C ABI is in include/next_sensor_provider.h. Resolve DulukaReadCpuV1 with GetProcAddress. Call on one worker thread, about once a second. Stop polling before unloading. A negative value means unavailable. This provider reads Windows EMI package power after two samples and CPU readings from running LibreHardwareMonitor/OpenHardwareMonitor WMI providers. The Viewer retains its own Core Temp fallback. Power from this plugin updates once per second even when the Viewer refreshes more frequently. Use the EXE alone for native EMI at the selected cadence.
+
+Optional int __cdecl NextPawnStatusV1(void) only checks service status. It returns -1 for unknown, 0 absent, 1 installed but not running or 2 running. No direct PawnIO temperature backend or driver is bundled.

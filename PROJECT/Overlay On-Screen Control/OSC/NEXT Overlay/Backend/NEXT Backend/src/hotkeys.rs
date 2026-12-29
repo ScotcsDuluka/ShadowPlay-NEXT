@@ -194,6 +194,9 @@ fn same_physical_chord(a: &[u64], b: &[u64]) -> bool {
 }
 pub(super) fn effective_keys(runtime: &RuntimeState, action: &str) -> Vec<u64> {
     let snapshot = runtime.store.snapshot();
+    effective_keys_from_snapshot(&snapshot, action)
+}
+fn effective_keys_from_snapshot(snapshot: &Value, action: &str) -> Vec<u64> {
     let override_value = snapshot["values"]["hotkeys"].as_object().and_then(|m| {
         m.iter()
             .find(|(name, _)| canonical(name) == Some(action))
@@ -242,6 +245,24 @@ pub(super) fn handle(
                 .map(|a| effective_keys(&rt, a))
                 .unwrap_or_default();
             send_json(stream, 200, json!({"keys":keys}))
+        }
+        "GetHotkeyShortcuts" => {
+            let Some(names) = p.get("hotkeys").and_then(Value::as_array) else {
+                return send_json(stream, 400, json!({"error":"invalid_hotkey_list"}));
+            };
+            if names.is_empty() || names.len() > 128 {
+                return send_json(stream, 400, json!({"error":"invalid_hotkey_list"}));
+            }
+            let snapshot = rt.store.snapshot();
+            let mut values = serde_json::Map::new();
+            for value in names {
+                let Some(name) = value.as_str().filter(|n| !n.is_empty() && n.len() <= 64 && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')) else {
+                    return send_json(stream, 400, json!({"error":"invalid_hotkey_name"}));
+                };
+                let keys = canonical(name).map(|a| effective_keys_from_snapshot(&snapshot, a)).unwrap_or_default();
+                values.insert(name.to_owned(), json!(keys));
+            }
+            send_json(stream, 200, json!({"shortcuts":values}))
         }
         "GetHotkeyMonitoring" => {
             let enabled = hotkeys_enabled(&rt).unwrap_or(false);

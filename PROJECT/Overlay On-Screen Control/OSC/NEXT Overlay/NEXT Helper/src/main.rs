@@ -34,6 +34,7 @@ struct Request {
     sec_fetch_site: Option<String>,
     game_profile_header: Option<String>,
     content_type: Option<String>,
+    media_range: Option<String>,
 }
 
 #[derive(Debug)]
@@ -69,9 +70,19 @@ fn dev_playground_enabled(overlay_root: &Path) -> bool {
     dev
 }
 
+fn product_native_ui_enabled(root:&Path)->bool {
+    let Some(package)=root.ancestors().nth(3) else{return false};
+    let Some(name)=package.file_name().and_then(|n|n.to_str()) else{return false};
+    let layout=root.file_name().is_some_and(|n|n=="NEXT Overlay")
+        && root.parent().and_then(Path::file_name).is_some_and(|n|n=="OSC")
+        && root.parent().and_then(Path::parent).and_then(Path::file_name).is_some_and(|n|n=="Overlay On-Screen Control");
+    layout&&(name.eq_ignore_ascii_case("ShadowPlay NEXT")||name.split_once(' ').is_some_and(|(version,tag)|version.split('.').count()==4&&version.split('.').all(|n|!n.is_empty()&&n.bytes().all(|c|c.is_ascii_digit()))&&tag.starts_with('[')&&tag.ends_with(']')))
+}
+fn sdk_runtime_enabled(root:&Path)->bool{dev_playground_enabled(root)||product_native_ui_enabled(root)}
 fn crimson_config(overlay_root: &Path) -> Vec<u8> {
     let dev = dev_playground_enabled(overlay_root);
-    format!("window.__CRIMSON_CONFIG__ = {{endpoint: '/__crimson', push: 'poll', nativeUiPreview: {}, nativeUiPlayground: {}}};",dev,dev).into_bytes()
+    let sdk=sdk_runtime_enabled(overlay_root);
+    format!("window.__CRIMSON_CONFIG__ = {{endpoint: '/__crimson', push: 'poll', nativeUiPreview: {}, nativeUiPlayground: {}, nativeSdkStatistics: {}, nativeStorageReal: true}};",sdk,sdk,sdk).into_bytes()
 }
 
 const DEV_PLAYGROUND: &[u8] = include_bytes!("../../Backend/src/Module/NativeUI/dev-playground.js");
@@ -86,7 +97,7 @@ const NOTIFIER_PREFERENCES: &[u8] = include_bytes!(
     "../../Backend/src/Base/Overlay-Base/Settings/Notifications/Customize Notifier/notifier-preferences.js"
 );
 const NATIVE_NOTIFIER_RUNTIME: &[u8] =
-    include_bytes!("../../Backend/src/Base/Overlay-Base/Notifier/native-notifier-runtime.js");
+    include_bytes!("../../Backend/src/Base/Overlay-Base/!Notifier/native-notifier-runtime.js");
 
 fn main() {
     if let Err(error) = run() {
@@ -291,12 +302,33 @@ fn handle_connection_to(
         request.method.as_str(),
         request.path.split('?').next().unwrap_or(""),
     ) {
-        ("POST", "/__crimson/sdk-stats") if dev_playground_enabled(overlay_root) => {
+        ("GET", "/__crimson/res/ROGFontsv1.6-Regular.ttf") if sdk_runtime_enabled(overlay_root) => {
+            send_response(&mut stream, 200, "font/ttf", include_bytes!("../res/ROGFontsv1.6-Regular.ttf"))
+        }
+        ("GET", "/__crimson/res/AsusRog-Regular.ttf") if sdk_runtime_enabled(overlay_root) => {
+            send_response(&mut stream, 200, "font/ttf", include_bytes!("../res/AsusRog-Regular.ttf"))
+        }
+        ("POST", "/__crimson/sdk-interval" | "/__crimson/sdk-plugins") if sdk_runtime_enabled(overlay_root) => {
+            if !eyedropper_origin(&request) {
+                return send_json(&mut stream, 403, json!({"error":"sdk_denied"}));
+            }
+            let result = match request.path.as_str() {
+                "/__crimson/sdk-plugins" if request.body.is_empty() => Some(sdk_viewer::plugins()),
+                "/__crimson/sdk-interval" => sdk_viewer::configure(overlay_root, &request.body),
+                _ => None,
+            };
+            match result {
+                Some(value) => send_json(&mut stream, 200, value),
+                None => send_json(&mut stream, 400, json!({"error":"invalid_sdk_request"})),
+            }
+        }
+        ("POST", "/__crimson/sdk-stats") if sdk_runtime_enabled(overlay_root) => {
             if !eyedropper_origin(&request) || !request.body.is_empty() {
                 return send_json(&mut stream, 403, json!({"error":"sdk_stats_denied"}));
             }
             send_json(&mut stream, 200, sdk_viewer::sample(overlay_root))
         }
+        ("GET" | "HEAD", "/__crimson/gallery-media") => gallery_media_proxy(&mut stream,&request,backend_address),
         ("GET", "/health") => send_json(
             &mut stream,
             200,
@@ -308,6 +340,7 @@ fn handle_connection_to(
             "application/javascript; charset=utf-8",
             &crimson_config(overlay_root),
         ),
+        ("GET", "/__crimson/sdk-statistics.js") if product_native_ui_enabled(overlay_root) => { send_response(&mut stream,200,"application/javascript; charset=utf-8",DEV_PLAYGROUND) }
         ("GET", "/__crimson/dev-playground.js") if dev_playground_enabled(overlay_root) => {
             send_response(
                 &mut stream,
@@ -361,6 +394,13 @@ fn handle_connection_to(
                 .join("Overlay-Base")
                 .join("overlay-controls.js"),
         ),
+        ("GET", "/api/ontology/status") => {
+            let token = match read_control_token() {
+                Ok(Some(token)) => token,
+                _ => return send_json(&mut stream, 503, json!({"error":"control_token_unavailable"})),
+            };
+            proxy_backend_to(&mut stream,"GET","/v1/internal/ontology/status",&[],Some(&token),false,backend_address)
+        }
         ("GET", "/__crimson/events") => {
             let path = backend_path(&request.path, "/events");
             proxy_backend_to(
@@ -407,6 +447,15 @@ fn handle_connection_to(
             None,
             false,
             backend_address,
+        ),
+        ("GET", "/api/ontology/icon") => proxy_backend_to(
+            &mut stream,
+            "GET",
+            "/v1/ontology/foreground/icon",
+            &[],
+            None,
+            false,
+            "127.0.0.1:59012".parse().expect("fixed Container User address"),
         ),
         ("GET", "/api/overlay-data") => proxy_backend_to(
             &mut stream,
@@ -537,6 +586,7 @@ fn hotkey_ui_path(module: &str, method: &str) -> Option<String> {
         && matches!(
             method,
             "GetHotkeyShortcut"
+                | "GetHotkeyShortcuts"
                 | "SetHotkeyShortcut"
                 | "ResetHotkeysToDefault"
                 | "GetHotkeyMonitoring"
@@ -559,6 +609,11 @@ fn handle_ipc(
             501,
             json!({"error":"unsupported_ipc","module":module,"method":method}),
         );
+    }
+    if module == "Gallery" && matches!(method,"GetSettings"|"SetSettings"|"EnumerateDrives"|"GetFolderListing"|"GetDriveInfo"|"IsDirectoryWriteable"|"GetFolderCRC"|"GetRecentUGC"|"GetAppStats"|"GetAppUGC"|"GetFileMetadata"|"GetThumbnail"|"GetImageFileDimensions"|"RemoveGalleryItem"|"GalleryNotifications"|"GalleryUpdatedNotification"|"PathChangeNotification"|"TempFolderChangeNotification"|"GalleryCapStateChangeNotification"|"MontageNotification") {
+        if !eyedropper_origin(request) { return send_json(stream,403,json!({"error":"local_overlay_origin_required"})); }
+        let token=match read_control_token(){Ok(Some(token))=>token,_=>return send_json(stream,503,json!({"error":"control_token_unavailable"}))};
+        return proxy_backend_to(stream,"POST",&format!("/v1/internal/gallery/{method}"),&request.body,Some(&token),false,backend_address);
     }
     if module == "SystemInfo" && method == "GetSystemInfo" {
         let payload = match serde_json::from_slice::<serde_json::Value>(&request.body) {
@@ -623,6 +678,15 @@ fn handle_ipc(
             json!({"error":"unsupported_generic_config","configname":payload.get("configname")}),
         );
     }
+    if (module=="ShareServer" && matches!(method,"GetCaptureState"|"GetRecordEnableStatus"|"GetRecordRunningStatus"|"EnableRecord"))
+        || (module=="Duluka" && matches!(method,"GetCaptureSnapshot"|"GetCaptureResult")) {
+        if !eyedropper_origin(request){return send_json(stream,403,json!({"error":"local_overlay_origin_required"}));}
+        let token=match read_control_token(){Ok(Some(token))=>token,_=>return send_json(stream,503,json!({"error":"control_token_unavailable"}))};
+        return proxy_backend_to(stream,"POST",&format!("/Backend/v.1.0/CaptureUI/{method}"),&request.body,Some(&token),false,backend_address);
+    }
+    if (module=="Duluka"&&method=="CaptureSnapshot") || (module=="ShareServer"&&matches!(method,"RegisterCaptureStateChangeNotifications"|"CaptureSavedNotification")) {
+        return send_response(stream,200,"application/json; charset=utf-8",b"null");
+    }
     if let Some(path) = hotkey_ui_path(module, method) {
         let token = match read_control_token() {
             Ok(Some(token)) => token,
@@ -684,7 +748,7 @@ fn handle_ipc(
             _ => {}
         }
     }
-    if module == "Duluka" && matches!(method, "OBSNotification" | "GpuPreferenceApplied" | "GpuRuntimeState") {
+    if module == "Duluka" && matches!(method, "OBSNotification" | "GpuPreferenceApplied" | "GpuRuntimeState" | "OntologyCatalogUpdated" | "OntologyForegroundState") {
         // The native shim registers the callback against Backend's event stream.
         // This is a subscription acknowledgement, never a simulated notification.
         return send_response(stream, 200, "application/json; charset=utf-8", b"null");
@@ -969,9 +1033,10 @@ fn proxy_backend_to(
         Duration::from_secs(4)
     }))?;
     backend.set_write_timeout(Some(Duration::from_secs(3)))?;
+    let host = if address.port() == 59012 { "127.0.0.1:59012" } else { "127.0.0.1:59015" };
     write!(
         backend,
-        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:59015\r\nConnection: close\r\nContent-Length: {}\r\n",
+        "{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nContent-Length: {}\r\n",
         body.len()
     )?;
     if !body.is_empty() {
@@ -1011,6 +1076,22 @@ fn proxy_backend_to(
     stream.flush()
 }
 
+fn gallery_decode_query(value:&str)->Option<String>{
+ let mut out=Vec::new();let b=value.as_bytes();let mut i=0;
+ while i<b.len(){if b[i]==b'%' {let h=std::str::from_utf8(b.get(i+1..i+3)?).ok()?;out.push(u8::from_str_radix(h,16).ok()?);i+=3}else{out.push(if b[i]==b'+'{b' '}else{b[i]});i+=1}}
+ let s=String::from_utf8(out).ok()?;(!s.is_empty()&&s.len()<=32760&&!s.chars().any(char::is_control)).then_some(s)
+}
+fn gallery_media_proxy(stream:&mut TcpStream,request:&Request,address:SocketAddr)->io::Result<()>{
+ let (Some(host),Some(referer))=(request.host.as_deref(),request.referer.as_deref()) else{return send_json(stream,403,json!({"error":"local_overlay_origin_required"}))};
+ if !request_is_authorized(request)||!referer.strip_prefix(&format!("http://{host}")).is_some_and(|p|p.starts_with("/next-overlay/osc/"))||request.sec_fetch_site.as_deref().is_some_and(|s|s!="same-origin"){return send_json(stream,403,json!({"error":"local_overlay_origin_required"}))}
+ let Some(file)=query_value(&request.path,"file").and_then(gallery_decode_query)else{return send_json(stream,400,json!({"error":"invalid_media_path"}))};
+ let token=match read_control_token(){Ok(Some(t))=>t,_=>return send_json(stream,503,json!({"error":"control_token_unavailable"}))};
+ let mode=query_value(&request.path,"mode").unwrap_or("");let segment=query_value(&request.path,"segment").and_then(|n|n.parse::<u64>().ok());let track=query_value(&request.path,"track").unwrap_or("");let data=serde_json::to_vec(&json!({"file":file,"range":request.media_range,"head":request.method=="HEAD","mode":mode,"segment":segment,"track":track})).map_err(io::Error::other)?;
+ let mut upstream=match TcpStream::connect_timeout(&address,Duration::from_secs(2)){Ok(s)=>s,Err(_)=>return send_json(stream,502,json!({"error":"backend_unavailable"}))};
+ upstream.set_read_timeout(Some(Duration::from_secs(35)))?;upstream.set_write_timeout(Some(Duration::from_secs(5)))?;stream.set_write_timeout(Some(Duration::from_secs(20)))?;
+ write!(upstream,"POST /v1/internal/gallery/ReadMedia HTTP/1.1\r\nHost: 127.0.0.1:59015\r\nContent-Type: application/json\r\nX-SPN-Overlay-Control: {token}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",data.len())?;upstream.write_all(&data)?;upstream.flush()?;
+ io::copy(&mut upstream,stream)?;stream.flush()
+}
 fn backend_path(request_path: &str, route: &str) -> String {
     match request_path.split_once('?') {
         Some((_, query)) => format!("{route}?{query}"),
@@ -1124,7 +1205,7 @@ fn serve_static(
         let html = String::from_utf8(contents).map_err(|_| {
             io::Error::new(io::ErrorKind::InvalidData, "frontend index is not UTF-8")
         })?;
-        contents = inject_shim_for_lane(&html, dev_playground_enabled(overlay_root)).into_bytes();
+        let html=inject_shim_for_lane(&html,dev_playground_enabled(overlay_root)); contents=if product_native_ui_enabled(overlay_root){html.replace("<script src=\"/__crimson/hotkey-monitor.js\"></script>","<script src=\"/__crimson/hotkey-monitor.js\"></script><script src=\"/__crimson/sdk-statistics.js\"></script>").into_bytes()}else{html.into_bytes()};
     } else if root_relative == "Frontend/osc"
         && (relative_path == Path::new(native_overlay::VENDOR_FILE)
             || relative_path == Path::new(native_overlay::REPLAY_FILE)
@@ -1256,7 +1337,7 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, RequestError> {
     if header_end > MAX_HEADER_BYTES {
         return Err(RequestError::BadRequest);
     }
-    let (method, path, content_length, wait_for_event, host, origin, referer, sec_fetch_site, game_profile_header, content_type) = {
+    let (method, path, content_length, wait_for_event, host, origin, referer, sec_fetch_site, game_profile_header, content_type, media_range) = {
         let header =
             std::str::from_utf8(&bytes[..header_end]).map_err(|_| RequestError::BadRequest)?;
         let mut lines = header.split("\r\n");
@@ -1280,7 +1361,7 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, RequestError> {
         let mut referer = None;
         let mut sec_fetch_site = None;
         let mut game_profile_header = None;
-        let mut content_type = None;
+        let mut content_type = None; let mut media_range = None;
         for line in lines {
             let (name, value) = line.split_once(':').ok_or(RequestError::BadRequest)?;
             if name.eq_ignore_ascii_case("transfer-encoding") {
@@ -1321,6 +1402,7 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, RequestError> {
                 if game_profile_header.is_some() { return Err(RequestError::BadRequest); }
                 game_profile_header = Some(value.trim().to_owned());
             }
+            if name.eq_ignore_ascii_case("range") { if media_range.is_some() {return Err(RequestError::BadRequest);} media_range=Some(value.trim().to_owned()); }
             if name.eq_ignore_ascii_case("content-type") {
                 if content_type.is_some() { return Err(RequestError::BadRequest); }
                 content_type = Some(value.trim().to_ascii_lowercase());
@@ -1343,6 +1425,7 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, RequestError> {
             sec_fetch_site,
             game_profile_header,
             content_type,
+            media_range,
         )
     };
     let body_start = header_end + 4;
@@ -1372,6 +1455,7 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, RequestError> {
         sec_fetch_site,
         game_profile_header,
         content_type,
+        media_range,
     })
 }
 
@@ -1415,6 +1499,34 @@ fn send_response(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "P15 synthetic bridge child only"]
+    fn p15_helper_host() {
+        if env::var("NEXT_P15_HOST").as_deref() != Ok("helper") {
+            return;
+        }
+        let port: u16 = env::var("NEXT_P15_BACKEND_PORT").unwrap().parse().unwrap();
+        assert_ne!(port, 0);
+        assert_ne!(port, 59015);
+        let backend = SocketAddr::from(([127, 0, 0, 1], port));
+        let root = env::current_dir().unwrap()
+            .join("ShadowPlay NEXT/Overlay On-Screen Control/OSC/NEXT Overlay");
+        assert!(root.is_dir() && product_native_ui_enabled(&root));
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        println!("P15_HELPER={}", listener.local_addr().unwrap().port());
+        io::stdout().flush().unwrap();
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let stream = stream.unwrap();
+                let root = root.clone();
+                thread::spawn(move || {
+                    let _ = handle_connection_to(stream, &root, backend);
+                });
+            }
+        });
+        io::stdin().read_line(&mut String::new()).unwrap();
+    }
 
     fn serve_request(method: &str, path: &str, body: &str) -> Vec<u8> {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1519,6 +1631,12 @@ mod tests {
             .contains("nativeUiPlayground: false"));
         assert!(inject_shim_for_lane("<head></head>", true).contains("dev-playground.js"));
         assert!(!inject_shim_for_lane("<head></head>", false).contains("dev-playground.js"));
+        let installed=Path::new("C:/Program Files/ShadowPlay NEXT/Overlay On-Screen Control/OSC/NEXT Overlay");
+        let released=String::from_utf8(crimson_config(installed)).unwrap();
+        assert!(released.contains("nativeUiPreview: true"));
+        assert!(released.contains("nativeUiPlayground: true"));
+        assert!(released.contains("nativeSdkStatistics: true"));
+        assert!(!dev_playground_enabled(installed));
         assert!(!DEV_PLAYGROUND.is_empty());
     }
 
@@ -1580,6 +1698,7 @@ mod tests {
             sec_fetch_site: Some("same-origin".into()),
             game_profile_header: None,
             content_type: None,
+            media_range: None,
         };
         assert!(eyedropper_origin(&r));
         r.referer = Some("http://localhost:59014/".into());
@@ -1595,6 +1714,14 @@ mod tests {
     }
 
     #[test]
+    fn gallery_query_decodes_url_search_params_spaces_and_literal_plus() {
+        assert_eq!(gallery_decode_query("C%3A%5CVideos%5C2026-12-24+23-04-47.mp4").as_deref(),Some("C:\\Videos\\2026-12-24 23-04-47.mp4"));
+        assert_eq!(gallery_decode_query("C%3A%5CVideos%5Ca%2Bb%20c.mp4").as_deref(),Some("C:\\Videos\\a+b c.mp4"));
+        assert!(gallery_decode_query("a%zz").is_none());
+        assert!(gallery_decode_query("a%00").is_none());
+    }
+
+    #[test]
     fn helper_accepts_only_loopback_same_origin_requests() {
         let mut request = Request {
             method: "POST".to_owned(),
@@ -1607,6 +1734,7 @@ mod tests {
             sec_fetch_site: Some("same-origin".to_owned()),
             game_profile_header: None,
             content_type: None,
+            media_range: None,
         };
         assert!(request_is_authorized(&request));
         request.origin = Some("https://attacker.example".to_owned());
@@ -1723,6 +1851,7 @@ mod tests {
     fn only_native_keyboard_settings_ipc_routes_to_token_protected_backend() {
         for name in [
             "GetHotkeyShortcut",
+            "GetHotkeyShortcuts",
             "SetHotkeyShortcut",
             "ResetHotkeysToDefault",
             "GetHotkeyMonitoring",

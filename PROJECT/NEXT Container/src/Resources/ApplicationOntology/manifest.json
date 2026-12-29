@@ -1,0 +1,11 @@
+{
+  "component": "ApplicationOntology",
+  "artifactType": "catalog-json",
+  "catalogVersion": "1.2.10",
+  "gameCount": 23,
+  "fileName": "application-ontology-catalog-1.2.10.json",
+  "sizeBytes": 8824,
+  "sha256": "355a6a8de36e07cb91ae5b4afc75d07b5a3af243648a8329cc9dbcd76fb5c661",
+  "downloadUrl": "https://nv-ontology.pages.dev/api/v1/catalog/download/1.2.10",
+  "signatureAvailable": false
+}

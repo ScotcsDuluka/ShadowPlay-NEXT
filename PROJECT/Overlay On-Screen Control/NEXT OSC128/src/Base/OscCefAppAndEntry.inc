@@ -334,8 +334,18 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR commandLine, int) {
         return 0;
     }
 
+#if defined(OSC_NEXT_HOST_PROOF)
+    next_host_proof::enabled = (commandLine && wcscmp(commandLine,L"--next-owned-host-frame-proof")==0) || next_host_proof::ConsumeOneShot();
+#endif
+#if defined(OSC_NEXT_VISUAL_HOST_PROOF)
+    next_visual_host_proof::enabled = next_visual_host_proof::ConsumeOneShot();
+#endif
+
     LoadConfig();
     LogInit();
+#if defined(OSC_NEXT_VISUAL_SL_TEST)
+    next_visual_sl_test::ConsumeOneShot();
+#endif
     // A missing or unreadable OSC.json used to run on in silence; say which file was expected.
     if (!g_config_error.empty())
         Log(std::string("[cfg] ERROR: OSC.json not loaded (") + g_config_error + "): " +
@@ -451,6 +461,15 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR commandLine, int) {
 #ifdef SHADOWPLAY_CBT1
     g_backend_watch_running.store(false);
     backendWatch.join();
+#endif
+#if defined(OSC_NEXT_HOST_PROOF)
+    next_host_proof::Stop();
+#endif
+#if defined(OSC_NEXT_VISUAL_HOST_PROOF)
+    next_visual_host_proof::Stop();
+#endif
+#if defined(OSC_NEXT_VISUAL_SL_TEST)
+    next_visual_sl_test::Stop();
 #endif
     OscStopDesktopPresentWorker();
     CefShutdown();

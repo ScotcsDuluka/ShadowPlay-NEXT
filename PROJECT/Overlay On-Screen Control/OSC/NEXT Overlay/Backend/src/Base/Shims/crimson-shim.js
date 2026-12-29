@@ -30,8 +30,9 @@ var nativeCefQueryCancel = typeof global.__nativecefQueryCancel === 'function' ?
 
 var registrations = {};      // id -> persistent query ที่รอ push
 var nextId = 0;
-var lastEventId = 0;
+var lastEventId = 0; var eventBaselineReady = false;
 var polling = false;
+var captureResync = false;
 var pollRetryMs = 150;
 var pendingPageAction = null;
 var deliveredPageAction = null;
@@ -183,10 +184,10 @@ function pollLoop() {
         return;
     }
     // header นี้บอกให้ server ถือคำขอไว้จนมีเหตุการณ์ (long-poll) ไม่ใช่ตอบว่างทันที
-    fetch(endpoint + '/events?since=' + lastEventId, {headers: {'X-Crimson-Wait': '1'}})
+    fetch(endpoint + '/events?since=' + lastEventId, {headers: eventBaselineReady && !captureResync ? {'X-Crimson-Wait': '1'} : {}})
         .then(function (res) {
             // คิวของ server เริ่มนับใหม่ (backend รีสตาร์ต) — เลข id เดิมใช้ไม่ได้ รับเหตุการณ์ทั้งหมดที่มี
-            if (res.headers.get('x-crimson-reset') === '1') { lastEventId = 0; resetThemeSnapshot(); }
+            if (res.headers.get('x-crimson-reset') === '1') { lastEventId = 0; eventBaselineReady = false; resetThemeSnapshot(); }
             if (typeof res.status === 'number' && (res.status < 200 || res.status >= 300)) {
                 throw new Error('Crimson event HTTP ' + res.status);
             }
@@ -195,9 +196,40 @@ function pollLoop() {
         .then(function (events) {
             if (!Array.isArray(events)) throw new Error('Invalid Crimson event response');
             pollRetryMs = 150;
-            events.forEach(deliver);
+            var newBaseline = !eventBaselineReady || captureResync;
+            events.forEach(function(ev) {
+                // Initial/reconnected stream is a historical snapshot, not a queue of UI actions.
+                // State snapshots can initialize the UI, but stale hotkeys must never toggle
+                // recording, HUD, or other controls after Host reload.
+                var historicalAction = !eventBaselineReady && (
+                    (ev.module === 'ShareServer' && ['RegisterHotkeyNotifications','CaptureSavedNotification','RegisterCaptureStateChangeNotifications'].includes(ev.method)) ||
+                    (ev.module === 'Gallery' && ['GalleryNotifications','GalleryUpdatedNotification'].includes(ev.method)) ||
+                    (ev.module === 'Duluka' && ['OBSNotification','CaptureSnapshot'].includes(ev.method)));
+                if (historicalAction || (captureResync && ev.module === 'Duluka' && ev.method === 'CaptureSnapshot')) {
+                    if (typeof ev.id === 'number') lastEventId = Math.max(lastEventId, ev.id);
+                    return;
+                }
+                deliver(ev);
+            });
+            eventBaselineReady = true;
+            captureResync = false;
+            // Capture is a current-state contract. Never replay old Recording/Idle
+            // transitions; request a fresh snapshot after a new event baseline.
+            if (newBaseline) Object.keys(registrations).forEach(function(id) {
+                var r=registrations[id];
+                if (r && r.module === 'Duluka' && r.method === 'CaptureSnapshot') emit(r, JSON.stringify({resync:true}));
+            });
         })
         .catch(function () {
+            // A reconnect may retain the event cursor. A queued Recording
+            // followed by Idle must never look like a newly observed job.
+            if (!captureResync) Object.keys(registrations).forEach(function(id) {
+                var r = registrations[id];
+                if (r && r.module === 'Duluka' && r.method === 'CaptureSnapshot') {
+                    captureResync = true;
+                    emit(r, JSON.stringify({recordingKnown: false, recordingState: 'Unknown'}));
+                }
+            });
             var wait = pollRetryMs;
             pollRetryMs = Math.min(pollRetryMs * 2, 1000);
             return delay(wait);
@@ -223,12 +255,17 @@ function register(module, method, onSuccess) {
 
 function sendIpc(cmd, opts) {
     var persistent = opts.persistent === true;
+    // This POST acknowledges a local subscription. The Helper holds no
+    // registration state and /events can recover independently.
+    var capturePoll = persistent && cfg.push === 'poll' &&
+        cmd.module === 'Duluka' && cmd.method === 'CaptureSnapshot';
     var id = persistent ? register(cmd.module, cmd.method, opts.onSuccess) : ++nextId;
     post('/' + encodeURIComponent(cmd.module) + '/' + encodeURIComponent(cmd.method), cmd.payload, persistent)
         .then(function (res) {
             // ถูกยกเลิกระหว่างรอคำตอบ
             if (persistent && !registrations[id]) return;
             if (res.status < 200 || res.status >= 300) {
+                if (capturePoll && res.status >= 500) return;
                 if (persistent) delete registrations[id];
                 fail(opts, res.status, 'HTTP ' + res.status + ': ' + res.text);
                 return;
@@ -261,6 +298,7 @@ function sendIpc(cmd, opts) {
             if (res.text && res.text !== 'null') emit(registrations[id], res.text);
         })
         .catch(function (err) {
+            if (capturePoll) return;
             if (persistent) delete registrations[id];
             fail(opts, -1, 'CRIMSON_TRANSPORT: ' + err);
         });

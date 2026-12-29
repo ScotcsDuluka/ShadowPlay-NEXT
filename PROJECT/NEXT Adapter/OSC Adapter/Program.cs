@@ -25,6 +25,49 @@ internal static class Program
     {
         try
         {
+            // The new Ontology lane is metadata-only until the new Host/Hook
+            // contract is qualified. Do not enter the legacy attachment lane.
+            if (args.Length == 1 && args[0] == "--next-sl-approval-status")
+            {
+                var status = NvidiaOscAdapterHost.ApprovedHookArtifact.Verify(AppContext.BaseDirectory);
+                Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(status));
+                return status.ArtifactVerified ? 0 : 4;
+            }
+            if (args.Length == 1 && args[0] == "--next-owned-dx11-validation")
+            {
+                try
+                {
+                    var status = NvidiaOscAdapterHost.OwnedSessionRunner.RunAsync(CancellationToken.None).GetAwaiter().GetResult();
+                    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(status));
+                    return 0;
+                }
+                catch (Exception e)
+                {
+                    Console.Error.WriteLine("NEXT owned DX11 validation failed: " + e.Message);
+                    return 3;
+                }
+            }
+            if (args.Length == 1 && args[0] == "--container-watch")
+            {
+                NvidiaOscAdapterHost.OntologyClient.WatchAsync(CancellationToken.None).GetAwaiter().GetResult();
+                return 0;
+            }
+            if (args.Length == 1 && args[0] == "--ontology-status")
+            {
+                try
+                {
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                    var snapshot = NvidiaOscAdapterHost.OntologyClient.ReadAsync(timeout.Token).GetAwaiter().GetResult();
+                    var line = System.Text.Json.JsonSerializer.Serialize(snapshot);
+                    Console.WriteLine(line);
+                    return 0;
+                }
+                catch (Exception)
+                {
+                    Console.WriteLine("{\"status\":\"ontology-unavailable\",\"renderMode\":\"desktop\"}");
+                    return 2;
+                }
+            }
             var options = ParseArguments(args);
             try
             {

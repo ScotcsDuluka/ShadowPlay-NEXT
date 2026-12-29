@@ -1,5 +1,6 @@
 # Embedded by the Container installer. No SYSTEM, credentials, or Launcher UI.
 $ErrorActionPreference='Stop'
+$ProgressPreference='SilentlyContinue'
 $taskName='NEXT Container User'
 $taskPath='\'
 $worker=$env:SPN_TASK_EXE
@@ -14,6 +15,8 @@ function Resolve-Sid([string]$value) {
 try {
  if ($sid -notmatch '^S-\d-(?:\d+-)+\d+$' -or -not [IO.Path]::IsPathRooted($worker) -or [IO.Path]::GetFileName($worker) -ine 'NEXT Container User.exe' -or -not (Test-Path -LiteralPath $worker -PathType Leaf)) { throw 'Invalid startup worker path or desktop SID.' }
  $worker=[IO.Path]::GetFullPath($worker)
+ $account=([Security.Principal.SecurityIdentifier]::new($sid)).Translate([Security.Principal.NTAccount]).Value
+ if ((Resolve-Sid $account) -ne $sid) {throw 'Desktop account SID could not be resolved.'}
  $previous=$env:SPN_TASK_PREVIOUS_EXE
  if ($previous) {$previous=[IO.Path]::GetFullPath($previous);if([IO.Path]::GetFileName($previous) -ine 'NEXT Container User.exe'){throw 'Invalid previous worker.'}}
  $shouldStart=$env:SPN_TASK_START -ne '0'
@@ -67,8 +70,8 @@ if ($mode -eq 'remove') {
     }
   }
  $action=New-ScheduledTaskAction -Execute $worker -WorkingDirectory ([IO.Path]::GetDirectoryName($worker))
- $trigger=New-ScheduledTaskTrigger -AtLogOn -User $sid
- $principal=New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited
+ $trigger=New-ScheduledTaskTrigger -AtLogOn -User $account
+ $principal=New-ScheduledTaskPrincipal -UserId $account -LogonType Interactive -RunLevel Limited
  $settings=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
  if ($old) { $registerOptions=@{Force=$true} } else { $registerOptions=@{} }
  Register-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'Starts the per-user NEXT Container supervisor at Windows sign-in. OSC follows its saved on/off preference.' @registerOptions | Out-Null

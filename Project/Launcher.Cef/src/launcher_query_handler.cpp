@@ -299,6 +299,14 @@ bool LauncherQueryHandler::OnQuery(CefRefPtr<CefBrowser> browser,
     const bool ok=theme=="dark"||theme=="light";if(ok)launcherwin::SetFrameLightTheme(host_wnd_,theme=="light");
     RespondOk(callback,ok?"{\"ok\":true}":"{\"ok\":false}");return true;
   }
+  if (cmd == "LAUNCHER_SET_OVERLAY_UI") {
+    const auto value=launcherjson::GetStr(req,"value");
+    const auto root=launcherutil::GetRootDir();
+    const bool valid=value=="next" || value=="legacy";
+    const bool installed=value=="next" || (launcherutil::FileExists(launcherutil::JoinPath(root,L"Overlay On-Screen Control\\NEXT OSC73\\NEXT OSC.exe")) && launcherutil::FileExists(launcherutil::JoinPath(root,L"Overlay On-Screen Control\\NEXT WBHelper\\NEXT WBHelper.exe")) && launcherutil::FileExists(launcherutil::JoinPath(root,L"Runtime\\CEF\\libcef.dll")));
+    const bool ok=valid && installed && !launcherutil::ReadConfigBool(L"OSC",L"Enabled",false) && launcherutil::WriteConfigString(L"Overlay",L"OverlayUi",value);
+    RespondOk(callback,ok?"{\"ok\":true}":"{\"ok\":false}");return true;
+  }
   if (cmd == "LAUNCHER_SET_OVERLAY") {
     // Power toggle for the complete selected overlay engine. The WinForm
     // hub or NEXT Container owns starting/stopping its engine's service family.
@@ -343,7 +351,7 @@ bool LauncherQueryHandler::OnQuery(CefRefPtr<CefBrowser> browser,
     // Never pass passwords/tokens through the old CEF 73 native bridge.
     // The destination is fixed, not supplied by an untrusted JS request.
     HINSTANCE r = ShellExecuteW(NULL, L"open",
-                                L"https://aorus-desktop.taile6314b.ts.net/portal",
+                                L"https://duluka-community.pages.dev/account/?from=community",
                                 NULL, NULL, SW_SHOWNORMAL);
     RespondOk(callback, reinterpret_cast<INT_PTR>(r) > 32 ? "{\"ok\":true}"
                                                           : "{\"ok\":false}");

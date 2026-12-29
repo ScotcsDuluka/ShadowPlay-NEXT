@@ -276,10 +276,9 @@ test('static contract: Alt+Z OPEN uses Container directly, not the async chain w
   const chainStart = supervisor.indexOf('void LauncherSupervisor::StartEngineOverlayChain()');
   const chainEnd = supervisor.indexOf('void LauncherSupervisor::StartEngineOverlayChainAsync', chainStart);
   const chain = supervisor.slice(chainStart, chainEnd);
-  assert.match(chain, /WaitForTcpPort\(59015, 15000\)/);
+  assert.match(chain, /WaitForTcpPort\(LegacyUi\(\) \? 59011 : 59015, 15000\)/);
   assert.match(chain, /WaitForTcpPort\(59013, 15000\)/);
-  assert.doesNotMatch(chain, /59011/,
-    'engine overlay readiness must not wait for the legacy NodeAPI port');
+  assert.ok(chain.includes('LegacyUi() ? 59011 : 59015'),'readiness selects one matching backend');
   const openStart = supervisor.indexOf('bool LauncherSupervisor::SendOpenOverlay()');
   const openEnd = supervisor.indexOf('void LauncherSupervisor::InstallerExit()', openStart);
   const openBody = supervisor.slice(openStart, openEnd);

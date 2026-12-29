@@ -306,6 +306,8 @@ public:
         // OSR cannot infer invisibility from a native panel state. A compositor
         // frame may contain an indicator even with no reported dirty rect.
         if (g_cfg.windowed && dirtyRects.empty() && !needFullFrame) {
+            if (osc::next_frame_publisher::OwnedLaneActive())
+                osc::next_frame_publisher::PublishOwnedLaneIfActive(nullptr, false);
             g_osc_perf.skippedEmptyRects.fetch_add(1, std::memory_order_relaxed);
             OscPerfFinishCallback(perfCallbackStartUs);
             return;
@@ -377,6 +379,24 @@ public:
                     effectiveDirtyRects.clear();
                     effectiveDirtyRects.emplace_back(0, 0, frameW, frameH);
                 }
+            }
+            // New NEXT lane uses only the durable Host-owned texture. It is
+            // inactive unless an explicit cooperative session has started;
+            // desktop mode and legacy Hook scheduling remain unchanged.
+#if defined(OSC_NEXT_HOST_PROOF)
+            next_host_proof::Observe(g_gpu_dev,g_shared_tex,compositeResult != OscPresentResult::Failed && renderDemand);
+#endif
+#if defined(OSC_NEXT_VISUAL_HOST_PROOF)
+            next_visual_host_proof::Observe(g_gpu_dev,g_shared_tex,compositeResult != OscPresentResult::Failed && renderDemand);
+#endif
+#if defined(OSC_NEXT_VISUAL_SL_TEST)
+            next_visual_sl_test::Observe(g_gpu_dev,g_shared_tex,compositeResult != OscPresentResult::Failed && renderDemand);
+#endif
+            if (osc::next_frame_publisher::OwnedLaneActive()) {
+                const bool usable = compositeResult != OscPresentResult::Failed &&
+                    renderDemand && g_shared_tex != nullptr;
+                osc::next_frame_publisher::PublishOwnedLaneIfActive(
+                    usable ? g_shared_tex : nullptr, usable);
             }
             if (hookMode && adapterOverlayVisible) {
                 // Only actual CEF accelerated-view callbacks advance source
@@ -528,15 +548,16 @@ static void CreateBrowserNow() {
         " sharedTexture=" + std::to_string(wi.shared_texture_enabled));
     CefBrowserSettings bs;
     bs.background_color = CefColorSetARGB(0, 0, 0, 0);
+    const bool hookActiveAtBoot=g_game_focused.load(std::memory_order_acquire)||osc::next_frame_publisher::OwnedLaneActive();
     bs.windowless_frame_rate = g_cfg.windowed
-        ? (g_game_focused.load(std::memory_order_acquire)
+        ? (hookActiveAtBoot
             ? OscHookCefFps(wi.shared_texture_enabled) : 0)
-        : (g_game_focused.load(std::memory_order_acquire)
+        : (hookActiveAtBoot
             ? OscHookCefFps(wi.shared_texture_enabled)
             : osc::CefDesktopFps(OscEffectiveDesktopFps(), wi.shared_texture_enabled));
     Log("[cfg] Desktop frame preference=" + std::to_string(g_cfg.max_fps) +
         " fps; CEF requested=" + std::to_string(bs.windowless_frame_rate) +
-        "; shared_texture=" + std::to_string(wi.shared_texture_enabled));
+        "; shared_texture=" + std::to_string(wi.shared_texture_enabled) + "; monitorHz=" + std::to_string(g_desktop_monitor_refresh.load(std::memory_order_acquire)));
     // CEF 73 passes external_begin_frame_enabled as force_software_compositor
     // to ui::Compositor. Keep its internal scheduler so shared-texture OSR stays on GPU.
     wi.external_begin_frame_enabled = false;

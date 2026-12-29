@@ -1,0 +1,572 @@
+use super::*;
+use serde_json::Value;
+use std::{
+    fs,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
+};
+use tempfile::TempDir;
+use time::OffsetDateTime;
+mod engine;
+
+#[derive(Clone, Default)]
+struct FakeClock(Arc<AtomicU64>);
+impl Clock for FakeClock {
+    fn now(&self) -> Stamp {
+        let ms = self.0.load(Ordering::Relaxed);
+        let utc = OffsetDateTime::UNIX_EPOCH + time::Duration::milliseconds(ms as i64);
+        Stamp {
+            ms,
+            utc: utc
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap(),
+        }
+    }
+}
+
+struct Fixture {
+    manager: SessionManager,
+    dir: TempDir,
+    clock: FakeClock,
+}
+
+fn start(id: &str, revision: u64) -> Request {
+    Request {
+        request_id: id.into(),
+        command: Command::Start(Start {
+            runtime_id: "R1".into(),
+            expected_revision: revision,
+            expected_config_revision: 1,
+            kind: JobKind::ManualRecording,
+        }),
+    }
+}
+
+fn stop(id: &str, job: &str) -> Request {
+    Request {
+        request_id: id.into(),
+        command: Command::Stop { job_id: job.into() },
+    }
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SessionManager::new(
+            "R1".into(),
+            "TEST",
+            1,
+            Some(Config::default()),
+            None,
+            dir.path().into(),
+        );
+        // Only this private fixture enables the effect port. No adapter, process,
+        // device or media is created. All callbacks are delivered explicitly.
+        manager.nvenc_state = EngineState::Ready;
+        let clock = FakeClock::default();
+        manager.clock = Box::new(clock.clone());
+        Self {
+            manager,
+            dir,
+            clock,
+        }
+    }
+
+    fn tick(&self, delta: u64) {
+        self.clock.0.fetch_add(delta, Ordering::Relaxed);
+    }
+    fn read(&self, id: &str, ext: &str) -> Value {
+        let file = self.dir.path().join(format!("{id}.{ext}"));
+        serde_json::from_slice(&fs::read(file).unwrap()).unwrap()
+    }
+    fn begin(&mut self, id: &str) -> String {
+        let request = start(id, self.manager.revision);
+        let Reply::Accepted { job_id } = self.manager.dispatch(request).unwrap() else {
+            panic!()
+        };
+        job_id
+    }
+    fn launch(&mut self, id: &str) -> Binding {
+        let job = self.begin(id);
+        let Some(Action::Launch(binding, config)) = self.manager.poll().unwrap() else {
+            panic!()
+        };
+        assert_eq!(job, binding.job_id);
+        assert_eq!(config, Config::default());
+        self.manager
+            .bind_session(&job, &format!("engine-{job}"))
+            .unwrap()
+    }
+}
+
+#[test]
+fn s01_retries_conflicts_and_stale_preconditions() {
+    let mut f = Fixture::new();
+    let m = &mut f.manager;
+    let mut old = start("old-runtime", 1);
+    if let Command::Start(s) = &mut old.command {
+        s.runtime_id = "old".into();
+    }
+    assert_eq!(m.dispatch(old), Err("stale_runtime"));
+    assert_eq!(m.dispatch(start("old-runtime", 1)), Err("request_conflict"));
+    assert_eq!(m.dispatch(start("old-snapshot", 0)), Err("stale_revision"));
+    let mut stale = start("old-config", 1);
+    if let Command::Start(s) = &mut stale.command {
+        s.expected_config_revision = 5;
+    }
+    assert_eq!(m.dispatch(stale), Err("config_conflict"));
+    assert_eq!(m.dispatch(start("../bad", 1)), Err("invalid_request"));
+    assert_eq!(m.dispatch(stop("B", "missing")), Err("job_not_found"));
+    assert_eq!(m.status().revision, 1);
+    let reply = m.dispatch(start("A", 1)).unwrap();
+    assert_eq!(m.dispatch(start("A", 1)), Ok(reply));
+    assert_eq!(m.dispatch(start("A", 2)), Err("request_conflict"));
+    assert_eq!(m.dispatch(stop("A", "job")), Err("request_conflict"));
+    assert_eq!(m.dispatch(start("C", 1)), Err("busy"));
+    assert_eq!(m.dispatch(start("C", 2)), Err("request_conflict"));
+    assert_eq!(m.revision, 2);
+    assert_eq!(fs::read_dir(f.dir.path()).unwrap().count(), 1);
+    assert!(matches!(m.poll(), Ok(Some(Action::Launch(..)))));
+    assert_eq!(m.poll(), Ok(None));
+}
+
+#[test]
+fn s01_single_writer_serializes_two_clients() {
+    let f = Fixture::new();
+    let shared = std::sync::Mutex::new(f.manager);
+    let barrier = std::sync::Barrier::new(2);
+    let replies = std::thread::scope(|scope| {
+        let clients = ["A", "B"].map(|id| {
+            scope.spawn({
+                let shared = &shared;
+                let barrier = &barrier;
+                move || {
+                    barrier.wait();
+                    shared.lock().unwrap().dispatch(start(id, 1))
+                }
+            })
+        });
+        clients.map(|c| c.join().unwrap())
+    });
+    assert_eq!(replies.iter().filter(|r| r.is_ok()).count(), 1);
+    assert_eq!(replies.iter().filter(|r| **r == Err("busy")).count(), 1);
+    assert_eq!(fs::read_dir(f.dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn s02_cancel_before_launch_is_terminal_without_effect() {
+    let mut f = Fixture::new();
+    let id = f.begin("A");
+    let req = stop("B", &id);
+    let ack = f.manager.dispatch(req.clone()).unwrap();
+    assert_eq!(f.manager.dispatch(req), Ok(ack));
+    assert_eq!(f.manager.poll(), Ok(None));
+    let outcome = f.manager.get_result(&id).unwrap().unwrap();
+    assert_eq!(outcome.outcome, Outcome::Cancelled);
+    assert!(outcome.session_id.is_none());
+    assert_eq!(f.read(&id, "json")["result"]["outcome"], "Cancelled");
+    assert_eq!(f.manager.status().recording_state, R::Idle);
+    assert_eq!(f.manager.dispatch(start("stale", 1)), Err("stale_revision"));
+}
+
+#[test]
+fn s02_late_progress_cannot_revive_stopped_job_or_touch_next_job() {
+    let mut f = Fixture::new();
+    let a = f.launch("A");
+    let stop_a = stop("B", &a.job_id);
+    let receipt = f.manager.dispatch(stop_a.clone()).unwrap();
+    assert_eq!(f.manager.observe(&a, Signal::Progress), Err("stale_event"));
+    assert_eq!(f.manager.status().recording_state, R::Stopping);
+    assert_eq!(f.read(&a.job_id, "json")["stopRequested"], true);
+    assert_eq!(f.manager.poll().unwrap(), Some(Action::Stop(a.clone())));
+    assert_eq!(f.manager.dispatch(stop_a.clone()), Ok(receipt.clone()));
+    assert!(f.manager.dispatch(stop("B2", &a.job_id)).is_ok());
+    assert_eq!(f.manager.poll(), Ok(None));
+    f.manager.observe(&a, Signal::ConfirmedNotStarted).unwrap();
+    let b = f.launch("C");
+    let revision = f.manager.revision;
+    assert_eq!(f.manager.dispatch(stop_a), Ok(receipt));
+    assert!(
+        matches!(f.manager.dispatch(stop("B3",&a.job_id)),Ok(Reply::Completed(r)) if r.outcome==Outcome::Cancelled)
+    );
+    for signal in [
+        Signal::Progress,
+        Signal::ConfirmedEnded,
+        Signal::Disconnected,
+        Signal::ConfirmedNotStarted,
+    ] {
+        assert_eq!(f.manager.observe(&a, signal), Err("stale_event"));
+    }
+    let wrong = Binding {
+        job_id: b.job_id.clone(),
+        session_id: a.session_id,
+    };
+    assert_eq!(
+        f.manager.observe(&wrong, Signal::Progress),
+        Err("stale_event")
+    );
+    assert_eq!(f.manager.revision, revision);
+    f.manager.observe(&b, Signal::Progress).unwrap();
+    assert_eq!(f.manager.status().recording_state, R::Recording);
+}
+
+#[test]
+fn s02_start_timeout_bounds_probes_and_blocks_until_identity_confirmed() {
+    let mut f = Fixture::new();
+    let a = f.launch("A");
+    f.tick(9999);
+    assert_eq!(f.manager.poll(), Ok(None));
+    f.tick(1);
+    assert_eq!(f.manager.poll().unwrap(), Some(Action::Probe(a.clone())));
+    let s = f.manager.status();
+    assert_eq!(
+        (
+            s.runtime_state,
+            s.engine_state,
+            s.recording_state,
+            s.can_start
+        ),
+        (State::Ready, EngineState::Disconnected, R::Unknown, false)
+    );
+    assert_eq!(
+        f.manager.dispatch(start("B", s.revision)),
+        Err("state_unknown")
+    );
+    f.manager.dispatch(stop("stop", &a.job_id)).unwrap();
+    assert_eq!(f.manager.observe(&a, Signal::Progress), Err("stale_event"));
+    for delay in [1000, 2000, 4000] {
+        f.tick(delay - 1);
+        assert_eq!(f.manager.poll(), Ok(None));
+        f.tick(1);
+        assert_eq!(f.manager.poll().unwrap(), Some(Action::Probe(a.clone())));
+    }
+    for delay in [1, 2999, 50_000] {
+        f.tick(delay);
+        assert_eq!(f.manager.poll(), Ok(None));
+    }
+    assert_eq!(f.manager.status().recording_state, R::Unknown);
+    f.manager.observe(&a, Signal::ConfirmedRunning).unwrap();
+    assert_eq!(f.manager.status().recording_state, R::Stopping);
+    assert_eq!(f.manager.poll().unwrap(), Some(Action::Stop(a.clone())));
+    f.tick(15_000);
+    assert_eq!(f.manager.poll().unwrap(), Some(Action::Probe(a.clone())));
+    f.manager.observe(&a, Signal::ConfirmedEnded).unwrap();
+    assert_eq!(f.manager.status().recording_state, R::Verifying);
+    f.tick(30_000);
+    f.manager.poll().unwrap();
+    assert_eq!(
+        f.manager.get_result(&a.job_id).unwrap().unwrap().outcome,
+        Outcome::Unverified
+    );
+}
+
+#[test]
+fn snapshot_freezes_config_clock_and_reports_result_only_after_commit() {
+    let mut f = Fixture::new();
+    let id = f.begin("A");
+    let original = f.read(&id, "json");
+    assert_eq!(original["stage"], "Accepted");
+    assert_eq!(
+        original["acceptedCommands"][0]["body"]["expectedRevision"],
+        1
+    );
+    assert_eq!(original["sequence"], 1);
+    assert_eq!(f.manager.get_result(&id), Ok(None));
+    assert_eq!(f.manager.close(), Err("busy"));
+    f.manager.config.as_mut().unwrap().config_revision = 2;
+    let Some(Action::Launch(a, cfg)) = f.manager.poll().unwrap() else {
+        panic!()
+    };
+    assert_eq!(cfg.config_revision, 1);
+    assert_eq!(f.read(&id, "json")["stage"], "LaunchIntent");
+    assert_eq!(f.read(&id, "previous"), original);
+    let s = f.manager.status();
+    assert_eq!(s.recording_state, R::Starting);
+    assert_eq!(s.config_revision, Some(2));
+    assert_eq!(s.active_job.unwrap().config_revision, 1);
+    let a = f.manager.bind_session(&a.job_id, "native-1").unwrap();
+    f.tick(100);
+    f.manager.observe(&a, Signal::Progress).unwrap();
+    f.tick(50);
+    f.manager.observe(&a, Signal::SourceLost).unwrap();
+    assert_eq!(f.manager.status().engine_state, EngineState::Recovering);
+    f.tick(500);
+    f.manager.observe(&a, Signal::Progress).unwrap();
+    assert_eq!(f.manager.status().active_job.unwrap().elapsed_ms, Some(550));
+    f.manager.dispatch(stop("B", &id)).unwrap();
+    f.manager.poll().unwrap();
+    for sig in [Signal::Draining, Signal::Finalizing] {
+        f.manager.observe(&a, sig).unwrap();
+    }
+    assert_eq!(
+        f.manager.observe(&a, Signal::ConfirmedEnded).unwrap(),
+        Some(Action::Verify(a.clone()))
+    );
+    f.tick(100);
+    assert_eq!(f.manager.status().active_job.unwrap().elapsed_ms, Some(550));
+    assert!(f.manager.status().last_result_job_id.is_none());
+    f.manager
+        .observe(&a, Signal::VerificationUnavailable)
+        .unwrap();
+    let s = f.manager.status();
+    assert_eq!(s.last_result_job_id.as_deref(), Some(id.as_str()));
+    assert!(s.can_start);
+    assert_eq!(s.recording_state, R::Idle);
+    let final_row = f.read(&id, "json");
+    assert_eq!(final_row["stage"], "Completed");
+    assert_eq!(final_row["result"]["outcome"], "Unverified");
+    assert_eq!(
+        final_row["result"],
+        serde_json::to_value(f.manager.get_result(&id).unwrap()).unwrap()
+    );
+    assert_eq!(final_row["acceptedCommands"][1]["body"]["jobId"], id);
+    assert_eq!(f.read(&id, "previous")["stage"], "Verifying");
+}
+
+#[test]
+fn broken_journal_blocks_acknowledgement_launch_and_result() {
+    let mut f = Fixture::new();
+    let job = f.begin("A");
+    let path = f.dir.path().join(format!("{job}.json"));
+    fs::write(&path, b"interrupted").unwrap();
+    assert_eq!(f.manager.poll(), Err("journal_conflict"));
+    assert_eq!(f.manager.status().runtime_state, State::Degraded);
+    assert_eq!(f.manager.status().recording_state, R::Preparing);
+    assert_eq!(fs::read(path).unwrap(), b"interrupted");
+
+    let mut f = Fixture::new();
+    let a = f.launch("A");
+    f.manager.observe(&a, Signal::Progress).unwrap();
+    f.manager.observe(&a, Signal::ConfirmedEnded).unwrap();
+    fs::write(
+        f.dir.path().join(format!("{}.json", a.job_id)),
+        b"interrupted",
+    )
+    .unwrap();
+    assert_eq!(
+        f.manager.observe(&a, Signal::InvalidMedia),
+        Err("journal_conflict")
+    );
+    assert!(f.manager.status().last_result_job_id.is_none());
+    assert_eq!(f.manager.get_result(&a.job_id), Ok(None));
+    assert!(!f.manager.status().can_start);
+
+    let mut f = Fixture::new();
+    fs::remove_dir(f.dir.path()).unwrap();
+    assert_eq!(
+        f.manager.dispatch(start("A", 1)),
+        Err("journal_unavailable")
+    );
+    assert_eq!(f.manager.poll(), Ok(None));
+    assert!(!f.manager.status().can_start);
+}
+
+#[test]
+fn failed_journal_does_not_prevent_a_targeted_emergency_stop() {
+    let mut f = Fixture::new();
+    let a = f.launch("A");
+    f.manager.observe(&a, Signal::Progress).unwrap();
+    fs::write(f.dir.path().join(format!("{}.json", a.job_id)), b"damaged").unwrap();
+    assert_eq!(
+        f.manager.dispatch(stop("B", &a.job_id)),
+        Err("journal_conflict")
+    );
+    assert_eq!(f.manager.poll(), Ok(Some(Action::Stop(a))));
+    assert_eq!(f.manager.poll(), Ok(None));
+    assert!(!f.manager.status().can_start);
+}
+
+#[test]
+fn cache_eviction_retains_original_start_and_stop() {
+    let mut f = Fixture::new();
+    let id = f.begin("first");
+    f.manager.dispatch(stop("stop", &id)).unwrap();
+    for i in 0..CACHE_LIMIT + 1 {
+        f.manager.dispatch(stop(&format!("other{i}"), &id)).unwrap();
+    }
+    let expected = Ok(Reply::Accepted { job_id: id.clone() });
+    assert_eq!(f.manager.dispatch(start("first", 1)), expected);
+    assert_eq!(f.manager.dispatch(stop("stop", &id)), expected);
+    assert_eq!(f.manager.receipts.len(), CACHE_LIMIT);
+    assert!(f.manager.active.is_none());
+}
+
+#[test]
+fn s02_callback_cannot_beat_expired_deadline_between_polls() {
+    let mut f = Fixture::new();
+    let binding = f.launch("A");
+    f.tick(START_MS);
+    assert_eq!(
+        f.manager.observe(&binding, Signal::Progress),
+        Err("stale_event")
+    );
+    assert_eq!(f.manager.status().recording_state, R::Unknown);
+    assert_eq!(
+        f.manager.poll().unwrap(),
+        Some(Action::Probe(binding.clone()))
+    );
+    f.manager
+        .observe(&binding, Signal::ConfirmedNotStarted)
+        .unwrap();
+    let result = f.manager.get_result(&binding.job_id).unwrap().unwrap();
+    assert_eq!(result.outcome, Outcome::Failed);
+    assert!(result.outputs.is_empty());
+}
+
+#[test]
+fn disconnect_preserves_identity_and_requires_explicit_reconciliation() {
+    let mut f = Fixture::new();
+    let b = f.launch("A");
+    f.manager.observe(&b, Signal::Progress).unwrap();
+    f.tick(600);
+    let original = f.manager.status().active_job.unwrap();
+    f.manager.observe(&b, Signal::Disconnected).unwrap();
+    f.tick(1000);
+    assert_eq!(f.manager.status().active_job.unwrap().elapsed_ms, None);
+    assert_eq!(f.manager.observe(&b, Signal::Progress), Err("stale_event"));
+    assert_eq!(
+        f.manager.observe(&b, Signal::ConfirmedNotStarted),
+        Err("stale_event")
+    );
+    f.manager.observe(&b, Signal::ConfirmedRunning).unwrap();
+    let resumed = f.manager.status().active_job.unwrap();
+    assert_eq!(original.started_at, resumed.started_at);
+    assert_eq!(original.session_id, resumed.session_id);
+    assert_eq!(resumed.elapsed_ms, Some(1600));
+    f.manager.observe(&b, Signal::ConfirmedEnded).unwrap();
+    f.manager.observe(&b, Signal::InvalidMedia).unwrap();
+    assert_eq!(
+        f.manager.get_result(&b.job_id).unwrap().unwrap().outcome,
+        Outcome::Failed
+    );
+    assert_eq!(
+        f.manager.observe(&b, Signal::ConfirmedEnded),
+        Err("stale_event")
+    );
+}
+
+#[test]
+fn production_runtime_never_offers_an_unwired_engine() {
+    let mut f = Fixture::new();
+    f.manager.nvenc_state = EngineState::Unavailable;
+    assert_eq!(f.manager.dispatch(start("A", 1)), Err("engine_unavailable"));
+    assert_eq!(f.manager.poll().unwrap(), None);
+    assert_eq!(fs::read_dir(f.dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn p6_adapter_owns_session_and_stop_survives_late_ack() {
+    let mut f = Fixture::new();
+    let id = f.begin("start");
+    let Some(Action::Launch(pending, config)) = f.manager.poll().unwrap() else {
+        panic!()
+    };
+    assert_eq!(config.encoder.as_deref(), Some("nvenc"));
+    assert!(pending.session_id.is_none());
+    assert_eq!(
+        f.manager.observe(&pending, Signal::Progress),
+        Err("stale_event")
+    );
+    assert_eq!(
+        f.manager.bind_session("other", "native"),
+        Err("stale_event")
+    );
+    f.manager.dispatch(stop("stop", &id)).unwrap();
+    assert_eq!(
+        f.manager.poll().unwrap(),
+        Some(Action::Stop(pending.clone()))
+    );
+    let bound = f.manager.bind_session(&id, "native").unwrap();
+    let revision = f.manager.status().revision;
+    assert_eq!(f.manager.bind_session(&id, "native").unwrap(), bound);
+    assert_eq!(
+        f.manager.bind_session(&id, "other"),
+        Err("session_conflict")
+    );
+    assert_eq!(f.manager.status().revision, revision);
+    assert_eq!(
+        f.manager.observe(&pending, Signal::ConfirmedNotStarted),
+        Err("stale_event")
+    );
+    assert_eq!(f.manager.poll().unwrap(), Some(Action::Stop(bound.clone())));
+    f.manager.observe(&bound, Signal::ConfirmedEnded).unwrap();
+    f.manager
+        .observe(&bound, Signal::VerificationUnavailable)
+        .unwrap();
+    let result = f.manager.get_result(&id).unwrap().unwrap();
+    assert_eq!(result.session_id.as_deref(), Some("native"));
+    assert_eq!(result.encoder.as_deref(), Some("nvenc"));
+    assert_eq!(result.outcome, Outcome::Unverified);
+}
+
+#[test]
+fn p6_ready_nvenc_cannot_start_legacy_job() {
+    let mut f = Fixture::new();
+    f.manager.config = Some(Config {
+        engine_id: "ffmpeg".into(),
+        profile: "marker-30".into(),
+        encoder: None,
+        ..Config::default()
+    });
+    assert!(!f.manager.status().can_start);
+    assert_eq!(f.manager.dispatch(start("a", 1)), Err("engine_unavailable"));
+    assert_eq!(f.manager.poll().unwrap(), None);
+}
+
+#[test]
+fn p12_result_requires_matching_binding_and_full_decode() {
+    let mut f = Fixture::new();
+    let key = f.launch("p12-start");
+    assert_eq!(
+        f.manager.adapter_verified(&key, 60, 60, 20_000_000, 0),
+        Err("stale_event")
+    );
+    f.manager.observe(&key, Signal::Progress).unwrap();
+    f.manager.observe(&key, Signal::ConfirmedEnded).unwrap();
+    let wrong = Binding {
+        job_id: key.job_id.clone(),
+        session_id: Some("foreign".into()),
+    };
+    assert_eq!(
+        f.manager.adapter_verified(&wrong, 60, 60, 20_000_000, 0),
+        Err("stale_event")
+    );
+    assert_eq!(
+        f.manager.adapter_verified(&key, 60, 59, 20_000_000, 0),
+        Err("invalid_media")
+    );
+    assert_eq!(
+        f.manager.adapter_verified(&key, 60, 60, 20_000_000, 1),
+        Err("invalid_media")
+    );
+    assert!(f.manager.get_result(&key.job_id).unwrap().is_none());
+    f.manager
+        .adapter_verified(&key, 60, 60, 19_999_999, 0)
+        .unwrap();
+    let result = f.manager.get_result(&key.job_id).unwrap().unwrap();
+    assert_eq!(result.outcome, Outcome::Saved);
+    assert_eq!(result.source, "Synthetic");
+    assert_eq!(result.verification.level, VerificationLevel::FullDecode);
+    assert_eq!(
+        f.read(&key.job_id, "json")["result"]["verification"]["decodedFrames"],
+        60
+    );
+}
+
+#[test]
+fn p12_failure_never_publishes_and_stale_completion_is_rejected() {
+    let mut f = Fixture::new();
+    let key = f.launch("p12-fail");
+    f.manager
+        .adapter_terminal(&key, false, "worker_disconnected")
+        .unwrap();
+    let result = f.manager.get_result(&key.job_id).unwrap().unwrap();
+    assert_eq!(result.outcome, Outcome::Failed);
+    assert!(result.outputs.is_empty());
+    assert_eq!(
+        f.manager.adapter_verified(&key, 60, 60, 20_000_000, 0),
+        Err("stale_event")
+    );
+}

@@ -107,7 +107,7 @@ test('Overlay Settings is an actual native child route with slider exclusively i
     const parent=bundle.slice(parentStart,bundle.indexOf('dependencies:[',parentStart));
     assert.ok(parent.includes('i.j41(14,"nv-item-button",22)'));
     assert.ok(parent.includes('Rt.onOverlaySettingsClicked()'));
-    assert.ok(parent.includes('"chevron",!0)("tvRightIconExtraPadding",!1))}'));
+    assert.ok(parent.includes('"chevron",!0)("tvRightIconExtraPadding",!1),i.R7$()'));
     assert.ok(!parent.includes('nv-hig-slider'),'parent must not render a slider');
     assert.ok(bundle.includes('{path:"overlay-settings",component:NextOverlaySettingsPage,data:{level:2}}'));
     const pageStart=bundle.indexOf('let NextOverlaySettingsPage=');
@@ -122,7 +122,7 @@ test('Overlay Settings is an actual native child route with slider exclusively i
         bar(title){this.title=title;}
         ngOnInit(){this.initialized=true;}
     }
-    const context={r:NativeSettingsBase,i:{rXU:v=>v,VBU:v=>v,Vt3:()=>{},SKi:{}},f:{jby:{settings:'Settings'}},l:{},n:{},a:{},c:{},m:{},s:()=>({t:'native-slider'}),window:{setTimeout:f=>f(),cefQuery:opts=>{const req=JSON.parse(opts.request);requests.push(req);opts.onSuccess(JSON.stringify({fps:req.fps??120}));}}};
+    const context={r:NativeSettingsBase,i:{rXU:v=>v,VBU:v=>v,Vt3:()=>{},SKi:{}},f:{jby:{settings:'Settings'}},l:{},n:{},a:{},c:{},m:{},s:()=>({t:'native-slider'}),window:{setTimeout:f=>f(),cefQuery:opts=>{const req=JSON.parse(opts.request);requests.push(req);opts.onSuccess(JSON.stringify(req.command.includes("HOOK_FPS")?{fps:req.fps??60,scope:"hook",active:false,effectiveFps:req.fps??60}:{fps:req.fps??120}));}}};
     const child=vm.runInNewContext(page+'globalThis.Page=NextOverlaySettingsPage;Page',context);
     const nav={navigate:(...args)=>navigations.push(args)};
     const receiver=new child(nav,{parent:{}},{},{get:()=>({run:f=>f()})});
@@ -133,13 +133,15 @@ test('Overlay Settings is an actual native child route with slider exclusively i
     assert.equal(requests[0].command,'QUERY_OSC_GET_FPS');
     receiver.onOverlayFpsChange(175);
     assert.equal(receiver.overlayFps,175);
-    assert.equal(requests[1].command,'QUERY_OSC_SET_FPS');
+    assert.equal(requests[1].command,'QUERY_OSC_GET_HOOK_FPS');
+    assert.equal(requests[2].command,'QUERY_OSC_SET_FPS');
+    assert.equal(receiver.hookFps,60);receiver.onHookFpsChange(180);assert.equal(receiver.hookFps,180);assert.equal(requests[3].command,'QUERY_OSC_SET_HOOK_FPS');assert.equal(receiver.overlayFps,175);
     receiver.onBackClicked();
     assert.equal(navigations[0][0][0],'../settings/settings');
     const click=bundle.match(/onOverlaySettingsClicked\(\)\{return this\.navigationService\.navigate\(\["\.\.\/settings\/overlay-settings"\].*?\)\}/)?.[0];
     assert.ok(click,'parent navigation method is present');
-    assert.equal(child.ɵcmp.decls,8);
-    assert.equal(child.ɵcmp.vars,8);
+    assert.equal(child.ɵcmp.decls,16);
+    assert.equal(child.ɵcmp.vars,16);
     const hostLayout='[_nghost-%COMP%]{flex:1;position:absolute;width:100%;height:100%;box-sizing:border-box}';
     const vendor=fs.readFileSync(path.join(vendorDir,manifest.vendorFile),'utf8');
     const audioAt=vendor.indexOf('selectors:[["igo-audio"]]');

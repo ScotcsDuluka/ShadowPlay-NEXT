@@ -183,8 +183,10 @@ static void ApplyPresentationVisibility() {
         g_ui_open_snapshot.load(std::memory_order_acquire) ||
         OscPassiveVisualDemand();
     const bool showDesktopHost =
+        g_remote_overlay_enabled.load(std::memory_order_acquire) &&
         (g_cfg.windowed ? nativeContentVisible : hasPixels) && !hookPresentation;
     if (!showDesktopHost) {
+        OscCloseNativeGallery();
         if (IsWindowVisible(g_hwnd))
             ShowWindow(g_hwnd, SW_HIDE);
     } else {

@@ -1,0 +1,7 @@
+[workspace]
+resolver = "3"
+members = ["crates/audio", "crates/video", "crates/session", "crates/media", "crates/control"]
+
+[workspace.package]
+edition = "2024"
+publish = false

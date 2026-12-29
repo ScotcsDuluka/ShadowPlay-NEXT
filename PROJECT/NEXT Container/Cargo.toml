@@ -9,6 +9,7 @@ default = ["duluka-community"]
 duluka-community = ["next-account/community"]
 
 [dependencies]
+next-capture = { path = "../NEXT Capture" }
 next-account = { path = "../NEXT Account", default-features = false }
 base64 = "0.22"
 serde_json = "1"

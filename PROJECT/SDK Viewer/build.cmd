@@ -22,4 +22,7 @@ cl /nologo /std:c++17 /O2 /W4 /MT /EHsc /utf-8 tests\sample.cpp /Fo"%OUT%\sample
 "%OUT%\sdk-test.exe" || exit /b 5
 cl /nologo /std:c++17 /O2 /W4 /MT /EHsc /utf-8 src\presentmon.cpp /Fo"%OUT%\presentmon.obj" /Fe"%OUT%\sdk-presentmon.exe" || exit /b 6
 "%OUT%\sdk-presentmon.exe" --self-test || exit /b 7
+cl /nologo /std:c++17 /O2 /W4 /MT /EHsc /utf-8 /LD src\next_hardware.cpp /Fo"%OUT%\hardware.obj" /Fe"%OUT%\NEXT Hardware.dll" /link /IMPLIB:"%OUT%\hardware.lib" || exit /b 8
+cl /nologo /std:c++17 /O2 /W4 /MT /EHsc /utf-8 tests\hardware.cpp /Fo"%OUT%\hardware-test.obj" /Fe"%OUT%\hardware-test.exe" || exit /b 9
+"%OUT%\hardware-test.exe" "%OUT%\NEXT Hardware.dll" || exit /b 10
 popd

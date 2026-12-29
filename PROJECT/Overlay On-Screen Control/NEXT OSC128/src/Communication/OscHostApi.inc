@@ -95,6 +95,7 @@ static std::string OscFpsStateOnUi() {
     auto data = CefDictionaryValue::Create();
     data->SetInt("fps", g_desktop_fps_limit.load(std::memory_order_acquire));
     data->SetInt("effectiveFps", OscEffectiveDesktopFps());
+    data->SetInt("monitorRefreshHz",g_desktop_monitor_refresh.load(std::memory_order_acquire));
     data->SetInt("cefFps", g_browser->GetHost()->GetWindowlessFrameRate());
     data->SetInt("min", osc::DesktopFpsMin);
     data->SetInt("max", osc::DesktopFpsMax);
@@ -109,9 +110,19 @@ static std::string OscFpsStateOnUi() {
 // 240 is strictly opt-in for the patched accelerated CEF via flag file,
 // for max-responsiveness testing with [oscperf] publish_n/publish_us visible.
 static int OscHookCefFps(bool acceleratedSharedTexture) {
-    const int requested = acceleratedSharedTexture && HasFlag(L"hook-cef-240.test.flag")
-        ? osc::CefHookFps(true) : 60;
-    return requested;
+    return osc::CefHookFps(g_hook_fps_limit.load(std::memory_order_acquire), acceleratedSharedTexture);
+}
+static std::string OscHookFpsStateOnUi() {
+    CEF_REQUIRE_UI_THREAD();
+    if(!g_browser||!g_browser->GetHost())return OscFpsError("OSC browser is not ready");
+    auto data=CefDictionaryValue::Create();
+    data->SetInt("fps",g_hook_fps_limit.load(std::memory_order_acquire));
+    const bool shared=g_render_state.load(std::memory_order_acquire)==OscRmGpuShared;
+    data->SetInt("effectiveFps",OscHookCefFps(shared));
+    data->SetInt("min",osc::HookFpsMin);data->SetInt("max",osc::HookFpsMax);
+    data->SetBool("active",g_game_focused.load(std::memory_order_acquire)||osc::next_frame_publisher::OwnedLaneActive());
+    data->SetString("scope","hook");
+    auto value=CefValue::Create();value->SetDictionary(data);return CefWriteJSON(value,JSON_WRITER_DEFAULT).ToString();
 }
 
 static void OscApplyCefFpsOnUi() {
@@ -120,10 +131,11 @@ static void OscApplyCefFpsOnUi() {
         const bool shared =
             g_render_state.load(std::memory_order_acquire) == OscRmGpuShared;
         const bool nativeWindowed = g_cfg.windowed;
+        const bool hookActive=g_game_focused.load(std::memory_order_acquire)||osc::next_frame_publisher::OwnedLaneActive();
         const int cefFps = nativeWindowed
-            ? (g_game_focused.load(std::memory_order_acquire)
+            ? (hookActive
                 ? OscHookCefFps(shared) : 0)
-            : (g_game_focused.load(std::memory_order_acquire)
+            : (hookActive
                 ? OscHookCefFps(shared)
                 : osc::CefDesktopFps(OscEffectiveDesktopFps(), shared));
         g_browser->GetHost()->SetWindowlessFrameRate(cefFps);
@@ -139,14 +151,19 @@ public:
 class OscFpsSavedTask : public CefTask {
 public:
     OscFpsSavedTask(int fps, bool saved, const std::string& error,
-        const std::function<void(const std::string&)>& reply)
-        : fps_(fps), saved_(saved), error_(error), reply_(reply) {}
+        const std::function<void(const std::string&)>& reply, bool hook=false)
+        : fps_(fps), saved_(saved), error_(error), reply_(reply), hook_(hook) {}
     void Execute() override {
         CEF_REQUIRE_UI_THREAD();
         g_config_save_pending.store(false, std::memory_order_release);
         if (!saved_) {
             reply_(OscFpsError(error_));
             return;
+        }
+        if(hook_){
+            g_cfg.hook_max_fps=fps_;g_hook_fps_limit.store(fps_,std::memory_order_release);
+            osc::next_frame_publisher::SetOwnedLaneFpsLimit(fps_);OscApplyCefFpsOnUi();
+            Log("[fps-limit] saved Hook limit="+std::to_string(fps_));reply_(OscHookFpsStateOnUi());return;
         }
         g_cfg.max_fps = fps_;
         g_desktop_fps_limit.store(fps_, std::memory_order_release);
@@ -166,14 +183,15 @@ private:
     bool saved_;
     std::string error_;
     std::function<void(const std::string&)> reply_;
+    bool hook_;
     IMPLEMENT_REFCOUNTING(OscFpsSavedTask);
 };
 
 class OscSaveFpsTask : public CefTask {
 public:
     OscSaveFpsTask(const std::wstring& path, int fps,
-        const std::function<void(const std::string&)>& reply)
-        : path_(path), fps_(fps), reply_(reply) {}
+        const std::function<void(const std::string&)>& reply, bool hook=false)
+        : path_(path), fps_(fps), reply_(reply), hook_(hook) {}
     void Execute() override {
         std::string contents, error;
         bool saved = false;
@@ -184,11 +202,12 @@ public:
             } else {
                 auto config = value->GetDictionary();
                 auto window = config->GetDictionary("window");
-                bool updatedFps = window ? window->SetInt("maxFps", fps_) :
-                    config->SetInt("maxFps", fps_);
+                const char* key=hook_?"hookMaxFps":"maxFps";
+                bool updatedFps = window ? window->SetInt(key, fps_) :
+                    config->SetInt(key, fps_);
                 // Synchronize a legacy duplicate without relying on JSON key order.
-                if (window && config->HasKey("maxFps"))
-                    updatedFps = config->SetInt("maxFps", fps_) && updatedFps;
+                if (window && config->HasKey(key))
+                    updatedFps = config->SetInt(key, fps_) && updatedFps;
                 if (!updatedFps) {
                     error = "Cannot update maxFps in OSC config";
                 } else {
@@ -198,7 +217,7 @@ public:
                 }
             }
         }
-        if (!CefPostTask(TID_UI, new OscFpsSavedTask(fps_, saved, error, reply_))) {
+        if (!CefPostTask(TID_UI, new OscFpsSavedTask(fps_, saved, error, reply_,hook_))) {
             g_config_save_pending.store(false, std::memory_order_release);
             reply_(OscFpsError("Cannot apply FPS setting: CEF UI is unavailable"));
         }
@@ -207,6 +226,7 @@ private:
     std::wstring path_;
     int fps_;
     std::function<void(const std::string&)> reply_;
+    bool hook_;
     IMPLEMENT_REFCOUNTING(OscSaveFpsTask);
 };
 
@@ -220,6 +240,18 @@ static void OscHandleFpsQueryOnUi(const std::string& req,
     }
     auto request = value->GetDictionary();
     const auto command = request->GetString("command").ToString();
+    if(command=="QUERY_OSC_GET_HOOK_FPS"){reply(OscHookFpsStateOnUi());return;}
+    if(command=="QUERY_OSC_SET_HOOK_FPS"){
+        const auto type=request->GetType("fps");
+        const double fps=type==VTYPE_INT?request->GetInt("fps"):type==VTYPE_DOUBLE?request->GetDouble("fps"):0;
+        if(!osc::IsValidHookFps(fps)){reply(OscFpsError("Hook FPS must be an integer from 60 to 240"));return;}
+        if(!g_browser||!g_browser->GetHost()){reply(OscFpsError("OSC browser is not ready"));return;}
+        if(g_config_save_pending.exchange(true,std::memory_order_acq_rel)){reply(OscFpsError("Another OSC setting is already being saved"));return;}
+        if(!CefPostTask(TID_FILE_USER_BLOCKING,new OscSaveFpsTask(g_osc_config_path,static_cast<int>(fps),reply,true))){
+            g_config_save_pending.store(false,std::memory_order_release);reply(OscFpsError("Cannot schedule Hook FPS config save"));
+        }
+        return;
+    }
     if (command == "QUERY_OSC_GET_FPS") {
         reply(OscFpsStateOnUi());
         return;
@@ -643,6 +675,7 @@ static void HandleOscQuery(const std::string& req, bool persistent,
         Log(std::string("[cefQuery] ") + cmd + (persistent ? " (persistent)" : ""));
 
     if (cmd == "QUERY_OSC_GET_FPS" || cmd == "QUERY_OSC_SET_FPS" ||
+        cmd == "QUERY_OSC_GET_HOOK_FPS" || cmd == "QUERY_OSC_SET_HOOK_FPS" ||
         cmd == "QUERY_OSC_GET_RENDERERS" || cmd == "QUERY_OSC_SET_RENDERERS" ||
         cmd == "QUERY_OSC_GET_HOOK_TRANSPORT" || cmd == "QUERY_OSC_SET_HOOK_TRANSPORT") {
         OscHandleFpsQuery(req, reply);
@@ -850,6 +883,7 @@ static void HandleOscQuery(const std::string& req, bool persistent,
     }
 
     if (cmd == "QUERY_WIN_CLOSE_OSC") {
+        OscCloseNativeGallery();
         // แบบของแท้: หน้าเพจเป็นเจ้าของ UI — ปิดเองทาง socket แล้ว
         {
             std::lock_guard<std::mutex> lock(g_ui_rects_mutex);
@@ -1146,6 +1180,17 @@ public:
         int64_t query_id, const CefString& request, bool persistent,
         CefRefPtr<Callback> callback) override {
         std::string req = request.ToString();
+        if(req.find("QUERY_OSC_NATIVE_GALLERY_PLAYER")!=std::string::npos){
+            auto data=CefParseJSON(req,JSON_PARSER_RFC);
+            if(data&&data->GetType()==VTYPE_DICTIONARY&&data->GetDictionary()->GetString("command")=="QUERY_OSC_NATIVE_GALLERY_PLAYER"){
+                const std::string url=frame?frame->GetURL().ToString():"";
+                if(!frame||!frame->IsMain()||!browser||!g_browser||browser->GetIdentifier()!=g_browser->GetIdentifier()||
+                   (url.rfind("http://127.0.0.1:59014/next-overlay/osc/",0)!=0&&url.rfind("http://localhost:59014/next-overlay/osc/",0)!=0)){
+                    callback->Failure(403,"native media requires the owned OSC main frame");return true;
+                }
+                callback->Success(OscHandleNativeGalleryQuery(data->GetDictionary()));return true;
+            }
+        }
         HandleOscQuery(req, persistent, [callback](const std::string& r) {
             auto t = new QueryReplyTask();
             t->cb = callback;

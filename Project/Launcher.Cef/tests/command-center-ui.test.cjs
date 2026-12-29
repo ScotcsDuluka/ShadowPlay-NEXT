@@ -183,10 +183,11 @@ test('status is descriptive, and Settings power and engine still use original co
   assert.equal(h.elements.systemHealth.textContent, 'systemPartial');
   h.elements.navSettings.click();
   h.elements.tglOverlay.click();
-  h.elements.lblWinform.click();
+  h.state.overlayEnabled=false;h.push(h.state);
+  h.elements.overlayUi.value='legacy';h.elements.overlayUi.dispatch('change');
   await Promise.resolve();
   assert.ok(h.calls.some(x => x.command === 'LAUNCHER_SET_OVERLAY'));
-  assert.ok(h.calls.some(x => x.command === 'LAUNCHER_SET_ENGINE_OVERLAY'));
+  assert.ok(h.calls.some(x => x.command === 'LAUNCHER_SET_OVERLAY_UI' && x.value==='legacy'));
 });
 
 test('CEF 73 sidebar focus is keyboard-only and narrow rows protect labels', () => {
@@ -202,7 +203,7 @@ test('CEF 73 sidebar focus is keyboard-only and narrow rows protect labels', () 
 test('all ID attributes unique: one bridge and one instance per native control', () => {
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(x => x[1]);
   assert.equal(new Set(ids).size, ids.length);
-  for (const id of ['btnOpenOverlay','tglOverlay','tglEngine','btnExit','bridgeState','launcherLanguage']) {
+  for (const id of ['btnOpenOverlay','tglOverlay','overlayUi','btnExit','bridgeState','launcherLanguage']) {
     assert.equal(ids.filter(x => x === id).length, 1);
   }
 });

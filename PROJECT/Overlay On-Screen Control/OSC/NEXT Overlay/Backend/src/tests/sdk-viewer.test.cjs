@@ -3,8 +3,8 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const src=fs.readFileSync(path.join(__dirname,'../Module/NativeUI/dev-playground.js'),'utf8');
-function setup(fetch){
-    const ctx={fetch,AbortController,setTimeout,clearTimeout,__CRIMSON_CONFIG__:{nativeUiPlayground:true}};
+function setup(fetch,extra={}){
+    const ctx={fetch,AbortController,setTimeout,clearTimeout,__CRIMSON_CONFIG__:{nativeUiPlayground:true},...extra};
     ctx.window=ctx;
     vm.runInNewContext(src,ctx);
     const request=(method,payload)=>JSON.stringify({command:'QUERY_IPC_EXTENSION_MESSAGE',module:'NvPerfMon',method,payload});
@@ -28,19 +28,70 @@ test('native GPU inventory and statistics use the same-origin Viewer with two GP
     const events=[];
     const id=ui.subscribe(s=>events.push(s));t.after(()=>ui.cancel(id));
     await ui.call('EnablePerfStatsNotification',{isEnable:true,intervalMS:1});
-    await wait(30);assert.deepEqual(events,[live]);assert.equal(calls,2);
+    await wait(30);assert.deepEqual(events,[{...live,ramUsedGiB:1}]);assert.equal(calls,2);
     ui.cancel(id);await wait(540);assert.equal(calls,2);
 });
-test('unavailable Viewer clears FPS and utilization, even after a good poll',async t=>{
+async function until(predicate,timeout=2500){
+    const limit=Date.now()+timeout;
+    while(!predicate()){
+        assert.ok(Date.now()<limit,'Timed out waiting for perf test event');
+        await wait(15);
+    }
+}
+test('one unavailable Viewer poll does not clear HUD; valid recovery has fresh values',async t=>{
+    let calls=0;
+    const ui=setup(async()=>{const n=++calls;return {ok:n!==2,json:async()=>n===1?live:{...live,fps:132}};});
+    const events=[];
+    const id=ui.subscribe(s=>events.push(s));t.after(()=>ui.cancel(id));
+    await ui.call('EnablePerfStatsNotification',{isEnable:true});
+    await until(()=>calls>=2);await wait(45);
+    assert.deepEqual(events,[{...live,ramUsedGiB:1}]);
+    await until(()=>events.length>=2);
+    assert.equal(events[1].fps,132);
+    assert.ok(events.every(s=>s.available));
+});
+test('sustained unavailable Viewer clears real values once at four-second expiry and recovers',async t=>{
+    let calls=0,now=100;
+    const ui=setup(async()=>{const n=++calls;return {ok:n===1||n>=4,json:async()=>n===1?live:{...live,fps:132}};},{performance:{now:()=>now}});
+    const events=[];
+    const id=ui.subscribe(s=>events.push(s));t.after(()=>ui.cancel(id));
+    await ui.call('EnablePerfStatsNotification',{isEnable:true});
+    await until(()=>events.length===1);
+    now+=4001;
+    await until(()=>events.length>=2);
+    assert.equal(events[0].fps,121);
+    assert.equal(events[1].available,false);assert.equal(events[1].fps,undefined);
+    assert.equal(events[1].gpusPerfStats[0].gpuUtil,undefined);
+    await until(()=>calls>=3);await wait(45);
+    assert.equal(events.length,2);
+    await until(()=>events.length>=3);
+    assert.equal(events[2].fps,132);
+});
+test('expiry clears the HUD even while a later Viewer fetch stalls',async t=>{
+    let calls=0;
+    const ui=setup(async()=>++calls===1?{ok:true,json:async()=>live}:new Promise(()=>{}));
+    const events=[];
+    const id=ui.subscribe(s=>events.push(s));t.after(()=>ui.cancel(id));
+    await ui.call('EnablePerfStatsNotification',{isEnable:true});
+    await until(()=>events.length===1);
+    await until(()=>events.length===2,5500);
+    assert.equal(calls,2);
+    assert.equal(events[1].available,false);
+    assert.equal(events[1].fps,undefined);
+});
+test('repeated Enable(true) is idempotent; disabling clears the transient sample grace',async t=>{
     let calls=0;
     const ui=setup(async()=>({ok:++calls===1,json:async()=>live}));
     const events=[];
     const id=ui.subscribe(s=>events.push(s));t.after(()=>ui.cancel(id));
     await ui.call('EnablePerfStatsNotification',{isEnable:true});
-    await wait(610);
-    assert.equal(events[0].fps,121);
-    assert.equal(events[1].available,false);assert.equal(events[1].fps,undefined);
-    assert.equal(events[1].gpusPerfStats[0].gpuUtil,undefined);
+    await until(()=>events.length===1);
+    await ui.call('EnablePerfStatsNotification',{isEnable:true});
+    await wait(30);assert.equal(calls,1);
+    await ui.call('EnablePerfStatsNotification',{isEnable:false});
+    await ui.call('EnablePerfStatsNotification',{isEnable:true});
+    await until(()=>events.length===2);
+    assert.equal(events[1].available,false);
 });
 test('in-flight sample cannot post to a disabled subscription',async t=>{
     let resolve;
@@ -50,4 +101,11 @@ test('in-flight sample cannot post to a disabled subscription',async t=>{
     await ui.call('EnablePerfStatsNotification',{isEnable:false});
     resolve({ok:true,json:async()=>live});await wait(30);
     assert.deepEqual(events,[]);
+});
+
+test('system RAM uses the same binary GB and one-decimal rounding as Task Manager without mutating the source sample',async t=>{
+    const data={...live,ramUsedMiB:12350.36};const ui=setup(async()=>({ok:true,json:async()=>data}));const events=[];
+    const id=ui.subscribe(s=>events.push(s));t.after(()=>ui.cancel(id));
+    await ui.call('EnablePerfStatsNotification',{isEnable:true});await wait(35);
+    assert.equal(events[0].ramUsedGiB,12.1);assert.equal(events[0].ramUsedMiB,12350.36);assert.equal(data.ramUsedGiB,undefined);
 });

@@ -21,10 +21,12 @@ namespace {
 const wchar_t* kContainerUser = L"NEXT Container User";
 const wchar_t* kOverlayBackend = L"NEXT Backend";
 const wchar_t* kOverlayHelper = L"NEXT Helper";
-const wchar_t* OscImage() { return L"NEXT OSC128"; }
+bool LegacyUi() { return launcherutil::ReadConfigString(L"Overlay",L"OverlayUi") == "legacy"; }
+const wchar_t* OscImage() { return LegacyUi() ? L"NEXT OSC" : L"NEXT OSC128"; }
 std::wstring RootP(const wchar_t* folder, const wchar_t* file);
 
 bool BackendRunning() {
+  if (LegacyUi()) return launcherutil::ProcessRunningFromPath(L"NEXT WBHelper",RootP(L"Overlay On-Screen Control\\NEXT WBHelper",L"NEXT WBHelper.exe")) && launcherutil::HttpGetLocal(59011,L"/Backend/v.1.0/health");
   // The independent Overlay Backend and Helper must both belong to this
   // product root and answer their own health endpoints.
   return launcherutil::ProcessRunningFromPath(
@@ -40,6 +42,7 @@ bool BackendRunning() {
 }
 
 std::wstring OscExePath() {
+  if (LegacyUi()) return RootP(L"Overlay On-Screen Control\\NEXT OSC73", L"NEXT OSC.exe");
   return RootP(L"Overlay On-Screen Control\\NEXT OSC128", L"NEXT OSC128.exe");
 }
 
@@ -139,7 +142,7 @@ std::string LauncherState::ToJson() const {
   o += ",\"lanes\":{\"container\":" + std::string(container ? "true" : "false") +
        ",\"webHelper\":" + std::string(web_helper ? "true" : "false") +
        ",\"cefOverlay\":" + std::string(cef_overlay ? "true" : "false") + "}";
-  o += ",\"overlayUi\":\"next\"";
+  o += ",\"overlayUi\":\"" + std::string(LegacyUi() ? "legacy" : "next") + "\"";
   o += ",\"overlayEnabled\":" + std::string(overlay_enabled ? "true" : "false");
   o += ",\"engineOverlay\":" + std::string(engine_overlay ? "true" : "false");
   o += ",\"modules\":{\"Capture\":" + ModuleJson(modules.capture);
@@ -188,7 +191,7 @@ LauncherState LauncherSupervisor::Snapshot() {
   st.modules.graphics = ProcessModule(
       L"NvGraphics", RootP(L"NVIDIA Graphics", L"NvGraphics.exe"));
   st.modules.overlay = ProcessModule(OscImage(), OscExePath());
-  st.modules.node_api = ProcessModule(kOverlayBackend, RootP(L"Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend", L"NEXT Backend.exe"));
+  st.modules.node_api = LegacyUi() ? ProcessModule(L"NEXT WBHelper",RootP(L"Overlay On-Screen Control\\NEXT WBHelper",L"NEXT WBHelper.exe")) : ProcessModule(kOverlayBackend, RootP(L"Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend", L"NEXT Backend.exe"));
   st.modules.overlay_helper = ProcessModule(kOverlayHelper, RootP(L"Overlay On-Screen Control\\OSC\\NEXT Overlay\\NEXT Helper", L"NEXT Helper.exe"));
   st.modules.container.installed = launcherutil::FileExists(
       RootP(L"NEXT Container", L"NEXT Container.exe"));
@@ -297,7 +300,7 @@ void LauncherSupervisor::StartEngineOverlayChain() {
   // NEXT Container User owns the independent Overlay Backend and CEF host.
   if(!CurrentContainerServiceReady()){LogLine("NEXT Container service setup pending or unavailable");return;}
   StartIfMissing(kContainerUser, ContainerUserExePath());
-  if (!launcherutil::WaitForTcpPort(59015, 15000)) {
+  if (!launcherutil::WaitForTcpPort(LegacyUi() ? 59011 : 59015, 15000)) {
     LogLine("NEXT Overlay Backend did not become ready on port 59015");
     return;
   }

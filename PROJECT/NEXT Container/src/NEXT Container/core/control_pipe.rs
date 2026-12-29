@@ -356,7 +356,7 @@ fn serve(
             let config_request = config.is_some();
             let response = config.and_then(|cursor| {
                 serde_json::to_vec(
-                    &super::hotkey_config::snapshot(cursor.as_deref()).unwrap_or_else(
+                    &super::hotkey_config::snapshot(cursor.as_deref(), backend.as_ref().map_or(59015, |b| b.port())).unwrap_or_else(
                         || serde_json::json!({"v":1,"ok":false,"error":"backend_unavailable"}),
                     ),
                 )

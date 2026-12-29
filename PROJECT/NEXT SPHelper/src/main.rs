@@ -12,8 +12,8 @@ mod policy;
 const NAMES: &[&str] = policy::ACTIVE_ACTIONS;
 const DEFAULTS: &[(&str, &[u32])] = &[
     ("OpenShare",&[18,90]),("Screenshot",&[18,112]),("RecordToggle",&[18,120]),("RecordSave",&[18,121]),
-    ("DVRToggle",&[17,18,121]),("InstantReplayToggle",&[18,117]),("BroadcastToggle",&[18,119]),
-    ("BroadcastPauseToggle",&[16,18,119]),("CameraToggle",&[18,67]),("MicToggle",&[18,77]),("FPS",&[18,80]),
+    ("DVRToggle",&[18,16,121]),("InstantReplayToggle",&[18,117]),("BroadcastToggle",&[18,119]),
+    ("BroadcastPauseToggle",&[16,18,119]),("CameraToggle",&[18,67]),("MicToggle",&[18,77]),("FPS",&[18,82]),
     ("CommentsToggle",&[18,88]),("ModsUI",&[18,114]),("ModsToggle",&[16,18,114]),
     ("NvCameraUI",&[18,113]),("OverlayFocus",&[18,16,84]),
 ];
@@ -281,6 +281,7 @@ fn main() -> io::Result<()> {
 mod tests {
     use super::*;
     #[test] fn alt_z_is_default(){assert!(bindings(b"{}").unwrap().contains(&Binding{action:"OpenShare",chord:Chord{mods:1,vk:90}}));}
+    #[test] fn modern_osc_defaults(){let b=bindings(b"{}").unwrap();assert!(b.contains(&Binding{action:"FPS",chord:Chord{mods:1,vk:82}}));assert!(b.contains(&Binding{action:"DVRToggle",chord:Chord{mods:5,vk:121}}));assert!(b.contains(&Binding{action:"RecordSave",chord:Chord{mods:1,vk:121}}));}
     #[test] fn saved_binding_wins_over_defaults(){
         let b=bindings(br#"{"hotkeys":{"recordtoggle":[18,90]}}"#).unwrap();
         assert!(b.contains(&Binding{action:"RecordToggle",chord:Chord{mods:1,vk:90}}));

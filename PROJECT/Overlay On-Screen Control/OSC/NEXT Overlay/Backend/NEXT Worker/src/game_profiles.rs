@@ -4,6 +4,7 @@
 // A generation barrier prevents in-flight pre-write snapshots from becoming current.
 #[path = "gpu_http.rs"] mod gpu_http;
 #[path = "gpu_restart.rs"] mod gpu_restart;
+#[path = "gpu_policy.rs"] mod gpu_policy;
 use serde_json::{json,Value};
 use std::{io,net::SocketAddr,sync::{Arc,Condvar,Mutex},thread,time::{Duration,Instant}};
 
@@ -28,17 +29,17 @@ impl Drop for Controller {
 fn unavailable(status:u16,reason:&str)->Reply {(status,json!({"error":reason}))}
 fn fetch_container(method:&str,route:&str,body:&[u8])->Reply {
     let address:SocketAddr=CONTAINER.parse().expect("fixed loopback");
+    if route=="/v1/gpu/preference/mode" {
+        // The exact saved desktop profile must still exist in Container USER.
+        // Backend owns this one native policy transaction while Container retains
+        // the specific-GPU and remove operations.
+        return gpu_policy::apply(body,|exe|saved_profile_exists(address,exe));
+    }
     if route=="/v1/gpu/restart" {
         // Backend has already authenticated the Helper and validated the body.
         // Container remains the authoritative saved profile owner; check the exact
         // record fresh, before closing and again before launching.
-        return gpu_restart::restart(body, |exe| {
-            let (status,value)=gpu_http::response(&gpu_http::request_upstream(address,"GET","/v1/gpu/profiles",&[]).ok()?)?;
-            if !(200..300).contains(&status){return None}
-            let profiles=value["profiles"].as_array()?;
-            let count=profiles.iter().filter(|profile|profile["exePath"].as_str().is_some_and(|p|p.eq_ignore_ascii_case(exe))).count();
-            match count {0=>Some(false),1=>Some(true),_=>None}
-        })
+        return gpu_restart::restart(body, |exe|saved_profile_exists(address,exe))
     }
     let result=if method=="GET" && route=="/v1/gpu/file-picker/executable" {gpu_http::request_picker_lifetime(address)} else {gpu_http::request_upstream(address,method,route,body)};
     match result {
@@ -46,6 +47,13 @@ fn fetch_container(method:&str,route:&str,body:&[u8])->Reply {
         Err(e) if matches!(e.kind(),io::ErrorKind::TimedOut|io::ErrorKind::WouldBlock)=>unavailable(504,"game_profile_service_timeout"),
         Err(_)=>unavailable(502,"game_profile_service_unavailable"),
     }
+}
+fn saved_profile_exists(address:SocketAddr,exe:&str)->Option<bool>{
+    let (status,value)=gpu_http::response(&gpu_http::request_upstream(address,"GET","/v1/gpu/profiles",&[]).ok()?)?;
+    if !(200..300).contains(&status){return None}
+    let profiles=value["profiles"].as_array()?;
+    let count=profiles.iter().filter(|profile|profile["exePath"].as_str().is_some_and(|p|p.eq_ignore_ascii_case(exe))).count();
+    match count {0=>Some(false),1=>Some(true),_=>None}
 }
 impl Worker {
     pub(super) fn new()->Self {
@@ -133,6 +141,7 @@ impl Worker {
             ("POST","profiles/save")=>"/v1/gpu/profiles/save",
             ("POST","profiles/remove")=>"/v1/gpu/profiles/remove",
             ("POST","preference/apply")=>"/v1/gpu/preference/apply",
+            ("POST","preference/mode")=>"/v1/gpu/preference/mode",
             ("POST","preference/remove")=>"/v1/gpu/preference/remove",
             ("POST","restart")=>"/v1/gpu/restart",
             _=>return unavailable(404,"game_profile_route_not_found")

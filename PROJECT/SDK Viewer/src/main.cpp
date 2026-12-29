@@ -29,16 +29,27 @@ struct Schedule {
     ~Schedule(){for(unsigned i=1;i<5;i++)if(handles[i])CloseHandle(handles[i]);}
     bool wait(HANDLE end,ULONGLONG start){
         handles[0]=end;
-        DWORD ms=interval.load();
-        auto elapsed=GetTickCount64()-start;
-        DWORD result=WaitForMultipleObjects(5,handles,FALSE,elapsed<ms?ms-DWORD(elapsed):1);
-        if(result>=1 && result<=4)interval=intervals[result-1];
-        return result==WAIT_TIMEOUT || (result>=1 && result<=4);
+        const DWORD ms=interval.load();
+        for(;;){
+            const auto elapsed=GetTickCount64()-start;
+            const DWORD result=WaitForMultipleObjects(5,handles,FALSE,elapsed<ms?ms-DWORD(elapsed):1);
+            if(result==WAIT_TIMEOUT)return true;
+            if(result<1 || result>4)return false;
+            const DWORD requested=intervals[result-1];
+            if(requested!=ms){
+                interval=requested;
+                return true;
+            }
+            // A repeated setting is not a request for another GPU power read.
+            // Keep the original deadline even under repeated notifications.
+            if(GetTickCount64()-start>=ms)return true;
+        }
     }
 };
 std::mutex sampleMutex;
 Snapshot pending;
 CpuSnapshot pendingCpu;
+bool coreMaxShown=false,pendingCoreMax=false;
 
 unsigned selected=0;
 bool pinned=false;
@@ -62,7 +73,7 @@ wstring wide(const char* source){
     return text;
 }
 bool sharedRow(){return data.gpu[selected].sharedTotalMiB>0;}
-int height(){return details?468:441+(sharedRow()?27:0)+(data.game.pid && data.game.data.label[0]?34:0);}
+int height(){return details?468:468+(sharedRow()?27:0)+(data.game.pid && data.game.data.label[0]?34:0);}
 void resize(HWND window){
     RECT r{0,0,px(width),px(height())};
     AdjustWindowRectExForDpi(&r,DWORD(GetWindowLongPtrW(window,GWL_STYLE)),FALSE,0,dpi);
@@ -78,7 +89,7 @@ void setFonts(int newDpi){
 }
 void update(HWND window){
     int prior=height();
-    {std::lock_guard<std::mutex> guard(sampleMutex);data=pending;cpu=pendingCpu;}
+    {std::lock_guard<std::mutex> guard(sampleMutex);data=pending;cpu=pendingCpu;coreMaxShown=pendingCoreMax;}
     if(selected>=data.count) selected=0;
     auto push=[](auto& history,float v){
         std::move(history.begin()+1,history.end(),history.begin());
@@ -87,7 +98,7 @@ void update(HWND window){
     push(cpuHistory,data.cpu);
     push(gpuHistory,data.gpu[selected].usage);
     if(height()!=prior) resize(window);
-    InvalidateRect(window,nullptr,FALSE);
+    if(!IsIconic(window))InvalidateRect(window,nullptr,FALSE);
 }
 void paint(HWND window){
     PAINTSTRUCT ps;
@@ -124,7 +135,7 @@ void paint(HWND window){
         text(18,70,364,vendor+L"    "+count(cpu.sockets)+L" sockets    "+count(cpu.cores)+L" cores    "+count(cpu.threads)+L" threads");
         text(18,94,364,L"L2 / L3   "+count(cpu.l2KiB)+L" / "+count(cpu.l3KiB)+L" KiB");
         text(18,118,364,L"Base   "+number(cpu.nominalMHz,L" MHz")+L"     Est. effective   "+number(effectiveMHz(cpu),L" MHz"));
-        text(18,142,364,L"Package 0    "+number(cpu.tempC,L" °C",1)+L"      "+number(cpu.packageW,L" W",1));
+        text(18,142,364,wstring(coreMaxShown?L"Core Max   ":L"CPU temp   ")+number(cpu.tempC,L" \u00b0C",1)+L"     Package   "+number(cpu.packageW,L" W",1));
         text(18,166,364,L"Core   "+number(cpu.coreV,L" V",3)+L"     Fan   "+number(cpu.fanRpm,L" RPM"));
         fill(18,196,364,1,line);
         CpuThread grouped[128]{};
@@ -177,6 +188,8 @@ void paint(HWND window){
     const int rangeY=sharedRow()?427:400;
     row(18,rangeY,177,L"Min FPS",number(m.minFps));
     row(204,rangeY,178,L"Max FPS",number(m.maxFps));
+    row(18,rangeY+27,177,coreMaxShown?L"Core Max":L"CPU temp",number(cpu.tempC,L" \u00b0C",1));
+    row(204,rangeY+27,178,L"CPU power",number(cpu.packageW,L" W",1));
     if(data.game.pid && m.label[0]) row(18,height()-43,364,wide(m.label),number(m.custom,L"",2));
     }
     BitBlt(target,0,0,area.right,area.bottom,dc,0,0,SRCCOPY);
@@ -264,14 +277,33 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show){
         HANDLE pulse=CreateEventW(nullptr,FALSE,FALSE,L"Local\\Duluka.NEXT.Stats.Pulse.1");
         if(!pulse) return 4;
         auto last=GetTickCount64();
-        while(GetTickCount64()-last<6000){
-            auto start=GetTickCount64();
+        bool openWindow=false;
+        // Allow jitter and one missed poll. During the remaining grace period
+        // wait on events instead of running the entire sensor stack.
+        HANDLE wake[]={reveal,pulse,schedule.handles[1],schedule.handles[2],
+                       schedule.handles[3],schedule.handles[4]};
+        for(;;){
+            const auto start=GetTickCount64();
             out.write(sensors.sample());
-            if(!schedule.wait(reveal,start)){show=SW_SHOWNORMAL;break;}
-            if(WaitForSingleObject(pulse,0)==WAIT_OBJECT_0) last=GetTickCount64();
+            const DWORD previous=interval.load();
+            if(!schedule.wait(reveal,start)){openWindow=true;break;}
+            const auto now=GetTickCount64();
+            // A real interval change starts a new demand window.
+            if(WaitForSingleObject(pulse,0)==WAIT_OBJECT_0 || interval.load()!=previous)last=now;
+            const auto idle=now-last;
+            if(idle<2ull*interval.load())continue;
+            const DWORD reason=WaitForMultipleObjects(6,wake,FALSE,idle<6000?DWORD(6000-idle):0);
+            if(reason==WAIT_OBJECT_0){openWindow=true;break;}
+            if(reason==WAIT_OBJECT_0+1){last=GetTickCount64();continue;}
+            if(reason>=WAIT_OBJECT_0+2 && reason<=WAIT_OBJECT_0+5){
+                interval=intervals[reason-WAIT_OBJECT_0-2];
+                last=GetTickCount64();
+                continue;
+            }
+            break;
         }
         CloseHandle(pulse);
-        if(GetTickCount64()-last>=6000)return 0;
+        if(!openWindow)return 0;
     }
     CloseHandle(reveal);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -294,7 +326,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show){
             start=GetTickCount64();
             auto sample=sensors.sample();
             out.write(sample);
-            {std::lock_guard<std::mutex> guard(sampleMutex);pending=sample;pendingCpu=sensors.cpu;}
+            {std::lock_guard<std::mutex> guard(sampleMutex);pending=sample;pendingCpu=sensors.cpu;pendingCoreMax=sensors.hottestCore();}
             PostMessageW(w,WM_APP+1,0,0);
         }while(schedule.wait(stop,start));
     });

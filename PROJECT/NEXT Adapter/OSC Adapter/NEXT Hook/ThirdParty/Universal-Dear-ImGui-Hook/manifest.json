@@ -1,0 +1,94 @@
+{
+  "revision": "f876fcdd5bd0cdd0fff5e69ca1b1c2b7057d9cfd",
+  "upstream": "https://github.com/Sh0ckFR/Universal-Dear-ImGui-Hook",
+  "version": "v2.0.0",
+  "files": [
+    {
+      "path": "lib\\x64\\uih.lib",
+      "bytes": 1626898,
+      "sha256": "E60924C3343F4AD3DEA9DFEFEE101FE3D3E6DEB7C457A916ECCD5A117C81D695"
+    },
+    {
+      "path": "lib\\x64\\uih_imgui.lib",
+      "bytes": 5019134,
+      "sha256": "34464E66E6B893E35E84349E45A09EE0B950773F329C76FDE9A5F94C5F98B1C6"
+    },
+    {
+      "path": "lib\\x64\\minhook.lib",
+      "bytes": 45870,
+      "sha256": "D98AD3F9AE57707D5F7E66C4FD971D3024D68B01F430550D6E2CFAB2C045BA28"
+    },
+    {
+      "path": "lib\\x86\\uih.lib",
+      "bytes": 1050364,
+      "sha256": "F17D299B6D0EA9DE0BC3EBE51CCA87C11F66865D005474C7C20C8CC2A60916C9"
+    },
+    {
+      "path": "lib\\x86\\uih_imgui.lib",
+      "bytes": 3361384,
+      "sha256": "0B3D94DEA4F8E5AA360E5C45C433BA41286C2FE44E4B11501F40910927EF39C9"
+    },
+    {
+      "path": "lib\\x86\\minhook.lib",
+      "bytes": 26046,
+      "sha256": "66DC338442147841551871AE6E1F110FC7DE3829A0F690A1D3FB33622CD25B4C"
+    },
+    {
+      "path": "include\\uih.h",
+      "bytes": 1196,
+      "sha256": "53FC512E345714524C4964A83781AD61DFA2B2CAF85D046D912B544C5A3DFA50"
+    },
+    {
+      "path": "include\\imgui\\imgui.h",
+      "bytes": 437651,
+      "sha256": "9E172DC5B03D5B6A7795DDD24FAAE0912641F0A92C1C8B1D5423F35FAD1B927A"
+    },
+    {
+      "path": "include\\imgui\\imconfig.h",
+      "bytes": 12849,
+      "sha256": "58CA417D54CC576FB89E69B24880B9D2AD4B380B2ACDB149386C417FF36D7CDC"
+    },
+    {
+      "path": "include\\imgui\\imgui_internal.h",
+      "bytes": 314874,
+      "sha256": "59E92BE94D1A1443C68AD65D6C70AE713D234DA97926564B45585D01FF40B314"
+    },
+    {
+      "path": "include\\imgui\\imstb_rectpack.h",
+      "bytes": 20973,
+      "sha256": "7F9BFFB8AC5E79D20787FDC20D29D29F7474DCA673F64D4A9A8A9F9373E40972"
+    },
+    {
+      "path": "include\\imgui\\imstb_textedit.h",
+      "bytes": 61638,
+      "sha256": "24A8DB00354AF8F4057417841635A1B6DFD8986F1608336FE6F10D6FD9769AAA"
+    },
+    {
+      "path": "include\\imgui\\imstb_truetype.h",
+      "bytes": 204588,
+      "sha256": "A4131C7A2E324C0625250830AF6976ADB5732B453F0FC6E8BC5AD70065BC2B79"
+    },
+    {
+      "path": "include\\MinHook.h",
+      "bytes": 7715,
+      "sha256": "C3608E584BD9659AEBDBB4C8C82585605989193623F240552D35C43311B3D31A"
+    },
+    {
+      "path": "licenses\\Universal-Dear-ImGui-Hook.txt",
+      "bytes": 1085,
+      "sha256": "886F781CCDD29B202AA49F66629ABACDE8BBB0A7E3D9442A54730B0F86AA9EC3"
+    },
+    {
+      "path": "licenses\\Dear-ImGui.txt",
+      "bytes": 1104,
+      "sha256": "F20418B409E53C8C9F4E90917FF395554A60320D4DFBF833DA89B339CAD8628A"
+    },
+    {
+      "path": "licenses\\MinHook.txt",
+      "bytes": 4446,
+      "sha256": "4F21F857550D7BE854DA6EA5F2DA4E6775CA4E3FBB535E4F3D961C47D0BF3335"
+    }
+  ],
+  "compiler": "Visual Studio 18 2026",
+  "configuration": "Release /MT"
+}

@@ -47,6 +47,8 @@ int main(int argc,char** argv){
             Sleep(140);
             CpuSnapshot first{},second{};
             assert(reader.read(first));
+            // Repeating the current setting must neither sample early nor reset the deadline.
+            assert(setUpdateInterval(ms));
             auto start=GetTickCount64();
             while(GetTickCount64()-start<2000){
                 Sleep(15);
@@ -54,6 +56,7 @@ int main(int argc,char** argv){
             }
             auto elapsed=second.tick-first.tick;
             printf("Requested %lu ms, observed %llu ms, power %.3f W, source %u\n",ms,elapsed,second.packageW,second.provider);
+            fflush(stdout);
             assert(elapsed+80>=ms && elapsed<=ms+190);
         }
         return 0;
@@ -70,6 +73,33 @@ int main(int argc,char** argv){
             Sleep(100);
         }
         return 8;
+    }
+    {
+        viewer::CoreTempData data{};
+        assert(viewer::coreMax(data)<0);
+        data.version=2;data.cores=2;data.sockets=1;
+        data.temp[0]=42;data.temp[1]=59;
+        assert(viewer::coreMax(data)==59);
+        data.fahrenheit=1;data.temp[0]=104;data.temp[1]=122;
+        assert(std::abs(viewer::coreMax(data)-50.f)<0.01f);
+        data.delta=1;assert(viewer::coreMax(data)<0);
+        data.fahrenheit=0;data.limit[0]=100;data.temp[0]=25;data.temp[1]=23;
+        assert(viewer::coreMax(data)==77);
+        data.temp[1]=NAN;assert(viewer::coreMax(data)<0);
+        data.temp[1]=23;data.cores=257;assert(viewer::coreMax(data)<0);
+        data.cores=2;data.sockets=2;assert(viewer::coreMax(data)<0);
+        data.sockets=1;
+        const auto name=L"Local\\SDK-Test-Temp-"+std::to_wstring(GetCurrentProcessId());
+        HANDLE h=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,sizeof data,name.c_str());
+        assert(h && GetLastError()!=ERROR_ALREADY_EXISTS);
+        auto ptr=MapViewOfFile(h,FILE_MAP_WRITE,0,0,sizeof data);
+        assert(ptr);
+        std::memcpy(ptr,&data,sizeof data);
+        viewer::CoreTempReader reader;
+        assert(reader.read(100,name.c_str())==77);
+        UnmapViewOfFile(ptr);CloseHandle(h);
+        assert(reader.read(200,name.c_str())<0);
+        puts("Core Temp unit and isolated mapping tests passed");
     }
     detail::GamePacket p{1000,1,11,{}};
     assert(detail::fresh(p,3000));

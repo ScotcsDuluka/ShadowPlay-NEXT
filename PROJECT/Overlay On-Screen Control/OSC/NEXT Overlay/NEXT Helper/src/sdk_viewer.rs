@@ -141,7 +141,7 @@ fn merge_cpu(out: &mut Value, b: &[u8; CPU_LEN], now: u64) {
         ("cpuVoltage", 44, 3.),
         ("cpuFanRpm", 48, 60000.),
     ] {
-        if i != 32 && !(1..=3).contains(&word(52)) {
+        if i != 32 && !(1..=5).contains(&word(52)) {
             continue;
         }
         if let Some(v) = metric(i, max) {
@@ -262,6 +262,54 @@ mod local {
         }
         Some(out)
     }
+    pub(super) fn interval(ms: u32) -> bool {
+        let name = format!("Local\\Duluka.NEXT.Interval.{ms}\0");
+        unsafe {
+            let event = OpenEventA(2, 0, name.as_ptr());
+            if event.is_null() {
+                return false;
+            }
+            let sent = SetEvent(event) != 0;
+            CloseHandle(event);
+            sent
+        }
+    }
+    pub(super) fn pawn_status() -> &'static str {
+        #[link(name = "advapi32")]
+        extern "system" {
+            fn OpenSCManagerA(machine: *const u8, db: *const u8, access: u32) -> Handle;
+            fn OpenServiceA(manager: Handle, name: *const u8, access: u32) -> Handle;
+            fn QueryServiceStatus(service: Handle, status: *mut u32) -> i32;
+            fn CloseServiceHandle(service: Handle) -> i32;
+        }
+        unsafe {
+            let manager = OpenSCManagerA(ptr::null(), ptr::null(), 1);
+            if manager.is_null() {
+                return "unknown";
+            }
+            let service = OpenServiceA(manager, b"PawnIO\0".as_ptr(), 4);
+            let state = if service.is_null() {
+                if std::io::Error::last_os_error().raw_os_error() == Some(1060) {
+                    "absent"
+                } else {
+                    "unknown"
+                }
+            } else {
+                let mut status = [0u32; 7];
+                let ok = QueryServiceStatus(service, status.as_mut_ptr());
+                CloseServiceHandle(service);
+                if ok == 0 {
+                    "unknown"
+                } else if status[1] == 4 {
+                    "running"
+                } else {
+                    "installed"
+                }
+            };
+            CloseServiceHandle(manager);
+            state
+        }
+    }
     fn renew() {
         unsafe {
             let e = OpenEventA(2, 0, b"Local\\Duluka.NEXT.Stats.Pulse.1\0".as_ptr());
@@ -301,6 +349,29 @@ mod local {
         None
     }
 }
+pub(super) fn configure(root: &Path, body: &[u8]) -> Option<Value> {
+    let ms = match body {
+        b"250" => 250,
+        b"500" => 500,
+        b"1000" => 1000,
+        b"1500" => 1500,
+        _ => return None,
+    };
+    #[cfg(windows)]
+    {
+        let sent = local::interval(ms) || (local::read(root).is_some() && local::interval(ms));
+        Some(json!({"requested":ms,"sent":sent}))
+    }
+    #[cfg(not(windows))]
+    Some(json!({"requested":ms,"sent":false}))
+}
+pub(super) fn plugins() -> Value {
+    #[cfg(windows)]
+    let state = local::pawn_status();
+    #[cfg(not(windows))]
+    let state = "unknown";
+    json!({"pawnio":state})
+}
 pub(super) fn sample(root: &Path) -> Value {
     #[cfg(windows)]
     if let Some(s) = local::read(root) {
@@ -327,6 +398,43 @@ mod tests {
         assert!(decode(&b, 1100).is_none());
     }
     fn request(root: &Path, origin: &str) -> (u16, Value) {
+        post(root, origin, "sdk-stats", "")
+    }
+    #[test]
+    fn settings_are_restricted_to_dev_and_known_commands() {
+        let root = Path::new("Build-DEV");
+        let origin = "http://localhost:59014";
+        assert_eq!(post(root, origin, "sdk-interval", "2000").0, 400);
+        assert_eq!(post(root, origin, "sdk-plugins", "install").0, 400);
+        assert_eq!(
+            post(root, "http://localhost:59010", "sdk-interval", "250").0,
+            403
+        );
+        assert_ne!(
+            post(Path::new("Build-Product"), origin, "sdk-plugins", "").0,
+            200
+        );
+        let (code, value) = post(root, origin, "sdk-plugins", "");
+        assert_eq!(code, 200);
+        assert!(matches!(
+            value["pawnio"].as_str(),
+            Some("absent" | "installed" | "running" | "unknown")
+        ));
+    }
+    #[test]
+    fn native_cpu_power_and_provider_dll() {
+        let mut b = [0u8; CPU_LEN];
+        b[0] = 1;
+        b[8] = 1;
+        b[40..44].copy_from_slice(&23.5f32.to_le_bytes());
+        for provider in [4, 5, 6] {
+            b[52] = provider;
+            let mut out = json!({});
+            merge_cpu(&mut out, &b, 2);
+            assert_eq!(out.get("cpuPower").is_some(), provider != 6);
+        }
+    }
+    fn post(root: &Path, origin: &str, route: &str, body: &str) -> (u16, Value) {
         use std::{
             io::{Read, Write},
             net::{TcpListener, TcpStream},
@@ -340,7 +448,7 @@ mod tests {
             crate::handle_connection(stream, &owned).unwrap();
         });
         let mut client = TcpStream::connect(addr).unwrap();
-        write!(client,"POST /__crimson/sdk-stats HTTP/1.1\r\nHost: localhost:59014\r\nOrigin: {origin}\r\nReferer: http://localhost:59014/next-overlay/osc/index.html\r\nSec-Fetch-Site: same-origin\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+        write!(client,"POST /__crimson/{route} HTTP/1.1\r\nHost: localhost:59014\r\nOrigin: {origin}\r\nReferer: http://localhost:59014/next-overlay/osc/index.html\r\nSec-Fetch-Site: same-origin\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
         let mut raw = String::new();
         client.read_to_string(&mut raw).unwrap();
         server.join().unwrap();

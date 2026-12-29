@@ -95,6 +95,10 @@ fn medium_token(t:Handle)->bool {
     let Some(label)=token_info(t,25) else{return false};let Some(s)=sid(&label) else{return false};
     unsafe {let count=GetSidSubAuthorityCount(s);if count.is_null()||*count==0{return false}let rid=GetSidSubAuthority(s,(*count-1) as u32);!rid.is_null()&&*rid==0x2000}
 }
+pub(super) fn ordinary_interactive_user()->bool {
+    let pid=unsafe{GetCurrentProcessId()};
+    session(pid).is_some_and(|id|id!=0)&&token(unsafe{GetCurrentProcess()}).is_some_and(|t|medium_token(t.0))
+}
 fn same_identity(process:Handle,ours:Handle)->bool {
     let Some(target)=token(process) else{return false};
     if !medium_token(target.0)||!medium_token(ours){return false}

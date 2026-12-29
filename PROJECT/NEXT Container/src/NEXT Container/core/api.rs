@@ -4,6 +4,8 @@
 //! checks are those of the legacy control API: loopback Host only, no
 //! cross-site browser requests, JSON POSTs only. They protect against web
 //! pages, not against another process of the same user.
+#[path = "ontology.rs"]
+mod ontology;
 #[path = "gpu_foreground.rs"]
 mod gpu_foreground;
 #[path = "gpu_bridge.rs"]
@@ -18,6 +20,8 @@ mod gpu_telemetry;
 mod obs;
 #[path = "account_runtime.rs"]
 mod account_runtime;
+#[path = "capture_gateway.rs"]
+mod capture_gateway;
 use serde_json::{json, Value};
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
@@ -52,6 +56,7 @@ pub(super) struct ControlApi {
     stop: Arc<AtomicBool>,
     worker: Option<thread::JoinHandle<()>>,
     _obs: Arc<obs::ObsRuntime>,
+    _capture_watch: Option<capture_gateway::Watch>,
 }
 impl ControlApi {
     // The per-user process serves it: the GPU preference registry, file dialogs
@@ -63,6 +68,7 @@ impl ControlApi {
         obs_config_path: PathBuf,
     ) -> io::Result<Self> {
         listener.set_nonblocking(true)?;
+        ontology::initialize(obs_config_path.parent().unwrap_or(std::path::Path::new(".")).join("NEXT-ApplicationOntology.cache.json"));
         let account = Arc::new(account_runtime::AccountRuntime::start(obs_config_path.parent().unwrap_or(std::path::Path::new(".")).to_path_buf()));
         let obs = obs::ObsRuntime::start(obs_config_path, log.clone(), publish.clone())?;
         let stop = Arc::new(AtomicBool::new(false));
@@ -70,6 +76,7 @@ impl ControlApi {
         let mods = Arc::new(AtomicBool::new(true));
         let halt = stop.clone();
         let worker_obs = obs.clone();
+        let capture_watch=capture_gateway::Watch::start(publish.clone());
         let worker = thread::Builder::new()
             .name("spn-control-api".into())
             .spawn(move || {
@@ -114,6 +121,7 @@ impl ControlApi {
             stop,
             worker: Some(worker),
             _obs: obs,
+            _capture_watch: capture_watch,
         })
     }
 }
@@ -291,6 +299,7 @@ fn loopback_origin(origin: &str) -> bool {
 
 // Err = the message of the 400 "invalid JSON" answer.
 fn route(method: &str, path: &str, body: &[u8], mods: &AtomicBool) -> Result<(u16, Value), String> {
+    if let Some(response) = ontology::route(method, path, body) { return Ok(response); }
     if let Some((status, response, _)) = gpu_bridge::handle(method, path, body) {
         return Ok((status, response));
     }
@@ -421,6 +430,17 @@ fn route_live(
     log: &Log,
     obs: &obs::ObsRuntime,
 ) -> Result<(u16, Value), String> {
+    if method == "POST" && path == "/v1/ontology/cache/update" {
+        let (status,value)=ontology::route(method,path,body).unwrap_or((404,json!({"error":"not-found"})));
+        if status==200 && value["applied"]==true {
+            let mut events=vec![json!({"name":"/Duluka/v1/OntologyCatalogUpdated","data":{"applied":true,"catalogVersion":value["catalogVersion"]}})];
+            if value["foregroundUpdate"].is_object() {
+                events.push(json!({"name":"/Duluka/v1/OntologyForegroundState","data":value["foregroundUpdate"]}));
+            }
+            let _=publish(json!({"events":events}));
+        }
+        return Ok((status,value));
+    }
     if method == "GET" && path == "/v1/status" {
         let (status, mut body) = route(method, path, body, mods)?;
         let obs_status = obs.status_json();
@@ -472,6 +492,10 @@ fn serve(
     };
     let (status, body) = match validate(&request.method, &request) {
         Err((status, message)) => (status, json!({ "error": message })),
+        Ok(()) if matches!(request.path.as_str(),"/v1/capture/status"|"/v1/capture/capabilities"|"/v1/capture/request")=>{
+            capture_gateway::route_fixed(&request.method,&request.path,&request.body,request.header("origin").is_none()&&request.header("sec-fetch-site").is_none())
+                .unwrap_or((404,json!({"error":"not found"})))
+        }
         Ok(()) if request.path.starts_with("/v1/account/") => {
             let (status, body) = account.route(&request.method, &request.path, &request.body);
             (200, json!({"handled":true,"statusCode":status,"body":body,"events":[]}))
@@ -1044,6 +1068,52 @@ mod tests {
         (head.to_owned(), body.to_owned())
     }
 
+    #[test]
+    fn ontology_listener_answers_real_requests() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let dir=std::env::temp_dir().join(format!("next-ontology-http-{}",std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let api = ControlApi::start(listener, Arc::new(|_|{}),
+            Arc::new(|_| Ok(())),dir.join("obs-test.json")).unwrap();
+        let (headers,body)=head(round_trip(addr,b"GET /v1/ontology/status HTTP/1.1\r\nHost: 127.0.0.1:59012\r\n\r\n"));
+        assert!(headers.starts_with("HTTP/1.1 200"));assert_eq!(body.parse::<Value>().unwrap()["gameCount"],23);
+        let payload=r#"{"executableName":"dwrg.exe"}"#;
+        let request=format!("POST /v1/ontology/resolve HTTP/1.1\r\nHost: 127.0.0.1:59012\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",payload.len(),payload);
+        let (headers,body)=head(round_trip(addr,request.as_bytes()));
+        assert!(headers.starts_with("HTTP/1.1 200"));let matched=body.parse::<Value>().unwrap();assert_eq!(matched["gameId"],"netease.identity-v");assert_eq!(matched["attachmentAuthorized"],false);
+        let (headers,_)=head(round_trip(addr,b"GET /v1/ontology/status HTTP/1.1\r\nHost: example.com\r\n\r\n"));
+        assert!(headers.starts_with("HTTP/1.1 403"));
+        drop(api);
+    }
+
+    #[test]
+    #[ignore = "run separately with fresh test-only cache and no concurrent catalog tests"]
+    fn ontology_http_update_commit_and_dedup() {
+        use sha2::{Digest,Sha256};
+        let listener=TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr=listener.local_addr().unwrap();
+        let root=std::env::temp_dir().join(format!("next-ontology-update-http-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir(&root).unwrap();
+        let events=Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));let published=events.clone();
+        let api=ControlApi::start(listener,Arc::new(|_|{}),Arc::new(move |e|{published.lock().unwrap().push(e);Ok(())}),root.join("obs-test.json")).unwrap();
+        let mut doc:Value=serde_json::from_slice(include_bytes!("../../Resources/ApplicationOntology/application-ontology-catalog.json")).unwrap();
+        doc["catalogVersion"]=json!("1.2.11");let catalog=doc.to_string();
+        let manifest=json!({"component":"ApplicationOntology","artifactType":"catalog-json","catalogVersion":"1.2.11",
+            "sizeBytes":catalog.len(),"gameCount":doc["entries"].as_array().unwrap().len(),
+            "sha256":format!("{:x}",Sha256::digest(catalog.as_bytes())),
+            "downloadUrl":"https://nv-ontology.pages.dev/api/v1/catalog/download/1.2.11","signatureAvailable":false});
+        let body=json!({"catalog":catalog,"manifest":manifest}).to_string();
+        let post=|body:&str| {let request=format!("POST /v1/ontology/cache/update HTTP/1.1\r\nHost: 127.0.0.1:59012\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",body.len(),body);head(round_trip(addr,request.as_bytes()))};
+        let (h,b)=post(&body);assert!(h.starts_with("HTTP/1.1 200"),"{h} {b}");assert_eq!(b.parse::<Value>().unwrap()["applied"],true);
+        let (_,b)=post(&body);assert_eq!(b.parse::<Value>().unwrap()["applied"],false);
+        let (h,_)=post("{}");assert!(h.starts_with("HTTP/1.1 400"));
+        let (_,b)=head(round_trip(addr,b"GET /v1/ontology/status HTTP/1.1\r\nHost: 127.0.0.1:59012\r\n\r\n"));
+        assert_eq!(b.parse::<Value>().unwrap()["catalogVersion"],"1.2.11");
+        assert_eq!(events.lock().unwrap().iter().flat_map(|x|x["events"].as_array().into_iter().flatten()).filter(|e|e["name"]=="/Duluka/v1/OntologyCatalogUpdated").count(),1);
+        assert!(root.join("NEXT-ApplicationOntology.cache.json").is_file());
+        drop(api);
+    }
     #[test]
     fn listener_answers_real_requests() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();

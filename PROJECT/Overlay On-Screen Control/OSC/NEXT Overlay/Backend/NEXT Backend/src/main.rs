@@ -1,10 +1,15 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod hotkeys;
+mod capture_ui;
 mod language;
 mod theme;
+mod remote_overlay;
+mod gallery_storage;
 #[path = "../../NEXT Worker/src/game_profiles.rs"]
 mod next_worker;
+#[path = "../../NEXT Worker/src/ontology.rs"]
+mod ontology_worker;
 use next_overlay_backend::{default_data_path, OverlayDataStore, StoreError};
 use serde_json::{json, Value};
 use std::{
@@ -60,13 +65,13 @@ const HOTKEY_DEFAULTS: &[(&str, &[u64])] = &[
     ("Screenshot", &[18, 112]),
     ("RecordToggle", &[18, 120]),
     ("RecordSave", &[18, 121]),
-    ("DVRToggle", &[17, 18, 121]),
+    ("DVRToggle", &[18, 16, 121]),
     ("InstantReplayToggle", &[18, 117]),
     ("BroadcastToggle", &[18, 119]),
     ("BroadcastPauseToggle", &[16, 18, 119]),
     ("CameraToggle", &[18, 67]),
     ("MicToggle", &[18, 77]),
-    ("FPS", &[18, 80]),
+    ("FPS", &[18, 82]),
     ("CommentsToggle", &[18, 88]),
     ("ModsUI", &[18, 114]),
     ("ModsToggle", &[16, 18, 114]),
@@ -92,10 +97,12 @@ impl Request {
 
 struct RuntimeState {
     store: OverlayDataStore,
+    remote_overlay: remote_overlay::State,
     open_share: bool,
     panel_owned: bool,
     pending_panel: Option<(String, std::time::Instant)>,
     game_profiles: next_worker::Worker,
+    ontology: ontology_worker::Worker,
     theme: theme::Session,
     hotkey_epoch: u64,
     hotkey_capture: Option<hotkeys::CaptureLease>,
@@ -151,10 +158,12 @@ fn run() -> io::Result<()> {
         .map_err(|error| io::Error::new(io::ErrorKind::Other, format!("{error:?}")))?;
     let runtime = RuntimeState {
         store,
+        remote_overlay: remote_overlay::State::default(),
         open_share: false,
         panel_owned: false,
         pending_panel: None,
         game_profiles: next_worker::Worker::new(),
+        ontology: ontology_worker::Worker::new(),
         theme: theme::Session::default(),
         hotkey_capture: None,
         picker_modal: false,
@@ -172,6 +181,7 @@ fn run() -> io::Result<()> {
         changed: Condvar::new(),
     });
     theme::watch(Arc::clone(&state));
+    watch_remote_overlay(Arc::clone(&state));
     let listener = TcpListener::bind(BACKEND_ADDR)?;
     for stream in listener.incoming() {
         match stream {
@@ -188,6 +198,29 @@ fn run() -> io::Result<()> {
     Ok(())
 }
 
+fn update_remote_overlay(state:&SharedState, observed:remote_overlay::State){
+    let Ok(mut rt)=state.runtime.lock() else {return};
+    let changed=rt.remote_overlay.enabled!=observed.enabled;
+    rt.remote_overlay=observed;
+    if changed {
+        rt.hotkey_epoch=rt.hotkey_epoch.wrapping_add(1);
+        if !rt.remote_overlay.enabled {
+            let was_open=rt.open_share; let had_panel=rt.pending_panel.take().is_some();
+            rt.open_share=false;rt.panel_owned=false;
+            let _=hotkeys::clear(&mut rt);
+            if was_open || had_panel { let _=publish_open_share_event(&mut rt,if was_open {"close"}else{"cancelPanel"}); }
+        }
+        state.changed.notify_all();
+    }
+}
+fn watch_remote_overlay(state:Arc<SharedState>){
+    thread::spawn(move||loop{
+        // HTTPS request is never performed under the Overlay state mutex.
+        update_remote_overlay(&state,remote_overlay::State::from_result(remote_overlay::fetch()));
+        thread::sleep(remote_overlay::POLL_INTERVAL);
+    });
+}
+
 fn handle_connection(mut stream: TcpStream, state: Arc<SharedState>) -> io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(3)))?;
     stream.set_write_timeout(Some(Duration::from_secs(3)))?;
@@ -202,6 +235,15 @@ fn handle_connection(mut stream: TcpStream, state: Arc<SharedState>) -> io::Resu
     };
 
     let path = request.path.split('?').next().unwrap_or("");
+    if path.starts_with(ontology_worker::INTERNAL_PREFIX) {
+        let worker={
+            let runtime=state.runtime.lock().map_err(|_|io::Error::other("Overlay state lock"))?;
+            if !control_token_matches(&runtime,&request){return send_json(&mut stream,403,json!({"error":"control_denied"}))}
+            runtime.ontology.clone()
+        };
+        let (status,value)=worker.handle(&request.method,path,&request.body);
+        return send_json(&mut stream,status,value);
+    }
     if path.starts_with(next_worker::INTERNAL_PREFIX) {
         let worker = {
             let runtime = state.runtime.lock().map_err(|_| io::Error::other("Overlay Backend state lock is poisoned"))?;
@@ -227,6 +269,7 @@ fn handle_connection(mut stream: TcpStream, state: Arc<SharedState>) -> io::Resu
         | ("POST", "/v1/language/system-info") => {
             language::handle(&mut stream, &request, &state, path)
         }
+        ("POST", path) if path.starts_with("/v1/internal/gallery/") => gallery_storage::handle(&mut stream, &request, &state, path.trim_start_matches("/v1/internal/gallery/")),
         ("GET" | "POST", "/v1/theme" | "/v1/theme/native") => {
             theme::handle(&mut stream, &request, &state, path)
         }
@@ -337,6 +380,8 @@ fn handle_connection(mut stream: TcpStream, state: Arc<SharedState>) -> io::Resu
         ("POST", "/Backend/v.1.0/ContainerEvents") => {
             handle_container_events(&mut stream, &request, &state)
         }
+        ("POST", path) if path.starts_with("/Backend/v.1.0/CaptureUI/") =>
+            capture_ui::handle(&mut stream,&request,&state,path.trim_start_matches("/Backend/v.1.0/CaptureUI/")),
         ("POST", path) if path.starts_with("/Backend/v.1.0/HotkeyUI/") => hotkeys::handle(
             &mut stream,
             &request,
@@ -345,6 +390,10 @@ fn handle_connection(mut stream: TcpStream, state: Arc<SharedState>) -> io::Resu
         ),
         ("GET", "/Backend/v.1.0/HotkeyConfig") => {
             handle_hotkey_config(&mut stream, &request, &state)
+        }
+        ("GET", "/Backend/v.1.0/ServiceStatus") => {
+            let status=state.runtime.lock().map_err(|_|io::Error::other("Overlay state lock"))?.remote_overlay.json();
+            send_json(&mut stream,200,status)
         }
         ("GET", "/Backend/v.1.0/OpenShare") => handle_open_share_get(&mut stream, &request, &state),
         ("POST", "/Backend/v.1.0/OpenShare") => {
@@ -523,7 +572,7 @@ fn control_token_matches(runtime: &RuntimeState, request: &Request) -> bool {
 }
 
 fn hotkeys_enabled(runtime: &RuntimeState) -> Option<bool> {
-    if runtime.picker_modal || hotkeys::suspended(runtime) {
+    if !runtime.remote_overlay.enabled || runtime.picker_modal || hotkeys::suspended(runtime) {
         return Some(false);
     }
     let snapshot = runtime.store.snapshot();
@@ -559,7 +608,7 @@ fn push_event(
 fn publish_open_share_event(runtime: &mut RuntimeState, message: &str) -> io::Result<()> {
     // Only a genuine closed -> open or adopted specialist page warms the cache.
     // Persistent Statistics/Notifier visibility is independent of this main-menu state.
-    if runtime.open_share && matches!(message, "open" | "adopt") {runtime.game_profiles.opened();}
+    if runtime.open_share && matches!(message, "open" | "adopt") {runtime.game_profiles.opened();runtime.ontology.refresh();}
     push_event(
         runtime,
         "ShareServer",
@@ -595,7 +644,7 @@ fn handle_open_share_get(
     }
     let current = if runtime.open_share { "open" } else { "closed" };
     let owner = if runtime.open_share && runtime.panel_owned { "panel" } else { "share" };
-    send_text(stream, 200, current, &[("X-SPN-OpenShare-Watch", "1"), ("X-SPN-OpenShare-Owner", owner)])
+    send_text(stream, 200, current, &[("X-SPN-OpenShare-Watch", "1"), ("X-SPN-OpenShare-Owner", owner), ("X-SPN-Overlay-Enabled", if runtime.remote_overlay.enabled {"true"} else {"false"})])
 }
 
 fn handle_open_share_post(
@@ -645,6 +694,9 @@ fn handle_open_share_post(
     })?;
     if hotkeys::expire(&mut runtime) {
         state.changed.notify_all();
+    }
+    if !runtime.remote_overlay.enabled && mode != Some(false) {
+        return send_json(stream,409,json!({"error":"overlay_service_disabled"}));
     }
     if mode == Some(false) && hotkeys::clear(&mut runtime) {
         state.changed.notify_all();
@@ -843,6 +895,11 @@ fn handle_hotkey_fire(
             return send_json(stream, 409, json!({"error":"stale_hotkey_cursor"}));
         }
     }
+    // One command owner. Never publish RecordToggle to OSC after invoking the gateway.
+    if action=="RecordToggle" {
+        drop(runtime);
+        return capture_ui::toggle(stream);
+    }
     if action.eq_ignore_ascii_case("OpenShare") {
         let pending_visible = runtime.pending_panel.as_ref().is_some_and(|(_,t)| t.elapsed() <= Duration::from_secs(5));
         let cancel_pending = !runtime.open_share && pending_visible;
@@ -975,6 +1032,7 @@ fn container_event(event: &Value) -> Option<(String, String, String)> {
 }
 
 fn handle_events(stream: &mut TcpStream, request: &Request, state: &SharedState) -> io::Result<()> {
+    gallery_storage::poll_changes(state);
     let Some(since) =
         query_value(&request.path, "since").and_then(|value| value.parse::<u64>().ok())
     else {
@@ -1147,6 +1205,56 @@ fn send_empty(stream: &mut TcpStream, status: u16) -> io::Result<()> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn central_service_disable_closes_panel_blocks_open_and_fail_open_recovers() {
+        let (state,_dir)=test_state();
+        { let mut rt=state.runtime.lock().unwrap();rt.open_share=true;rt.panel_owned=true;rt.pending_panel=Some(("ModsUI".to_owned(),std::time::Instant::now())); }
+        let off=remote_overlay::State{enabled:false,service_enabled:true,cbt_enabled:Some(false),online:true,version:Some("4.10.1001.1".into()),channel:Some("CBT1".into())};
+        update_remote_overlay(&state,off);
+        {let rt=state.runtime.lock().unwrap();assert!(!rt.open_share);assert!(!rt.panel_owned);assert!(rt.pending_panel.is_none());assert_eq!(hotkeys_enabled(&rt),Some(false));assert_eq!(rt.events.back().unwrap()["method"],"RegisterWindowStateChangeNotifications");}
+        let out=send_request(state.clone(),"GET /Backend/v.1.0/OpenShare HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+        assert!(String::from_utf8_lossy(&out).contains("X-SPN-Overlay-Enabled: false"));
+        let body="{\"mode\":true}";let req=format!("POST /Backend/v.1.0/OpenShare HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nX-SPN-Overlay-Control: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", "a".repeat(64),body.len(),body);
+        assert!(String::from_utf8_lossy(&send_request(state.clone(),&req)).contains("overlay_service_disabled"));
+        update_remote_overlay(&state,remote_overlay::State::default());
+        let out=send_request(state.clone(),"GET /Backend/v.1.0/OpenShare HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");assert!(String::from_utf8_lossy(&out).contains("X-SPN-Overlay-Enabled: true"));
+        let rt=state.runtime.lock().unwrap();assert!(!rt.open_share);assert_eq!(hotkeys_enabled(&rt),Some(true));
+    }
+
+    #[test]
+    #[ignore = "P15 synthetic bridge child only"]
+    fn p15_backend_host() {
+        if env::var("NEXT_P15_HOST").as_deref() != Ok("backend") {
+            return;
+        }
+        let (state, directory) = test_state();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        println!("P15_BACKEND={}", listener.local_addr().unwrap().port());
+        io::stdout().flush().unwrap();
+
+        // Resolve the reverse link only after the Container has this port.
+        let mut line = String::new();
+        io::stdin().read_line(&mut line).unwrap();
+        let port: u16 = line.trim().parse().unwrap();
+        assert_ne!(port, 0);
+        assert_ne!(port, 59012);
+        capture_ui::TEST_GATEWAY.set(([127, 0, 0, 1], port).into()).unwrap();
+        let shared = state.clone();
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let state = shared.clone();
+                let stream = stream.unwrap();
+                thread::spawn(move || {
+                    let _ = handle_connection(stream, state);
+                });
+            }
+        });
+        println!("P15_LINKED=1");
+        io::stdout().flush().unwrap();
+        io::stdin().read_line(&mut String::new()).unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
     fn test_state() -> (Arc<SharedState>, PathBuf) {
         let directory = env::temp_dir().join(format!(
             "next-overlay-backend-{}-{}",
@@ -1162,10 +1270,12 @@ mod tests {
             Arc::new(SharedState {
                 runtime: Mutex::new(RuntimeState {
                     store,
+                    remote_overlay: remote_overlay::State::default(),
                     open_share: false,
                     panel_owned: false,
                     pending_panel: None,
         game_profiles: next_worker::Worker::new(),
+        ontology: ontology_worker::Worker::new(),
                     theme: theme::Session::default(),
                     hotkey_capture: None,
         picker_modal: false,
@@ -1565,6 +1675,8 @@ mod tests {
         let config = response_json(&config);
         assert_eq!(config["enabled"], true);
         assert_eq!(config["hotkeys"]["openshare"], json!([18, 90]));
+        assert_eq!(config["hotkeys"]["fps"], json!([18, 82]));
+        assert_eq!(config["hotkeys"]["dvrtoggle"], json!([18, 16, 121]));
         assert_eq!(config["cursor"], "0000000000001234-0");
 
         let fire = format!(
@@ -1704,6 +1816,22 @@ mod tests {
         let token = "a".repeat(64);
         let request=format!("POST /Backend/v.1.0/HotkeyUI/{method} HTTP/1.1\r\nHost: localhost\r\nX-SPN-Overlay-Control: {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len());
         send_request(Arc::clone(state), &request)
+    }
+    #[test]
+    fn keyboard_batch_matches_single_reads_and_rejects_invalid_names() {
+        let (state, dir) = test_state();
+        let names = ["OpenIGO", "DVRSave", "PMOCOverlay", "OpenAnsel", "FreeStyleToggleStyle1", "MicToggle", "UnknownAction"];
+        let response = hotkey_ui_request(&state, "GetHotkeyShortcuts", json!({"hotkeys":names}));
+        assert_eq!(response_status(&response), "200");
+        let values = response_json(&response);
+        for name in names {
+            let single = response_json(&hotkey_ui_request(&state, "GetHotkeyShortcut", json!({"hotkey":name})));
+            assert_eq!(values["shortcuts"][name], single["keys"]);
+        }
+        assert_eq!(response_status(&hotkey_ui_request(&state, "GetHotkeyShortcuts", json!({"hotkeys":["bad name"]}))), "400");
+        assert_eq!(response_status(&hotkey_ui_request(&state, "GetHotkeyShortcuts", json!({"hotkeys":[]}))), "400");
+        drop(state);
+        fs::remove_dir_all(dir).unwrap();
     }
     fn hotkey_snapshot(state: &Arc<SharedState>) -> Value {
         response_json(&send_request(

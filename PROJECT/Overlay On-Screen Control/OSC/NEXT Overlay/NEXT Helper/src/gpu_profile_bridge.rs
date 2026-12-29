@@ -20,6 +20,7 @@ fn target(method: &str, path: &str) -> Option<&'static str> {
         ("POST", "/Duluka/v1/gpu/profiles/save") => Some("/v1/gpu/profiles/save"),
         ("POST", "/Duluka/v1/gpu/profiles/remove") => Some("/v1/gpu/profiles/remove"),
         ("POST", "/Duluka/v1/gpu/preference/apply") => Some("/v1/gpu/preference/apply"),
+        ("POST", "/Duluka/v1/gpu/preference/mode") => Some("/v1/gpu/preference/mode"),
         ("POST", "/Duluka/v1/gpu/preference/remove") => Some("/v1/gpu/preference/remove"),
         ("POST", "/Duluka/v1/gpu/restart") => Some("/v1/gpu/restart"),
         _ => None,
@@ -49,8 +50,9 @@ fn proxy_impl(stream: &mut TcpStream, req: &Request, address: SocketAddr, use_wo
         !req.content_type.as_deref().is_some_and(|v| v == "application/json" || v.starts_with("application/json;")) {
         return send_json(stream, 415, json!({"error":"game_profile_json_required"}));
     }
-    if route=="/v1/gpu/restart" && (!use_worker || !req.origin.as_deref().is_some_and(|o|matches!(o,"http://localhost:59014"|"http://127.0.0.1:59014"))) {
-        return send_json(stream,403,json!({"error":"restart_denied","code":"restart_denied"}));
+    if matches!(route,"/v1/gpu/restart"|"/v1/gpu/preference/mode") && (!use_worker || !req.origin.as_deref().is_some_and(|o|matches!(o,"http://localhost:59014"|"http://127.0.0.1:59014"))) {
+        let code=if route.ends_with("/restart"){"restart_denied"}else{"gpu_policy_denied"};
+        return send_json(stream,403,json!({"error":code,"code":code}));
     }
     let Some(body) = payload(route, &req.method, &req.body) else {
         return send_json(stream, 400, json!({"error":"invalid_game_profile_request"}));
@@ -63,7 +65,7 @@ fn proxy_impl(stream: &mut TcpStream, req: &Request, address: SocketAddr, use_wo
             },
             // A standalone Helper without the launch token retains its old direct,
             // same-origin bridge; it cannot reach a protected worker endpoint.
-            Ok(None) if route=="/v1/gpu/restart"=>return send_json(stream,403,json!({"error":"restart_denied","code":"restart_denied"})),
+            Ok(None) if matches!(route,"/v1/gpu/restart"|"/v1/gpu/preference/mode")=>{let code=if route.ends_with("/restart"){"restart_denied"}else{"gpu_policy_denied"};return send_json(stream,403,json!({"error":code,"code":code}))},
             Ok(None) => request_upstream(address,&req.method,if route=="/v1/gpu/manager-fresh" {"/v1/gpu/manager"}else{route},&body),
             Err(e) => Err(e),
         }
@@ -89,6 +91,8 @@ mod tests {
         assert_eq!(target("GET","/Duluka/v1/gpu/running-profile-paths"),Some("/v1/gpu/running-profile-paths"));
         assert_eq!(target("POST","/Duluka/v1/gpu/running-profile-paths"),None);
         assert_eq!(target("POST","/Duluka/v1/gpu/preference/apply"),Some("/v1/gpu/preference/apply"));
+        assert_eq!(target("POST","/Duluka/v1/gpu/preference/mode"),Some("/v1/gpu/preference/mode"));
+        assert_eq!(target("GET","/Duluka/v1/gpu/preference/mode"),None);
         assert_eq!(target("GET","/Duluka/v1/gpu/manager?x=1"),None);
         assert_eq!(target("POST","/Duluka/v1/gpu/backups/restore"),None);
         assert_eq!(target("GET","/Duluka/v1/gpu/preference/apply"),None);
@@ -129,7 +133,7 @@ mod tests {
                     method:"GET".into(),path:"/Duluka/v1/gpu/manager".into(),body:Vec::new(),
                     wait_for_event:false,host:Some("localhost:59014".into()),
                     origin:Some("http://localhost:59014".into()),referer:None,
-                    sec_fetch_site:Some("same-origin".into()),game_profile_header:header,content_type:None,
+                    sec_fetch_site:Some("same-origin".into()),game_profile_header:header,content_type:None, media_range: None,
                 };
                 proxy_to(&mut stream,&request,addr).unwrap();
             }

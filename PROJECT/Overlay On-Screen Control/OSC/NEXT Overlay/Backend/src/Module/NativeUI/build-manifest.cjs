@@ -82,11 +82,15 @@ const localSettings = '(' + preview + '&&"GFN"!==this.igoConfig.branding)';
 const add = (label, anchor, replacement) => { output = unique(output, anchor, replacement, label); };
 require(path.join(pageDir,'native-overlay-settings-page.cjs'))(add, edits.slice(0,referenceEditCount), reference.toString('utf8'), input.toString('utf8'));
 require('../../Base/Overlay-Base/Settings/Keyboard Shortcuts/native-keyboard-shortcuts.cjs')(add);
+require('../../Base/Overlay-Base/Settings/Keyboard Shortcuts/native-shortcuts-prefetch.cjs')(add);
 require('../../Base/Overlay-Base/Settings/Notifications/native-obs-settings-page.cjs')(add,input.toString('utf8'));
 require('../../Base/Overlay-Base/Settings/Notifications/Customize Notifier/native-customize-notifier-page.cjs')(add,input.toString('utf8'));
-require('../../Base/Overlay-Base/Notifier/native-notifier.cjs')(add);
+require('../../Base/Overlay-Base/!Notifier/native-notifier.cjs')(add);
 require('../../Base/Overlay-Base/Settings/Theme/native-theme.cjs')(add);
-require('../../Base/Overlay-Base/Settings/Game Profiles/native-game-profiles-page.cjs')(add,input.toString('utf8'));
+require('../../Base/Overlay-Base/Game Profiles/native-game-profiles-page.cjs')(add,input.toString('utf8'));
+require('./native-plugins-page.cjs')(add);
+require('./native-storage-page.cjs')(add);
+require('./native-gallery-contract.cjs')(add);
 require('./native-flex-layout-optimization.cjs')(add);
 
 // The native default is already off, but it restores a previously visible HUD
@@ -97,16 +101,16 @@ require('./native-flex-layout-optimization.cjs')(add);
  // event IDs. Only Statistics toggle must preserve each delivered intent.
  add('native Statistics hotkey consumes each discrete press',
      'registerHotkey(Z,Se){this.hotkeyService.listen(Z).pipe((0,a.c)(this.throttleDuration)).subscribe(()=>{Se()})}',
-     'registerHotkey(Z,Se){const e=this.hotkeyService.listen(Z);(Z===U.g8.PMOCOverlay?e:e.pipe((0,a.c)(this.throttleDuration))).subscribe(()=>{Se()})}');
-add('DEV Statistics HUD starts OFF without disabling menu',
+     'registerHotkey(Z,Se){if(window.__nextStatsUi&&Z===U.g8.PMOCOverlay){this.__nextPerfHotkeyHandler=Se;return}this.hotkeyService.listen(Z).pipe((0,a.c)(this.throttleDuration)).subscribe(()=>{Se()})}__nextArmPerfHotkey(){if(!window.__nextStatsUi||!this.__nextPerfHotkeyHandler||this.__nextPerfHotkeySub&&!this.__nextPerfHotkeySub.closed)return;this.__nextPerfHotkeySub=this.hotkeyService.listen(U.g8.PMOCOverlay).subscribe(()=>{if(!this.perfmonData)return;try{this.__nextPerfHotkeyHandler()}catch(e){this.logger.error("NEXT Statistics hotkey",e)}})}');
+add('Statistics HUD restores saved visibility; defaults OFF',
     'this.perfmonData.isPerfOverlayVisible&&(this.perfmonData.isPerfOverlayVisible=!1,this.togglePerfOverlay(!0,!1)),setTimeout',
-    '(window.__CRIMSON_CONFIG__?.nativeUiPlayground===!0?(this.isPerfOverlayEnabled=!1,this.perfmonData.isPerfOverlayVisible=!1,this.perfOverlayVisibilityChanged$.next(!1)):this.perfmonData.isPerfOverlayVisible&&(this.perfmonData.isPerfOverlayVisible=!1,this.togglePerfOverlay(!0,!1))),setTimeout');
-add('DEV PerfMon stored visibility sanitized before any startup consumers',
+    '(window.__nextStatsUi?(this.isPerfOverlayEnabled=!1,this.perfmonData.isPerfOverlayVisible=window.__nextStatsUi.restoreVisible(),this.perfmonData.isPerfOverlayVisible?(this.perfmonData.isPerfOverlayVisible=!1,this.togglePerfOverlay(!0,!1)):this.perfOverlayVisibilityChanged$.next(!1)):this.perfmonData.isPerfOverlayVisible&&(this.perfmonData.isPerfOverlayVisible=!1,this.togglePerfOverlay(!0,!1))),this.__nextArmPerfHotkey(),setTimeout');
+add('Statistics saved visibility used before startup consumers',
     'this.perfmonData=Z,this.perfmonData.isLogging=!1,this.perfmonData.version',
-    'this.perfmonData=window.__CRIMSON_CONFIG__?.nativeUiPlayground===!0?{...Z,isPerfOverlayVisible:!1}:Z,window.__CRIMSON_CONFIG__?.nativeUiPlayground===!0&&(this.isPerfOverlayEnabled=!1),this.perfmonData.isLogging=!1,this.perfmonData.version');
-add('DEV PerfMon visibility resets next launch but explicit current session toggle is real',
+    'this.perfmonData=window.__nextStatsUi?{...Z,isPerfOverlayVisible:window.__nextStatsUi.savedVisible()}:Z,window.__nextStatsUi&&(this.isPerfOverlayEnabled=!1),this.perfmonData.isLogging=!1,this.perfmonData.version');
+add('Statistics persists actual HUD visibility',
     'savePersistedData(Z=null){this.dBStore.setItem(this.PerfMonStorageKeyName,Z=Z||this.perfmonData).subscribe',
-    'savePersistedData(Z=null){Z=Z||this.perfmonData;this.dBStore.setItem(this.PerfMonStorageKeyName,window.__CRIMSON_CONFIG__?.nativeUiPlayground===!0?{...Z,isPerfOverlayVisible:!1}:Z).subscribe');
+    'savePersistedData(Z=null){Z=Z||this.perfmonData;window.__nextStatsUi?.saveVisible(Z.isPerfOverlayVisible);this.dBStore.setItem(this.PerfMonStorageKeyName,Z).subscribe');
 // The reference enabled the GFN-only internal Statistics service. On GFE this
 // service has no logger, crashes during selective initialization, and prevents
 // the native PerfMon service from initializing. Keep the original capability.
@@ -214,6 +218,8 @@ require('./native-local-unavailable-pages.cjs')(add,playground);
 add('native main menu vertical scroll with fixed app bar',
     '[_nghost-%COMP%]{flex:1;position:absolute;width:100%;height:100%;box-sizing:border-box}.gallery-container[_ngcontent-%COMP%]',
     '[_nghost-%COMP%]{flex:1;position:absolute;width:100%;height:100%;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain}[_nghost-%COMP%]>div[_ngcontent-%COMP%]:first-child{min-width:0;align-self:flex-start;height:max-content!important;min-height:100%!important}[_nghost-%COMP%]>div[_ngcontent-%COMP%]:first-child>div[fxflex]{flex:0 0 auto!important;max-height:none!important}[_nghost-%COMP%]>div[_ngcontent-%COMP%]:first-child>nv-divider[_ngcontent-%COMP%]{margin-top:auto!important}.gallery-container[_ngcontent-%COMP%]');
+require('./native-sdk-statistics.cjs').main(add,output);
+require('./native-video-cursor.cjs')(add);
 // Ensure both the generated and the Rust-applied bytes are deterministic.
 // The native Instant Replay page is a lazy chunk; pin and transform only its actual unsupported toggle.
 const replayFile = '832.bd2a3a59d362eb64.js';

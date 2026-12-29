@@ -1,0 +1,164 @@
+use crate::{
+    session::{Command, Reply, Request, Start},
+    Config, Result, Runtime,
+};
+use serde::{de::DeserializeOwned, Deserialize};
+use serde_json::{json, value::RawValue, Value};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Envelope {
+    version: u64,
+    request_id: String,
+    command: String,
+    body: Box<RawValue>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Empty {}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Job {
+    job_id: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Update {
+    runtime_id: String,
+    expected_config_revision: u64,
+    settings: Settings,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Settings {
+    engine_id: String,
+    encoder: Option<String>,
+    source: String,
+    profile: String,
+    system_audio: bool,
+    microphone: bool,
+    output_folder: String,
+}
+fn body<T: DeserializeOwned>(req: &Envelope) -> Result<T> {
+    serde_json::from_str(req.body.get()).map_err(|_| "invalid_request")
+}
+fn valid(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
+fn dispatch(rt: &mut Runtime, r: &Envelope) -> Result<(&'static str, Value)> {
+    let s = rt.status();
+    match r.command.as_str() {
+        "Health" | "Status" | "GetConfig" | "GetCapabilities" | "Subscribe" => {
+            body::<Empty>(r)?;
+            Ok((
+                "Ok",
+                match r.command.as_str() {
+                    "Health" => {
+                        json!({"runtimeId":s.runtime_id,"runtimeState":s.runtime_state,"canStart":s.can_start,"reason":s.reason})
+                    }
+                    "GetConfig" => json!(rt.config().ok_or("config_invalid")?),
+                    "GetCapabilities" => {
+                        let state = rt.sessions().adapter_state("duluka", Some("nvenc"));
+                        let ready = state == crate::session::EngineState::Ready;
+                        json!({"selectedEngineId":s.engine_id,"selectedEncoder":s.encoder,
+                        "engines":[{"engineId":"duluka","encoders":["nvenc"],"profiles":["h264"],"engineState":state,"features":if ready {vec!["ManualRecording"]}else{vec![]},"source":"Synthetic","reason":(!ready).then_some("engine_unavailable")},
+                        {"engineId":"ffmpeg","legacy":true,"engineState":"Unavailable","features":[],"reason":"engine_unavailable"}]})
+                    }
+                    _ => json!(s),
+                },
+            ))
+        }
+        "PreviewPlan" => Ok(("Ok", rt.preview(body(r)?)?)),
+        "UpdateConfig" => {
+            let u = body::<Update>(r)?;
+            if u.runtime_id != s.runtime_id {
+                return Err("stale_runtime");
+            }
+            let a = u.settings;
+            rt.update_config(Config {
+                schema_version: 1,
+                config_revision: u.expected_config_revision,
+                engine_id: a.engine_id,
+                encoder: a.encoder,
+                source: a.source,
+                profile: a.profile,
+                system_audio: a.system_audio,
+                microphone: a.microphone,
+                output_folder: a.output_folder,
+            })?;
+            Ok(("Ok", json!(rt.config())))
+        }
+        "GetResult" => {
+            let id = body::<Job>(r)?.job_id;
+            if !valid(&id) {
+                return Err("invalid_request");
+            }
+            match rt.sessions().get_result(&id)? {
+                Some(result) => Ok(("Ok", json!(result))),
+                None => Ok(("Pending", json!(s))),
+            }
+        }
+        "Start" | "Stop" => {
+            let command = if r.command == "Start" {
+                Command::Start(body::<Start>(r)?)
+            } else {
+                Command::Stop {
+                    job_id: body::<Job>(r)?.job_id,
+                }
+            };
+            match rt.sessions().dispatch(Request {
+                request_id: r.request_id.clone(),
+                command,
+            })? {
+                Reply::Accepted { job_id } => Ok(("Accepted", json!({"jobId":job_id}))),
+                Reply::Completed(result) => Ok(("Ok", json!(result))),
+            }
+        }
+        _ => Err("invalid_request"),
+    }
+}
+
+pub fn handle(rt: &mut Runtime, bytes: &[u8]) -> (Value, bool) {
+    if bytes.len() > super::MAX {
+        let s = rt.status();
+        return (
+            json!({"version":1,"requestId":"","runtimeId":s.runtime_id,"revision":s.revision,"status":"Rejected","data":null,"error":{"code":"message_too_large","retryable":false,"jobId":null}}),
+            false,
+        );
+    }
+    let parsed = serde_json::from_slice::<Envelope>(bytes);
+    let mut id = "";
+    let mut subscribe = false;
+    let outcome = match &parsed {
+        Ok(r) if valid(&r.request_id) => {
+            id = &r.request_id;
+            if r.version != 1 {
+                Err("unsupported_version")
+            } else {
+                subscribe = r.command == "Subscribe";
+                dispatch(rt, r)
+            }
+        }
+        _ => Err("invalid_request"),
+    };
+    let s = rt.status();
+    let (status, data, error) = match outcome {
+        Ok((status, data)) => (status, data, Value::Null),
+        Err(code) => {
+            subscribe = false;
+            (
+                "Rejected",
+                Value::Null,
+                json!({"code":code,"retryable":false,"jobId":s.active_job.map(|j|j.job_id)}),
+            )
+        }
+    };
+    (
+        json!({"version":1,"requestId":id,"runtimeId":s.runtime_id,"revision":s.revision,"status":status,"data":data,"error":error}),
+        subscribe,
+    )
+}
