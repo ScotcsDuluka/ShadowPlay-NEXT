@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('fs'),path=require('path'),{spawn}=require('child_process'),assert=require('assert/strict');
-assert.equal(process.argv.length,6,'usage: node Test-DesktopGalleryRestart.cjs <evidence-root> <backend-fixture.exe> <gateway-fixture.exe> <existing-live-run-dir>');
+assert.ok([6,8].includes(process.argv.length),'usage: node Test-DesktopGalleryRestart.cjs <evidence-root> <backend-fixture.exe> <gateway-fixture.exe> <existing-live-run-dir>');
 const ev=fs.realpathSync(process.argv[2]),run=fs.realpathSync(process.argv[5]);
 assert.ok(path.dirname(run).toLowerCase()===ev.toLowerCase()&&path.basename(run).startsWith('live-scene-'),'only an existing isolated owned scene run is accepted');
 assert.equal(fs.realpathSync(process.argv[4]).toLowerCase(),fs.realpathSync(path.join(ev,'P17-TEST','NEXT Container','NEXT Container User.exe')).toLowerCase(),'Gateway must be the isolated TEST fixture');
@@ -47,7 +47,22 @@ async function main(){
   assert.equal(notices.length,1);assert.equal(notices[0].captureSaved.ugc.id,recent.id);
   const s=(await (await fetch(origin(gp)+'/v1/capture/status')).json()).snapshot;
   assert.equal(s.recordingState,'Idle');assert.equal(s.canStart,false);assert.equal(s.activeJob,null);
-  const final={restored,receipt,oneRecent:recent,notices,thumbnail:{width:128,height:128,bytes:png.length,cache:cache.data.thumbnailCache},noStart:true};
+  let cef=null;
+  if(process.argv.length===8){
+      const cefRunner=require('../../tests/p15/cef-runner.cjs');
+      const overlaySource=path.resolve(__dirname,'../../../Overlay On-Screen Control/OSC/NEXT Overlay');
+      const overlayRoot=path.join(test,'ShadowPlay NEXT','Overlay On-Screen Control','OSC','NEXT Overlay');
+      const shims=path.join(overlayRoot,'Backend','src','Base','Shims');
+      fs.mkdirSync(shims,{recursive:true});fs.copyFileSync(path.join(overlaySource,'Backend','src','Base','Shims','crimson-shim.js'),path.join(shims,'crimson-shim.js'));
+      cefRunner.stageAssets(overlayRoot,overlaySource);
+      const helperFixture=fs.realpathSync(process.argv[6]);
+      assert.ok(/^NEXT_Helper-[0-9a-f]+\.exe$/i.test(path.basename(helperFixture)),'only a compiled Helper test fixture is accepted');
+      const helper=launch(helperFixture,['--exact','tests::p15_helper_host','--ignored','--nocapture'],{NEXT_P15_HOST:'helper',NEXT_P15_BACKEND_PORT:String(bp)});
+      const hp=await port(helper,'HELPER');
+      cef=await cefRunner.runCefUi({fixture:path.resolve(process.argv[7]),helperPort:hp,gatewayPort:gp,run:test,launch,galleryRoot:mediaRoot,receiptFile:recent.path});
+      assert.ok(cef.receiptUi?.noStart);
+  }
+  const final={restored,receipt,oneRecent:recent,notices,thumbnail:{width:128,height:128,bytes:png.length,cache:cache.data.thumbnailCache},noStart:true,cef};
   fs.writeFileSync(path.join(test,'gallery-desktop-proof.json'),JSON.stringify(final,null,2));
   console.log('PASS actual Desktop receipt across Capture restart, fresh Gateway/Backend, narrow root denied broad root, one native Gallery card/event with authentic cached PNG. No Start',test);
  }finally{

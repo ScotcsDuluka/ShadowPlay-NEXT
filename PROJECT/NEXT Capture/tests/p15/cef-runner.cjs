@@ -64,7 +64,7 @@ async function listen(server) {
     server.listen(0,'127.0.0.1'); await once(server,'listening');
     const port=server.address().port; assert.ok(safePort(port),`unexpected test port ${port}`); return port;
 }
-async function proxyFor(helperPort, requests, galleryRoot) {
+async function proxyFor(helperPort, requests, galleryRoot, receiptOnly=false) {
     const galleryRead=new Set(['GetSettings','GetRecentUGC','GetThumbnail','GetFileMetadata','GetImageFileDimensions','GetFolderCRC','GetFolderListing','GetAppStats','GetAppUGC','GalleryNotifications','GalleryUpdatedNotification','PathChangeNotification','TempFolderChangeNotification']);
     const galleryAllowed=path=>Boolean(galleryRoot&&path.startsWith('/__crimson/Gallery/')&&galleryRead.has(path.split('/').pop()));
     const within=path=>typeof path==='string'&&isAbsolute(path)&&(resolve(path).toLowerCase()===resolve(galleryRoot).toLowerCase()||resolve(path).toLowerCase().startsWith(resolve(galleryRoot).toLowerCase()+'\\'));
@@ -78,7 +78,7 @@ async function proxyFor(helperPort, requests, galleryRoot) {
                 const key=req.method==='POST'&&path.startsWith('/__crimson/')?path.slice('/__crimson/'.length):path;
                 if(table?.has(key)&&!galleryAllowed(path)) {requests.push({method:req.method,path,forwarded:false,mocked:true});req.resume();res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(table.get(key)));return;}
             }
-            const allow = (req.method==='GET' && safeGet(path)) || (req.method==='POST' && (capturePaths.has(path)||galleryAllowed(path)));
+            const allow = (req.method==='GET' && safeGet(path)) || (req.method==='POST' && ((capturePaths.has(path)&&!(receiptOnly&&path.endsWith('/EnableRecord')))||galleryAllowed(path)));
             if(!allow || url.origin!=='http://127.0.0.1' || req.url.includes('\\') || path.includes('%')) {
                 requests.push({method:req.method,path,forwarded:false});
                 res.writeHead(403,{'Content-Type':'application/json'});res.end('{"error":"p15_fixture_unrelated_ipc"}');return;
@@ -110,7 +110,8 @@ async function proxyFor(helperPort, requests, galleryRoot) {
             }
             if(path.endsWith('/GetCaptureSettings')&&response.status===200)recorded.settings=JSON.parse(bytes.toString('utf8'));
             if(galleryAllowed(path)&&response.status===200&&path.endsWith('/GetRecentUGC'))recorded.recents=JSON.parse(bytes.toString('utf8')).recents;
-            if(galleryAllowed(path)&&response.status===200&&path.endsWith('/GetThumbnail')){
+            if(galleryAllowed(path)&&response.status===200&&path.endsWith('/GetAppUGC'))recorded.ugc=JSON.parse(bytes.toString('utf8')).ugc;
+            if(galleryAllowed(path)&&response.status===200&&(path.endsWith('/GetThumbnail')||path.endsWith('/GetFileMetadata'))){
                 const item=JSON.parse(bytes.toString('utf8'));const png=item.thumbnail?.startsWith('data:image/png;base64,')?Buffer.from(item.thumbnail.split(',')[1],'base64'):null;
                 recorded.thumbnail=png&&png.length>=24?{bytes:png.length,width:png.readUInt32BE(16),height:png.readUInt32BE(20),signature:png.subarray(0,8).toString('hex')}:null;
             }
@@ -249,9 +250,41 @@ const end=Date.now()+5000;let page;
     console.log('CEF video settings rendered',detail.text.slice(0,800));
     return {menu:page,detail,viewport:gear.viewport,ownerConfig:response.data,settingsAuthoritative:true,cefSettings:ownerRead.settings};
 }
-async function runCefUi({fixture, helperPort, gatewayPort, expectedFolder, expectedConfig, run, launch,galleryRoot}) {
+async function receiptProbe(cdp,gatewayPort,requests,root,file){
+    const snap=async()=>{const r=await fetch(origin(gatewayPort)+'/v1/capture/status',{signal:AbortSignal.timeout(2000)});assert.equal(r.status,200);return (await r.json()).snapshot;};
+    const before=await snap();assert.equal(before.channel,'TEST');assert.equal(before.canStart,false);assert.equal(before.recordingState,'Idle');
+    const readyUntil=Date.now()+8000;let gallery;
+    while(Date.now()<readyUntil){
+        gallery=await cdp.js(`(()=>{const e=[...document.querySelectorAll('button,[role=button]')].find(e=>(e.innerText||'').trim()==='Gallery');if(!e)return null;const r=e.getBoundingClientRect();return r.x>=0&&r.right<=innerWidth&&r.width>0&&r.height>0?{x:r.x+r.width/2,y:r.y+r.height/2}:null})()`);
+        if(gallery)break;await sleep(100);
+    }
+    assert.ok(gallery,'visible Gallery entry absent');
+    await cdp.call('Input.dispatchMouseEvent',{type:'mousePressed',x:gallery.x,y:gallery.y,button:'left',clickCount:1});
+    await cdp.call('Input.dispatchMouseEvent',{type:'mouseReleased',x:gallery.x,y:gallery.y,button:'left',clickCount:1});
+    const end=Date.now()+18000;let recent,thumb,dom;
+    while(Date.now()<end){
+        recent=requests.find(r=>(r.recents||r.ugc)?.some(x=>x.path.toLowerCase()===file.toLowerCase()));
+        thumb=requests.find(r=>(r.path.endsWith('/GetThumbnail')||r.path.endsWith('/GetFileMetadata'))&&r.galleryPayload?.file?.toLowerCase()===file.toLowerCase()&&r.thumbnail?.signature==='89504e470d0a1a0a');
+        dom=await cdp.js(`(()=>{const elements=[...document.querySelectorAll('img,div,span')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.x<innerWidth&&r.y<innerHeight&&r.right>0&&r.bottom>0});const png=elements.filter(e=>(e.currentSrc||e.src||getComputedStyle(e).backgroundImage||'').includes('data:image/png;base64,')||(e.currentSrc||e.src||getComputedStyle(e).backgroundImage||'').includes('blob:http')).map(e=>{const r=e.getBoundingClientRect();return {tag:e.tagName,w:Math.round(r.width),h:Math.round(r.height),loaded:e.tagName==='IMG'?e.complete&&e.naturalWidth>0:true}});return {text:document.body.innerText.slice(0,1500),png}})()`);
+        if(recent&&thumb&&dom.png.some(p=>p.loaded))break;
+        await sleep(150);
+    }
+    fs.writeFileSync(join(root,'receipt-dom.json'),JSON.stringify(dom,null,2));
+    const shot=await cdp.call('Page.captureScreenshot',{format:'png',fromSurface:true});
+    fs.writeFileSync(join(root,'desktop-receipt-ui.png'),Buffer.from(shot.data,'base64'));
+    assert.ok(recent,'actual Desktop Recent IPC missing');
+    assert.equal((recent.recents||recent.ugc).filter(x=>x.path.toLowerCase()===file.toLowerCase()).length,1);
+    assert.ok(thumb,'authentic OSC thumbnail request missing');
+    assert.ok(dom.png.some(p=>p.loaded),'no visible decoded thumbnail image in rendered CEF');
+    const after=await snap();assert.equal(after.recordingState,'Idle');assert.equal(after.canStart,false);
+    assert.equal(after.lastResultJobId,before.lastResultJobId);assert.equal(after.activeJob,null);
+    assert.ok(!requests.some(r=>r.path.endsWith('/EnableRecord')&&r.forwarded),'receipt-only proxy forwarded mutation');
+    console.log('PASS CEF visible approved Desktop receipt, one Recent, authentic thumbnail, no Start');
+    return {recent:recent.recents||recent.ugc,thumbnail:thumb.thumbnail,dom,before,after,noStart:true};
+}
+async function runCefUi({fixture, helperPort, gatewayPort, expectedFolder, expectedConfig, run, launch,galleryRoot,receiptFile}) {
     assert.ok(isAbsolute(fixture)&&basename(fixture)==='P15-CEF-Fixture.exe'&&fs.statSync(fixture).isFile());
-    const requests=[];const proxy=await proxyFor(helperPort,requests,galleryRoot);
+    const requests=[];const proxy=await proxyFor(helperPort,requests,galleryRoot,!!receiptFile);
     const reservation=http.createServer();const debug=await listen(reservation);await new Promise(r=>reservation.close(r));
     assert.notEqual(debug,proxy.port);assert.notEqual(debug,helperPort);
     const root=join(run,'cef-fixture');fs.mkdirSync(root);fs.writeFileSync(join(root,'p15-owned-test.marker'),'P15 synthetic only');
@@ -280,6 +313,7 @@ async function runCefUi({fixture, helperPort, gatewayPort, expectedFolder, expec
         console.log('CEF UI rendered',state.text.slice(0,200),JSON.stringify(state.buttons.slice(0,8)));
         assert.ok(fs.existsSync(join(root,'paint.txt')),'CEF OSR paint missing');
         const base={dom:state,paint:fs.readFileSync(join(root,'paint.txt'),'utf8')};
+        if(receiptFile)return {...base,receiptUi:await receiptProbe(cdp,gatewayPort,requests,root,receiptFile)};
         if(process.env.NEXT_P15_CEF_MODE==='settings')return {...base,settingsUi:await settingsProbe(cdp,root,gatewayPort,expectedConfig,requests)};
         if(process.env.NEXT_P15_CEF_MODE!=='controls')return {probe:true,...base};
         return {...base,controls:await captureControls(cdp,gatewayPort,requests,root,expectedFolder,galleryRoot)};

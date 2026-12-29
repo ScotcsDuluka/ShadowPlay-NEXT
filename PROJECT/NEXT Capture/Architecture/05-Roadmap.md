@@ -157,3 +157,4 @@ P12 ผ่านขอบเขต Synthetic แบบ TEST เท่านั�
 - [ ] Installed Product receipt admission, normal source configuration, physical live recording initiated by the user, host integration and real audio/recovery acceptance remain gated. No deployment.
 
 P16/P17 existing isolated acceptance is complete. This does not close any unchecked P9/P12–P15 item or certify production recording.
+- [x] P16–P17: actual CEF Gallery click and rendered authentic thumbnail from the previously approved live Desktop TEST receipt after owner restart; read-only, no Start/Stop or new recording. P16–P17 isolated acceptance complete. Product acceptance remains separate.
