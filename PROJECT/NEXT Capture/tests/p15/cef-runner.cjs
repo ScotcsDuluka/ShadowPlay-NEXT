@@ -1,0 +1,227 @@
+'use strict';
+// CEF P15 renderer acceptance. Only the owned test gateway is permitted to
+// receive capture commands; every unrelated IPC is blocked at a loopback proxy.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const {join, dirname, resolve, isAbsolute, basename} = require('node:path');
+const http = require('node:http');
+const {once} = require('node:events');
+const {execFileSync} = require('node:child_process');
+const {setTimeout: sleep} = require('node:timers/promises');
+
+const origin = port => `http://127.0.0.1:${port}`;
+const safePort = port => Number.isInteger(port) && port >= 49152 && port <= 65535 && !(port >= 59012 && port <= 59015);
+const capturePaths = new Set([
+    '/__crimson/ShareServer/GetCaptureState', '/__crimson/ShareServer/GetRecordEnableStatus',
+    '/__crimson/ShareServer/GetRecordRunningStatus', '/__crimson/ShareServer/EnableRecord',
+    '/__crimson/ShareServer/RegisterCaptureStateChangeNotifications', '/__crimson/ShareServer/CaptureSavedNotification',
+    '/__crimson/Duluka/GetCaptureSnapshot', '/__crimson/Duluka/GetCaptureResult', '/__crimson/Duluka/CaptureSnapshot'
+]);
+// Fake only unrelated fixture inputs; no user account, hardware identity,
+// real Gallery, or installed Host routes are queried by this browser.
+const theme={key:'userThemePreference',value:'dark',effectiveTheme:'dark',revision:0,themeSeq:0};
+const language={languageCode:'en-US',revision:0};
+const mockGet=new Map([['/api/theme',theme],['/api/language',language],['/api/overlay-data',{}],
+    ['/Backend/v.1.0/HotkeyConfig',{}],['/Backend/v.1.0/OpenShare',{open:true}]]);
+const mockPost=new Map([
+    ['SystemInfo/GetDeviceId','P15-CEF-FIXTURE'],['SystemInfo/GetSystemInfo',{UserDefaultUILanguage:'en_US',OSName:'Windows'}],
+    ['Gallery/GetSettings',{settings:{path:'C:\\P15-TEST\\Media',tempFolderPath:'C:\\P15-TEST\\Temp',capacity:{enabled:false,capacityPercent:100,totalDiskSpaceMB:0,usageMB:0}}}],
+    ['Gallery/GalleryNotifications',null],['Gallery/GetFolderListing',{directories:[],files:[]}],['Gallery/GetFolderCRC',{crc:0}],
+    ['Gallery/GetRecentUGC',{recents:[]}],['Gallery/GetAppUGC',{ugc:[]}],['Gallery/GetAppStats',{screenshots:0,videos:0}],
+    ['Gallery/GetDriveInfo',{totalSpaceMB:0,freeSpaceMB:0,available:false}],['Gallery/GalleryUpdatedNotification',null],
+    ['NvKVStorage/Read',theme],['NvKVStorage/Notification',theme],['GraphicsSetting/GetUserPreferredLanguage',language],
+    ['GraphicsSetting/SetUserPreferredLanguage',language],['GraphicsSetting/RegisterUserPreferredLanguageChangeNotification',language],
+    ['GraphicsSetting/UserPreferredLanguageChangeNotification',language],['ApplicationControl/ReadGenericConfig',{}],
+    ['ShareServer/RegisterWindowStateChangeNotifications',null],['ShareServer/RegisterHotkeyNotifications',null],
+    ['ShareServer/GetHotkeyShortcuts',[]],['ShareServer/GetHotkeyShortcut',null],['ShareServer/GetHotkeyMonitoring',{monitoring:true}],
+    ['ShareServer/SetHotkeyMonitoring',{_return_internal:0}],['Duluka/OBSNotification',null],['Duluka/GpuPreferenceApplied',null],
+    ['Duluka/GpuRuntimeState',null],['Duluka/OntologyCatalogUpdated',null],['Duluka/OntologyForegroundState',null]
+]);
+const safeGet = p => p.startsWith('/next-overlay/osc/') || p.startsWith('/next-overlay/www/assets/') ||
+    ['/__crimson/config.js','/__crimson/crimson-shim.js','/__crimson/sdk-statistics.js','/__crimson/hotkey-monitor.js',
+     '/__crimson/overlay-controls.js','/__crimson/obs-notification-preferences.js','/__crimson/notifier-preferences.js',
+     '/__crimson/native-notifier-runtime.js','/__crimson/events','/mods/list'].includes(p);
+function stageAssets(overlay, source) {
+    // source is the project root (not a deployed build or its current user data).
+    const copyTree = (from, to) => {
+        fs.mkdirSync(to, {recursive:true});
+        for(const entry of fs.readdirSync(from, {withFileTypes:true})) {
+            assert.ok(!entry.isSymbolicLink(), 'Refuse linked asset');
+            const a=join(from,entry.name), b=join(to,entry.name);
+            if(entry.isDirectory()) copyTree(a,b);
+            else if(entry.isFile()) fs.copyFileSync(a,b,fs.constants.COPYFILE_EXCL);
+        }
+    };
+    copyTree(join(source,'Frontend','osc'), join(overlay,'Frontend','osc'));
+    const config = join('Backend','src','Base','!BaseConfig.json');
+    fs.mkdirSync(dirname(join(overlay,config)),{recursive:true});
+    fs.copyFileSync(join(source,config),join(overlay,config),fs.constants.COPYFILE_EXCL);
+    const controls=join('Backend','src','Base','Overlay-Base','overlay-controls.js');
+    fs.mkdirSync(dirname(join(overlay,controls)),{recursive:true});
+    fs.copyFileSync(join(source,controls),join(overlay,controls),fs.constants.COPYFILE_EXCL);
+}
+async function listen(server) {
+    server.listen(0,'127.0.0.1'); await once(server,'listening');
+    const port=server.address().port; assert.ok(safePort(port),`unexpected test port ${port}`); return port;
+}
+async function proxyFor(helperPort, requests) {
+    assert.ok(safePort(helperPort));
+    const server=http.createServer(async(req,res)=>{
+        try {
+            const url=new URL(req.url,'http://127.0.0.1');
+            const path=url.pathname;
+            if(url.origin==='http://127.0.0.1' && !req.url.includes('\\') && !path.includes('%')) {
+                const table=req.method==='GET'?mockGet:(req.method==='POST'?mockPost:null);
+                const key=req.method==='POST'&&path.startsWith('/__crimson/')?path.slice('/__crimson/'.length):path;
+                if(table?.has(key)) {requests.push({method:req.method,path,forwarded:false,mocked:true});req.resume();res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(table.get(key)));return;}
+            }
+            const allow = (req.method==='GET' && safeGet(path)) || (req.method==='POST' && capturePaths.has(path));
+            if(!allow || url.origin!=='http://127.0.0.1' || req.url.includes('\\') || path.includes('%')) {
+                requests.push({method:req.method,path,forwarded:false});
+                res.writeHead(403,{'Content-Type':'application/json'});res.end('{"error":"p15_fixture_unrelated_ipc"}');return;
+            }
+            const chunks=[];let size=0;
+            for await(const c of req){size+=c.length;if(size>8192)throw Error('oversized test request');chunks.push(c);}
+            const body=Buffer.concat(chunks);
+            if(path.endsWith('/EnableRecord')) {
+                const p=JSON.parse(body); assert.equal(typeof p.enable,'boolean'); assert.equal(Object.keys(p).length,1);
+            }
+            const recorded={method:req.method,path,forwarded:true,...(path.endsWith('/EnableRecord')?{enable:JSON.parse(body).enable}:{})};
+            requests.push(recorded);
+            const headers={Origin:origin(helperPort),Referer:origin(helperPort)+'/next-overlay/osc/'};
+            for(const h of ['content-type','x-crimson-persistent','x-crimson-wait','x-crimson-reset']) if(req.headers[h]) headers[h]=req.headers[h];
+            const response=await fetch(origin(helperPort)+url.pathname+url.search,{method:req.method,headers,
+                body:req.method==='POST'?body:undefined,redirect:'error',signal:AbortSignal.timeout(12000)});
+            const forwardHeaders={};for(const h of ['content-type','x-crimson-reset','x-crimson-wait']){const v=response.headers.get(h);if(v)forwardHeaders[h]=v;}
+            const bytes=Buffer.from(await response.arrayBuffer());recorded.status=response.status;
+            if(path.endsWith('/GetCaptureResult')&&response.status===200) {
+                const v=JSON.parse(bytes.toString('utf8'));
+                recorded.result={runtimeId:v.runtimeId,jobId:v.jobId,sessionId:v.sessionId,verifiedSaved:v.verifiedSaved,decodedFrames:v.decodedFrames,durationMs:v.durationMs};
+            }
+            res.writeHead(response.status,forwardHeaders);res.end(bytes);
+        }catch(e){if(!res.headersSent)res.writeHead(502,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'fixture_proxy',message:String(e)}));}
+    });
+    return {server,port:await listen(server)};
+}
+async function connect(port, expected) {
+    const end=Date.now()+20000;
+    while(Date.now()<end) {
+        try {
+            const targets=await (await fetch(origin(port)+'/json/list',{signal:AbortSignal.timeout(1000)})).json();
+            const page=targets.find(t=>t.type==='page'&&t.url.startsWith(expected));
+            if(page) {
+                const wsUrl=new URL(page.webSocketDebuggerUrl);
+                assert.equal(wsUrl.hostname,'127.0.0.1');assert.equal(Number(wsUrl.port),port);
+                const ws=new WebSocket(wsUrl.href);await once(ws,'open');
+                let id=0;const pending=new Map(),events=[];
+                ws.addEventListener('message',e=>{const m=JSON.parse(e.data); if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(JSON.stringify(m.error))):p.resolve(m.result);}else if(m.method)events.push(m);});
+                const call=(method,params={})=>new Promise((resolve,reject)=>{const key=++id;const timer=setTimeout(()=>{pending.delete(key);reject(Error('CDP timeout: '+method));},10000);pending.set(key,{resolve:v=>{clearTimeout(timer);resolve(v);},reject:e=>{clearTimeout(timer);reject(e);}});ws.send(JSON.stringify({id:key,method,params}));});
+                const js=async expression=>{const x=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(x.exceptionDetails)throw Error(JSON.stringify(x.exceptionDetails));return x.result.value;};
+                return {call,js,events,close:()=>ws.close()};
+            }
+        }catch(e){if(e.code==='ERR_ASSERTION')throw e;}
+        await sleep(150);
+    }
+    throw Error('CEF target did not become ready');
+}
+async function captureControls(cdp, gatewayPort, requests, root, expectedFolder) {
+    assert.ok(safePort(gatewayPort));
+    const deadline = async (fn, label, ms=8000, delay=35) => {
+        const end=Date.now()+ms;
+        while(Date.now()<end){const v=await fn();if(v)return v;await sleep(delay);}
+        throw Error('CEF acceptance timeout: '+label);
+    };
+    async function snap() {
+        const res=await fetch(origin(gatewayPort)+'/v1/capture/status',{signal:AbortSignal.timeout(1500)});
+        assert.equal(res.status,200);const r=await res.json();assert.equal(r.ok,true);return r.snapshot;
+    }
+    async function recordButton(word) {
+        return cdp.js(`(()=>{const candidates=[...document.querySelectorAll('button,[role=button]')].map(e=>{const r=e.getBoundingClientRect(),text=(e.innerText||e.getAttribute('aria-label')||e.title||'').trim();return {text,x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,disabled:e.disabled||e.getAttribute('aria-disabled')==='true'};}).filter(b=>/^Record\\b/i.test(b.text)&&new RegExp(${JSON.stringify(word)},'i').test(b.text)&&b.x>0&&b.x<innerWidth&&b.y>0&&b.y<innerHeight&&!b.disabled);return candidates.length===1?candidates[0]:null;})()`);
+    }
+    async function click(btn) {
+        assert.ok(btn.x>0&&btn.y>0);
+        await cdp.call('Input.dispatchMouseEvent',{type:'mouseMoved',x:btn.x,y:btn.y});
+        await cdp.call('Input.dispatchMouseEvent',{type:'mousePressed',x:btn.x,y:btn.y,button:'left',clickCount:1});
+        await cdp.call('Input.dispatchMouseEvent',{type:'mouseReleased',x:btn.x,y:btn.y,button:'left',clickCount:1});
+    }
+    const before=await snap();assert.equal(before.recordingState,'Idle');assert.equal(before.commandReady,true);
+    const start=await deadline(()=>recordButton('Start'),'Record Start button');
+    await click(start);
+    const active=await deadline(async()=>{const s=await snap();return s.recordingState==='Recording'&&s.activeJob?s:null;},'owner Recording',4500,20);
+    assert.equal(active.activeJob.source,'Synthetic');
+    assert.ok(active.activeJob.jobId&&active.activeJob.sessionId);
+    console.log('CEF click Start -> owned job Recording',active.activeJob.jobId);
+    // If the vendor auto-dismissed the panel, send the same page-open intent as
+    // the actual host, without starting or stopping through a hidden endpoint.
+    let stop=await recordButton('Stop');
+    if(!stop) await cdp.js(`(()=>{if(!document.body.innerText.includes('Record')){window.__crimsonShim.pageAction('close');window.__crimsonShim.pageAction('open');}return true})()`);
+    stop=stop||await deadline(()=>recordButton('Stop'),'visible Record Stop button',1400,20);
+    const liveShot=await cdp.call('Page.captureScreenshot',{format:'png',fromSurface:true});
+    fs.writeFileSync(join(root,'recording.png'),Buffer.from(liveShot.data,'base64'));
+    await click(stop);
+    await deadline(()=>requests.find(r=>r.path.endsWith('/EnableRecord')&&r.enable===false),'CEF Stop request',1500,15);
+    const final=await deadline(async()=>{const s=await snap();return s.recordingState==='Idle'&&s.lastResultJobId===active.activeJob.jobId?s:null;},'owner Idle and matching result',12000);
+    const resultRes=await fetch(origin(gatewayPort)+'/v1/capture/request',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({requestId:'p15-cef-result-proof', command:'GetResult',body:{jobId:active.activeJob.jobId}})});
+    assert.equal(resultRes.status,200);const result=await resultRes.json();
+    assert.equal(result.status,'Ok');assert.equal(result.runtimeId,active.runtimeId);
+    assert.equal(result.data.sessionId,active.activeJob.sessionId);assert.equal(result.data.jobId,active.activeJob.jobId);
+    assert.equal(result.data.source,'Synthetic');assert.equal(result.data.outcome,'Saved');
+    const v=result.data.verification;assert.equal(v.level,'FullDecode');assert.equal(v.passed,true);assert.equal(v.audioTracks,0);
+    assert.ok(v.decodedFrames>0&&v.decodedFrames<60,'Stop must precede auto completion');assert.equal(v.expectedFrames,v.decodedFrames);
+    const expectedFile=join(root,'..','data','Local','ShadowPlay NEXT TEST','NEXT Capture','Sessions',String(active.windowsSessionId),'Output',expectedFolder,result.data.outputs[0].relativePath);
+    assert.ok(fs.statSync(expectedFile).size>0,'verified MP4 missing');
+    const delivered=await deadline(()=>requests.find(r=>r.path.endsWith('/GetCaptureResult')&&r.result?.verifiedSaved===true),'CEF verified Saved result',5000);
+    assert.deepEqual(delivered.result,{runtimeId:result.runtimeId,jobId:result.data.jobId,sessionId:result.data.sessionId,
+        verifiedSaved:true,decodedFrames:v.decodedFrames,durationMs:result.data.outputs[0].durationMs});
+    const resetButton=await deadline(()=>recordButton('Start'),'Record UI resets after Stop',4000);
+    // Let the original notification animation settle; no desktop screenshot.
+    await sleep(450);
+    const afterText=await cdp.js('document.body?.innerText || ""');
+    assert.deepEqual(requests.filter(r=>r.path.endsWith('/EnableRecord')).map(r=>r.enable),[true,false]);
+    assert.equal(requests.filter(r=>r.path.endsWith('/GetCaptureResult')&&r.result?.verifiedSaved).length,1);
+    const shot=await cdp.call('Page.captureScreenshot',{format:'png',fromSurface:true});fs.writeFileSync(join(root,'after-stop.png'),Buffer.from(shot.data,'base64'));
+    console.log(`PASS: CEF Record Start/Stop UI clicks, ${v.decodedFrames}/${v.expectedFrames} decoded, ${result.data.outputs[0].durationMs} ms`);
+    return {start,stop,resetButton,active,final,result,cefDelivered:delivered.result,afterText,media:expectedFile};
+}
+async function runCefUi({fixture, helperPort, gatewayPort, expectedFolder, run, launch}) {
+    assert.ok(isAbsolute(fixture)&&basename(fixture)==='P15-CEF-Fixture.exe'&&fs.statSync(fixture).isFile());
+    const requests=[];const proxy=await proxyFor(helperPort,requests);
+    const reservation=http.createServer();const debug=await listen(reservation);await new Promise(r=>reservation.close(r));
+    assert.notEqual(debug,proxy.port);assert.notEqual(debug,helperPort);
+    const root=join(run,'cef-fixture');fs.mkdirSync(root);fs.writeFileSync(join(root,'p15-owned-test.marker'),'P15 synthetic only');
+    let cdp,child;
+    try {
+        const address=origin(proxy.port)+'/next-overlay/osc/';
+        child=launch(fixture,[address,String(debug),root]);
+        cdp=await connect(debug,address);
+        const debugListeners=execFileSync('netstat.exe',['-ano','-p','tcp'],{encoding:'utf8',windowsHide:true,timeout:5000})
+            .split(/\r?\n/).map(line=>line.trim().split(/\s+/)).filter(fields=>fields[0]==='TCP'&&fields[1]?.endsWith(':'+debug)&&fields[3]==='LISTENING');
+        assert.ok(debugListeners.length>0,'debug listener evidence missing');
+        assert.ok(debugListeners.every(fields=>[origin(debug).slice(7),'[::1]:'+debug].includes(fields[1])&&Number(fields[4])===child.pid),'debug listener must be loopback-only and owned by fixture');
+        fs.writeFileSync(join(root,'debug-listener.json'),JSON.stringify(debugListeners));
+        await cdp.call('Page.enable'); await cdp.call('Runtime.enable'); await cdp.call('Log.enable');
+        const end=Date.now()+15000;let state;
+        while(Date.now()<end){
+            state=await cdp.js(`({url:location.href,ready:document.readyState,text:document.body?.innerText?.slice(0,3500)||'', buttons:[...document.querySelectorAll('button,[role=button]')].filter(e=>e.getBoundingClientRect().width>0).map(e=>({text:(e.innerText||e.getAttribute('aria-label')||e.title||'').trim().slice(0,120),cls:String(e.className).slice(0,120),rect:{x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y,w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height}})).slice(0,60)})`);
+            if(state.text&&state.buttons.length>2)break;
+            await sleep(250);
+        }
+        const shot=await cdp.call('Page.captureScreenshot',{format:'png',fromSurface:true});
+        fs.writeFileSync(join(root,'ui.png'),Buffer.from(shot.data,'base64'));
+        fs.writeFileSync(join(root,'dom.json'),JSON.stringify(state,null,2));
+        fs.writeFileSync(join(root,'cdp-events.json'),JSON.stringify(cdp.events.filter(e=>e.method==='Runtime.exceptionThrown'||e.method==='Log.entryAdded'||e.method==='Runtime.consoleAPICalled'),null,2));
+        assert.ok(state?.text&&state.buttons.length>2,'actual rendered UI did not load');
+        console.log('CEF UI rendered',state.text.slice(0,200),JSON.stringify(state.buttons.slice(0,8)));
+        assert.ok(fs.existsSync(join(root,'paint.txt')),'CEF OSR paint missing');
+        const base={dom:state,paint:fs.readFileSync(join(root,'paint.txt'),'utf8')};
+        if(process.env.NEXT_P15_CEF_MODE!=='controls')return {probe:true,...base};
+        return {...base,controls:await captureControls(cdp,gatewayPort,requests,root,expectedFolder)};
+    } finally {
+        if(cdp)cdp.close();fs.writeFileSync(join(root,'close.flag'),'close');
+        if(child&&child.exitCode===null)await Promise.race([once(child,'exit'),sleep(8000)]);
+        proxy.server.closeAllConnections();await new Promise(r=>proxy.server.close(r));
+        fs.writeFileSync(join(root,'requests.json'),JSON.stringify(requests,null,2));
+    }
+}
+module.exports={stageAssets,runCefUi};

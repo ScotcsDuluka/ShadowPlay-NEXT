@@ -8,6 +8,8 @@ const {spawn} = require('node:child_process');
 const {once} = require('node:events');
 const {setTimeout: sleep} = require('node:timers/promises');
 const vm = require('node:vm');
+const cefFixture = process.env.NEXT_P15_CEF_FIXTURE;
+const cefRunner = cefFixture ? require('./cef-runner.cjs') : null;
 
 const [pkg, evidence, container, backend, helper] = process.argv.slice(2);
 assert.ok([pkg, evidence, container, backend, helper].every(p => p && isAbsolute(p)));
@@ -23,6 +25,7 @@ const overlay = join(run, 'ShadowPlay NEXT', 'Overlay On-Screen Control', 'OSC',
 const shims = join(overlay, 'Backend', 'src', 'Base', 'Shims');
 fs.mkdirSync(shims, {recursive: true});
 fs.copyFileSync(join(osc, 'Base/Shims/crimson-shim.js'), join(shims, 'crimson-shim.js'));
+if (cefRunner) cefRunner.stageAssets(overlay, resolve(osc, '../..'));
 const scripts = [];
 async function loadScripts(port) {
     for (const [name, source] of [
@@ -200,6 +203,11 @@ async function exercise() {
         'NEXT Capture', 'Sessions', String(initial.windowsSessionId), 'config.json'), 'utf8'));
     assert.deepEqual(diskConfig, settingsProof.after, 'Persisted configuration must match the owner readback');
     settingsProof.persisted = diskConfig;
+    if (cefRunner) {
+        const result = await cefRunner.runCefUi({fixture:cefFixture,helperPort:hp,gatewayPort:gp,expectedFolder:settingsProof.outputFolder,run,launch});
+        fs.writeFileSync(join(run,'cef-proof.json'), JSON.stringify({settings:settingsProof,...result},null,2));
+        return;
+    }
     await loadScripts(hp);
     const first = renderer(hp);
     const idle = await first.snapshot();

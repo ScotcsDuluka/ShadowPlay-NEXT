@@ -66,3 +66,27 @@ Follow-up run at 12:53 ICT additionally compares the persisted on-disk config JS
 - P14 Gateway: 5/5 passed with a fresh fixed-layout TEST package, actual owner continuity and 18 verified frames after gateway replacement. Initial fixture attempt failed because the reused package lacked the `NEXT Container` directory; corrected setup was isolated on C: and rerun successfully. Both logs retained.
 - P15 Backend/Helper: 5 CaptureUI (including the fresh P14 result), 2 receiver and 6 Helper lane/origin/proxy tests passed. Current OSC JavaScript 29/29 passed. These 86 checks plus the new settings bridge were run against the recorded existing test binaries and current JS, not a fresh Rust build.
 - Evidence: `Build/Build-Validation/NEXT-Capture-P15-Regression-1229-1255/`. No installed service was changed, and no actual desktop or audio input was acquired. A real rendered CEF test still requires a distinct TEST host: OSC73 and OSC128 currently share `Local\NVIDIA.ShadowPlay.OSC` and the installed DEV host is running. Rust/CEF SDK on D: remains unavailable for safe rebuild until verified storage repair or a validated alternative toolchain.
+
+## Isolated rendered CEF128 acceptance (29 December 2026, 13:10 ICT)
+
+A separate test browser is compiled from `tests/p15/cef-fixture.cpp` using `Build-CefFixture.ps1`, without sharing the installed OSC host mutex, user profile, toggle port, or any Capture API. It renders the genuine OSC frontend from the Helper with a dedicated loopback-only proxy: Capture IPC goes to the actual TEST Gateway/Backend/Helper, unrelated settings/Gallery/system information are synthetic or denied, and there is no live service access. The debug listener must be loopback-only and owned by the fixture process. The matched CEF128.4.12 SDK was copied/read from D: with SHA verification (279 files); compilation and runtime used C: only. Build script independently rebuilt the executable successfully.
+
+Reproduce with a verified SDK copy and matching runtime package:
+
+```powershell
+$fixture = & .\Architecture\P15\Build-CefFixture.ps1 -SdkCopy 'C:\verified-sdk' -Runtime 'C:\verified-cef128-runtime' -OutputDir 'C:\unique-p15-cef-test'
+$env:NEXT_P15_CEF_FIXTURE = $fixture[-1]
+$env:NEXT_P15_CEF_MODE = 'controls'
+& .\Architecture\P15\Test-Bridge.ps1 -Package '<synthetic-TEST-package>' -EvidenceDir '<unique-evidence-dir>'
+```
+
+Use existing validated TEST host binaries with `tests/p15/bridge.cjs` when Rust cannot be rebuilt. Without the fixture environment variables the original VM bridge behavior remains unchanged.
+
+| Round | Actual UI action and terminal evidence |
+| --- | --- |
+| controls-1 | Click Record Start, then Stop and save; 20/20 frames, 667 ms, matching owner result |
+| controls-2 | Same actual CEF mouse clicks, persisted config 2, 22/22 frames, 733 ms, verified Saved returned to CEF once, UI resets to Start |
+| controls-3 | Rebuilt fixture, debug listener loopback-only ownership verified, actual clicks, 20/20 frames, 667 ms, matching verified result once |
+| VM regression | 34/34 frames, 1133 ms, one Saved and no replay |
+
+Evidence: `Build/Build-Validation/NEXT-Capture-P15-CEF-1229-1310/` (OSR paint, rendered UI, screenshots, request/proof JSON and build hashes). No desktop, microphone, system audio, game or installed service was captured or altered. This proves the rendered original OSC controls and real synthetic IPC path, not the installed NEXT OSC128 host's rendering/input lifecycle. The original UI shows **Saving recording** and resets to Start after terminal proof; the actual Gallery captureSaved event and native final saved toast still need integration. Do not invent a Gallery path/thumbnail or mark a real recording supported. CEF settings UI still needs authoritative settings mapping; the test proves Gateway persistence, not the vendor settings controls.
