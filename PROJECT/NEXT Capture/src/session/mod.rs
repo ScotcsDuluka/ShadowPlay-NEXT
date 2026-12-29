@@ -216,6 +216,20 @@ impl SessionManager {
             .ok_or("job_not_found")
     }
 
+    /// Bounded discovery returns only identities, never filesystem paths.
+    /// Ordering follows the completed journal, independently of active state.
+    pub(crate) fn gallery_receipt_keys(&self) -> Vec<serde_json::Value> {
+        self.history.iter().filter_map(|row| {
+            if row.media_identity.is_none() || row.result.as_ref()?.outcome != Outcome::Saved {
+                return None;
+            }
+            let Request { command: Command::Start(start), .. } = row.accepted_commands.first()? else { return None };
+            Some(serde_json::json!({
+                "runtimeId":start.runtime_id, "jobId":row.job_id, "sessionId":row.session_id.as_ref()?
+            }))
+        }).collect()
+    }
+
     /// An immutable historical receipt is independent of the active recording.
     /// The accepted Start binds the original runtime, even after a restart.
     pub(crate) fn gallery_binding(

@@ -64,7 +64,10 @@ async function listen(server) {
     server.listen(0,'127.0.0.1'); await once(server,'listening');
     const port=server.address().port; assert.ok(safePort(port),`unexpected test port ${port}`); return port;
 }
-async function proxyFor(helperPort, requests) {
+async function proxyFor(helperPort, requests, galleryRoot) {
+    const galleryRead=new Set(['GetSettings','GetRecentUGC','GetThumbnail','GetFileMetadata','GetImageFileDimensions','GetFolderCRC','GetFolderListing','GetAppStats','GetAppUGC','GalleryNotifications','GalleryUpdatedNotification','PathChangeNotification','TempFolderChangeNotification']);
+    const galleryAllowed=path=>Boolean(galleryRoot&&path.startsWith('/__crimson/Gallery/')&&galleryRead.has(path.split('/').pop()));
+    const within=path=>typeof path==='string'&&isAbsolute(path)&&(resolve(path).toLowerCase()===resolve(galleryRoot).toLowerCase()||resolve(path).toLowerCase().startsWith(resolve(galleryRoot).toLowerCase()+'\\'));
     assert.ok(safePort(helperPort));
     const server=http.createServer(async(req,res)=>{
         try {
@@ -73,9 +76,9 @@ async function proxyFor(helperPort, requests) {
             if(url.origin==='http://127.0.0.1' && !req.url.includes('\\') && !path.includes('%')) {
                 const table=req.method==='GET'?mockGet:(req.method==='POST'?mockPost:null);
                 const key=req.method==='POST'&&path.startsWith('/__crimson/')?path.slice('/__crimson/'.length):path;
-                if(table?.has(key)) {requests.push({method:req.method,path,forwarded:false,mocked:true});req.resume();res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(table.get(key)));return;}
+                if(table?.has(key)&&!galleryAllowed(path)) {requests.push({method:req.method,path,forwarded:false,mocked:true});req.resume();res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(table.get(key)));return;}
             }
-            const allow = (req.method==='GET' && safeGet(path)) || (req.method==='POST' && capturePaths.has(path));
+            const allow = (req.method==='GET' && safeGet(path)) || (req.method==='POST' && (capturePaths.has(path)||galleryAllowed(path)));
             if(!allow || url.origin!=='http://127.0.0.1' || req.url.includes('\\') || path.includes('%')) {
                 requests.push({method:req.method,path,forwarded:false});
                 res.writeHead(403,{'Content-Type':'application/json'});res.end('{"error":"p15_fixture_unrelated_ipc"}');return;
@@ -86,7 +89,14 @@ async function proxyFor(helperPort, requests) {
             if(path.endsWith('/EnableRecord')) {
                 const p=JSON.parse(body); assert.equal(typeof p.enable,'boolean'); assert.equal(Object.keys(p).length,1);
             }
-            const recorded={method:req.method,path,forwarded:true,...(path.endsWith('/EnableRecord')?{enable:JSON.parse(body).enable}:{})};
+            let galleryPayload=null;
+            if(galleryAllowed(path)){
+                galleryPayload=body.length?(JSON.parse(body)??{}):{};
+                for(const key of ['file','directory','path'])if(Object.hasOwn(galleryPayload,key))assert.ok(within(galleryPayload[key]),'Gallery fixture path outside owned test root');
+                if(path.endsWith('/GetThumbnail')||path.endsWith('/GetFileMetadata')||path.endsWith('/GetImageFileDimensions'))assert.ok(within(galleryPayload.file));
+                if(path.endsWith('/GetFolderListing')||path.endsWith('/GetFolderCRC'))assert.ok(within(galleryPayload.directory));
+            }
+            const recorded={method:req.method,path,forwarded:true,...(path.endsWith('/EnableRecord')?{enable:JSON.parse(body).enable}:{}),...(galleryPayload?{galleryPayload}:{})};
             requests.push(recorded);
             const headers={Origin:origin(helperPort),Referer:origin(helperPort)+'/next-overlay/osc/'};
             for(const h of ['content-type','x-crimson-persistent','x-crimson-wait','x-crimson-reset']) if(req.headers[h]) headers[h]=req.headers[h];
@@ -99,6 +109,11 @@ async function proxyFor(helperPort, requests) {
                 recorded.result={runtimeId:v.runtimeId,jobId:v.jobId,sessionId:v.sessionId,verifiedSaved:v.verifiedSaved,decodedFrames:v.decodedFrames,durationMs:v.durationMs};
             }
             if(path.endsWith('/GetCaptureSettings')&&response.status===200)recorded.settings=JSON.parse(bytes.toString('utf8'));
+            if(galleryAllowed(path)&&response.status===200&&path.endsWith('/GetRecentUGC'))recorded.recents=JSON.parse(bytes.toString('utf8')).recents;
+            if(galleryAllowed(path)&&response.status===200&&path.endsWith('/GetThumbnail')){
+                const item=JSON.parse(bytes.toString('utf8'));const png=item.thumbnail?.startsWith('data:image/png;base64,')?Buffer.from(item.thumbnail.split(',')[1],'base64'):null;
+                recorded.thumbnail=png&&png.length>=24?{bytes:png.length,width:png.readUInt32BE(16),height:png.readUInt32BE(20),signature:png.subarray(0,8).toString('hex')}:null;
+            }
             res.writeHead(response.status,forwardHeaders);res.end(bytes);
         }catch(e){if(!res.headersSent)res.writeHead(502,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'fixture_proxy',message:String(e)}));}
     });
@@ -125,7 +140,7 @@ async function connect(port, expected) {
     }
     throw Error('CEF target did not become ready');
 }
-async function captureControls(cdp, gatewayPort, requests, root, expectedFolder) {
+async function captureControls(cdp, gatewayPort, requests, root, expectedFolder, galleryRoot) {
     assert.ok(safePort(gatewayPort));
     const deadline = async (fn, label, ms=8000, delay=35) => {
         const end=Date.now()+ms;
@@ -176,6 +191,19 @@ async function captureControls(cdp, gatewayPort, requests, root, expectedFolder)
     assert.deepEqual(delivered.result,{runtimeId:result.runtimeId,jobId:result.data.jobId,sessionId:result.data.sessionId,
         verifiedSaved:true,decodedFrames:v.decodedFrames,durationMs:result.data.outputs[0].durationMs});
     const resetButton=await deadline(()=>recordButton('Start'),'Record UI resets after Stop',4000);
+    let galleryProof=null;
+    if(galleryRoot){
+        const notice=await deadline(()=>cdp.js('document.body.innerText.includes("Recording saved")'),'actual OSC Recording saved toast',12000,60);
+        assert.equal(notice,true);
+        const nativeThumb=await deadline(()=>requests.find(r=>r.path.endsWith('/GetThumbnail')&&r.galleryPayload?.width===70&&r.galleryPayload?.height===70&&r.thumbnail?.signature==='89504e470d0a1a0a'),'native OSC 70px thumbnail',10000);
+        assert.equal(nativeThumb.galleryPayload.file.toLowerCase(),expectedFile.toLowerCase());
+        assert.equal(nativeThumb.thumbnail.width,70);assert.equal(nativeThumb.thumbnail.height,70);
+        const savedShot=await cdp.call('Page.captureScreenshot',{format:'png',fromSurface:true});
+        fs.writeFileSync(join(root,'gallery-recording-saved.png'),Buffer.from(savedShot.data,'base64'));
+        const recent=await deadline(()=>requests.find(r=>r.path.endsWith('/GetRecentUGC')&&r.recents?.some(x=>x.path.toLowerCase()===expectedFile.toLowerCase())),'actual native Recent data',8000);
+        assert.equal(recent.recents.filter(x=>x.path.toLowerCase()===expectedFile.toLowerCase()).length,1);
+        galleryProof={toast:'Recording saved',thumbnail:nativeThumb.thumbnail,recents:recent.recents};
+    }
     // Let the original notification animation settle; no desktop screenshot.
     await sleep(450);
     const afterText=await cdp.js('document.body?.innerText || ""');
@@ -183,7 +211,7 @@ async function captureControls(cdp, gatewayPort, requests, root, expectedFolder)
     assert.equal(requests.filter(r=>r.path.endsWith('/GetCaptureResult')&&r.result?.verifiedSaved).length,1);
     const shot=await cdp.call('Page.captureScreenshot',{format:'png',fromSurface:true});fs.writeFileSync(join(root,'after-stop.png'),Buffer.from(shot.data,'base64'));
     console.log(`PASS: CEF Record Start/Stop UI clicks, ${v.decodedFrames}/${v.expectedFrames} decoded, ${result.data.outputs[0].durationMs} ms`);
-    return {start,stop,resetButton,active,final,result,cefDelivered:delivered.result,afterText,media:expectedFile};
+    return {start,stop,resetButton,active,final,result,cefDelivered:delivered.result,afterText,media:expectedFile,galleryProof};
 }
 async function settingsProbe(cdp, root, gatewayPort, expectedConfig, requests) {
     const snapshot=()=>cdp.js(`({text:document.body?.innerText||'',clickables:[...document.querySelectorAll('button,[role=button],[aria-label],[title],[mattooltip]')].map(e=>{const r=e.getBoundingClientRect();return {tag:e.tagName,text:(e.innerText||'').trim().slice(0,120),aria:e.getAttribute('aria-label'),title:e.title,tooltip:e.getAttribute('mattooltip'),cls:String(e.className).slice(0,100),x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height}}).filter(e=>e.w>0&&e.h>0&&e.x>0&&e.x<innerWidth&&e.y>0&&e.y<innerHeight).slice(0,160)})`);
@@ -221,9 +249,9 @@ const end=Date.now()+5000;let page;
     console.log('CEF video settings rendered',detail.text.slice(0,800));
     return {menu:page,detail,viewport:gear.viewport,ownerConfig:response.data,settingsAuthoritative:true,cefSettings:ownerRead.settings};
 }
-async function runCefUi({fixture, helperPort, gatewayPort, expectedFolder, expectedConfig, run, launch}) {
+async function runCefUi({fixture, helperPort, gatewayPort, expectedFolder, expectedConfig, run, launch,galleryRoot}) {
     assert.ok(isAbsolute(fixture)&&basename(fixture)==='P15-CEF-Fixture.exe'&&fs.statSync(fixture).isFile());
-    const requests=[];const proxy=await proxyFor(helperPort,requests);
+    const requests=[];const proxy=await proxyFor(helperPort,requests,galleryRoot);
     const reservation=http.createServer();const debug=await listen(reservation);await new Promise(r=>reservation.close(r));
     assert.notEqual(debug,proxy.port);assert.notEqual(debug,helperPort);
     const root=join(run,'cef-fixture');fs.mkdirSync(root);fs.writeFileSync(join(root,'p15-owned-test.marker'),'P15 synthetic only');
@@ -254,7 +282,7 @@ async function runCefUi({fixture, helperPort, gatewayPort, expectedFolder, expec
         const base={dom:state,paint:fs.readFileSync(join(root,'paint.txt'),'utf8')};
         if(process.env.NEXT_P15_CEF_MODE==='settings')return {...base,settingsUi:await settingsProbe(cdp,root,gatewayPort,expectedConfig,requests)};
         if(process.env.NEXT_P15_CEF_MODE!=='controls')return {probe:true,...base};
-        return {...base,controls:await captureControls(cdp,gatewayPort,requests,root,expectedFolder)};
+        return {...base,controls:await captureControls(cdp,gatewayPort,requests,root,expectedFolder,galleryRoot)};
     } finally {
         if(cdp)cdp.close();fs.writeFileSync(join(root,'close.flag'),'close');
         if(child&&child.exitCode===null)await Promise.race([once(child,'exit'),sleep(8000)]);

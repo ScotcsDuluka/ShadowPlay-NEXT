@@ -181,6 +181,7 @@ fn run() -> io::Result<()> {
         changed: Condvar::new(),
     });
     theme::watch(Arc::clone(&state));
+    gallery_storage::watch_capture(Arc::clone(&state));
     watch_remote_overlay(Arc::clone(&state));
     let listener = TcpListener::bind(BACKEND_ADDR)?;
     for stream in listener.incoming() {
@@ -1239,6 +1240,7 @@ mod tests {
         assert_ne!(port, 0);
         assert_ne!(port, 59012);
         capture_ui::TEST_GATEWAY.set(([127, 0, 0, 1], port).into()).unwrap();
+        gallery_storage::watch_capture(state.clone());
         let shared = state.clone();
         thread::spawn(move || {
             for stream in listener.incoming() {

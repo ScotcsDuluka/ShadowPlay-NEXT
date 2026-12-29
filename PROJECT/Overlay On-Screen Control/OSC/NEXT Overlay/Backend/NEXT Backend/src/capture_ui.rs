@@ -216,6 +216,21 @@ fn settings(t: Transport, s: &Value, p: &Value) -> (u16, Value) {
         "systemAudio":system_audio,"microphone":microphone,"engineState":provider["engineState"],"available":s["commandReady"]==true,"editable":false,
         "supportedEncoders":safe_list(&provider["encoders"]),"supportedProfiles":safe_list(&provider["profiles"]),"features":safe_list(&provider["features"])}))
 }
+// Native backend-to-owner requests; not routed from the renderer.
+pub(super) fn gallery_keys() -> Result<Vec<Value>, &'static str> {
+    let reply=http("POST","/v1/capture/request",json!({"requestId":request_id(),"command":"ListGalleryReceipts","body":{}}))?;
+    if reply["status"]!="Ok" {return Err("gallery_receipts_unavailable")}
+    reply["data"]["receipts"].as_array().filter(|a|a.len()<=100).cloned().ok_or("invalid_receipts")
+}
+pub(super) fn gallery_receipt(key:&Value) -> Result<Value, &'static str> {
+    let (Some(runtime),Some(job),Some(session))=(identity(&key["runtimeId"]),identity(&key["jobId"]),identity(&key["sessionId"])) else {return Err("invalid_receipt_identity")};
+    let reply=http("POST","/v1/capture/request",json!({"requestId":request_id(),"command":"GetGalleryReceipt","body":{"runtimeId":runtime,"jobId":job,"sessionId":session}}))?;
+    let data=&reply["data"];
+    if reply["status"]!="Ok" || data["runtimeId"]!=runtime || data["jobId"]!=job || data["sessionId"]!=session {
+        return Err("gallery_receipt_unavailable");
+    }
+    Ok(data.clone())
+}
 fn route(t: Transport, method: &str, p: Value) -> (u16, Value) {
     let s =
         snapshot(t).unwrap_or_else(|_| json!({"recordingState":"Unknown","recordingKnown":false}));

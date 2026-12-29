@@ -9,12 +9,100 @@ use std::{collections::{BTreeMap,hash_map::DefaultHasher},fs,hash::{Hash,Hasher}
 fn media_type(path:&Path)->Option<&'static str>{match path.extension()?.to_str()?.to_ascii_lowercase().as_str(){
  "png"|"jpg"|"jpeg"|"bmp"|"gif"|"webp"=>Some("image"),"mp4"|"mkv"|"mov"|"webm"|"avi"|"m4v"=>Some("video"),_=>None}}
 fn make_media(root:&Path,path:PathBuf,meta:&fs::Metadata)->Option<Media>{
+ if capture_test_path(&path)&&capture_registered(&path).is_none(){return None}
+ make_media_raw(root,path,meta)
+}
+fn make_media_raw(root:&Path,path:PathBuf,meta:&fs::Metadata)->Option<Media>{
  if !meta.is_file()||meta.file_type().is_symlink()||windows::hidden(meta){return None}
  let kind=media_type(&path)?;let rel=path.strip_prefix(root).ok()?;
  let group=rel.parent().filter(|p|!p.as_os_str().is_empty()).map(|p|p.to_string_lossy().into_owned()).unwrap_or_else(||".".into());
  let modified=meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64;
  Some(Media{path,group,kind,size:meta.len(),modified})
 }
+// Capture-owned TEST files are not ordinary media until the owner supplies
+// a verified terminal receipt. Registry is memory-only authority; a new
+// Backend must rediscover and revalidate receipts, never trust a UI ledger.
+static CAPTURE_FILES:OnceLock<Mutex<BTreeMap<PathBuf,Value>>>=OnceLock::new();
+fn capture_test_path(path:&Path)->bool {
+    let parts=path.components().map(|p|p.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>();
+    if parts.len()<8{return false}
+    let p=&parts[parts.len()-8..];
+    p[0].eq_ignore_ascii_case("ShadowPlay NEXT TEST")
+    && p[1].eq_ignore_ascii_case("NEXT Capture") && p[2].eq_ignore_ascii_case("Sessions")
+    && !p[3].is_empty() && p[3].bytes().all(|c|c.is_ascii_digit())
+    && p[4].eq_ignore_ascii_case("Output")
+    && p[6].len()==32 && p[6].bytes().all(|c|c.is_ascii_hexdigit())
+    // Exclude pending.mp4 and any unverified media in an owned job folder.
+}
+#[cfg(windows)]
+fn capture_file_identity(path:&Path)->Option<(fs::File,Value)> {
+    use std::os::windows::{fs::OpenOptionsExt,io::AsRawHandle};
+    #[repr(C)] struct FileTime{low:u32,high:u32}
+    #[repr(C)] struct Info{attr:u32,creation:FileTime,access:FileTime,write:FileTime,volume:u32,size_high:u32,size_low:u32,links:u32,index_high:u32,index_low:u32}
+    #[link(name="kernel32")] extern "system" {fn GetFileInformationByHandle(handle:*mut std::ffi::c_void,info:*mut Info)->i32;}
+    // Do not follow the final reparse point; deny writer/delete sharing.
+    let f=fs::OpenOptions::new().read(true).share_mode(1).custom_flags(0x00200000).open(path).ok()?;
+    let mut info:Info=unsafe{std::mem::zeroed()};
+    if unsafe{GetFileInformationByHandle(f.as_raw_handle(),&mut info)}==0 || info.links!=1 || info.attr&(0x400|0x10)!=0{return None}
+    let join=|h:u32,l:u32| ((h as u64)<<32)|l as u64;
+    let size=join(info.size_high,info.size_low);
+    let index=join(info.index_high,info.index_low);
+    let write=join(info.write.high,info.write.low);
+    if size==0||index==0||write==0{return None}
+    Some((f,json!({"volumeSerial":info.volume,"fileIndex":format!("{index:016x}"),"lastWrite":format!("{write:016x}"),"sizeBytes":size})))
+}
+#[cfg(not(windows))]
+fn capture_file_identity(_: &Path)->Option<(fs::File,Value)>{None}
+fn capture_registered(path:&Path)->Option<Value>{
+    let data=CAPTURE_FILES.get()?.lock().ok()?.get(path)?.clone();
+    let (_,observed)=capture_file_identity(path)?;
+    (observed==data["identity"]).then_some(data)
+}
+pub(super) fn register_capture_receipt(root_raw:&str,r:&Value)->Result<Value,&'static str>{
+    let root=local_dir(root_raw).ok_or("gallery_binding_unavailable")?;
+    let path=r["path"].as_str().ok_or("gallery_binding_unavailable")?;
+    let candidate=PathBuf::from(path);
+    let result=&r["result"];let proof=&result["verification"];
+    let job=r["jobId"].as_str().ok_or("invalid_receipt")?;
+    let output=result["outputs"].as_array().filter(|a|a.len()==1).and_then(|a|a.first()).ok_or("invalid_receipt")?;
+    if r["channel"]!="TEST" || r["profile"]!="h264" || result["engineId"]!="duluka"
+        || result["source"]!="Synthetic" || result["encoder"]!="nvenc" || result["outcome"]!="Saved"
+        || r["fileId"]!=job || result["jobId"]!=job || result["sessionId"]!=r["sessionId"]
+        || output["fileId"]!=job || output["relativePath"]!=format!("{job}/recording.mp4")
+        || !output["durationMs"].as_u64().is_some_and(|v|v>0)
+        || proof["level"]!="FullDecode" || proof["passed"]!=true || proof["expectedFrames"]!=proof["decodedFrames"]
+        || !proof["decodedFrames"].as_u64().is_some_and(|v|v>0) || proof["audioTracks"]!=0
+        || !capture_test_path(&candidate) || candidate.file_name().and_then(|n|n.to_str())!=Some("recording.mp4")
+    {return Err("invalid_receipt")}
+    let parent=candidate.parent().ok_or("gallery_binding_unavailable")?;
+    if parent.file_name().and_then(|n|n.to_str())!=Some(job)
+        || parent.parent().and_then(Path::file_name).and_then(|n|n.to_str())!=r["outputFolder"].as_str()
+        || local_dir(&parent.to_string_lossy()).as_deref()!=Some(parent)
+        || !candidate.starts_with(&root)
+    {return Err("gallery_binding_unavailable")}
+    let (_guard,identity)=capture_file_identity(&candidate).ok_or("gallery_media_unavailable")?;
+    if identity!=r["mediaIdentity"]{return Err("gallery_media_changed")}
+    let meta=fs::symlink_metadata(&candidate).map_err(|_|"gallery_media_unavailable")?;
+    let m=make_media_raw(&root,candidate.clone(),&meta).ok_or("gallery_media_unavailable")?;
+    let duration_ms=output["durationMs"].as_u64().unwrap();
+    let sec=duration_ms/1000;
+    let duration=format!("{:02}:{:02}:{:02}",sec/3600,sec/60%60,sec%60);
+    let binding=json!({"identity":identity,"duration":duration});
+    let mut registry=CAPTURE_FILES.get_or_init(Default::default).lock().map_err(|_|"gallery_unavailable")?;
+    if registry.get(&candidate).is_some_and(|old|old!=&binding){return Err("gallery_media_changed")}
+    registry.insert(candidate,binding);
+    drop(registry);
+    // Insert into the original cache before publication (same path-derived ID).
+    // The ordinary watcher will see the same row, not create a second card.
+    if let Some(cache)=CACHE.get(){if let Ok(mut lock)=cache.lock(){if let Some(s)=lock.as_mut(){if s.root==root{
+        s.items.retain(|v|v.path!=m.path);s.items.push(m.clone());
+        s.items.sort_by(|a,b|b.modified.cmp(&a.modified).then_with(||a.path.cmp(&b.path)));
+    }}}}
+    let mut ugc=entry(&m);
+    ugc["fileSubType"]=json!("Manual");ugc["duration"]=json!(duration);
+    Ok(json!({"captureSaved":{"unannounced":false,"ugc":ugc}}))
+}
+
 fn inventory(root:&Path)->(Vec<Media>,bool){
  let mut result=Vec::new();let mut pending=vec![(root.to_path_buf(),0)];let mut visited=0;let start=Instant::now();let mut partial=false;
  'scan:while let Some((dir,depth))=pending.pop(){
@@ -72,7 +160,13 @@ fn date(ms:u64)->String{
  let m=mp+if mp<10{3}else{-9};if m<=2{y+=1}
  format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",t/3600%24,t/60%60,t%60)
 }
-fn entry(m:&Media)->Value{let mut h=DefaultHasher::new();m.path.hash(&mut h);json!({"id":format!("{:x}",h.finish()),"DRSProfileName":m.group,"path":m.path.to_string_lossy(),"fileType":m.kind,"fileSubType":"Normal","fileSource":"Undefined","date":date(m.modified),"fileSizeKB":m.size.div_ceil(1024),"audiotype":"Unknown","duration":"","modifiedMs":m.modified})}
+fn entry(m:&Media)->Value{
+ let mut h=DefaultHasher::new();m.path.hash(&mut h);
+ let bound=if capture_test_path(&m.path){capture_registered(&m.path)}else{None};
+ let subtype=if bound.is_some(){"Manual"}else{"Normal"};
+ let duration=bound.as_ref().and_then(|v|v["duration"].as_str()).unwrap_or("");
+ json!({"id":format!("{:x}",h.finish()),"DRSProfileName":m.group,"path":m.path.to_string_lossy(),"fileType":m.kind,"fileSubType":subtype,"fileSource":"Undefined","date":date(m.modified),"fileSizeKB":m.size.div_ceil(1024),"audiotype":"Unknown","duration":duration,"modifiedMs":m.modified})
+}
 fn validated_file(root:&Path,raw:&str)->Option<Media>{
  let p=PathBuf::from(raw);if !p.is_absolute()||p.components().any(|c|matches!(c,std::path::Component::ParentDir)){return None}
  let parent=local_dir(&p.parent()?.to_string_lossy())?;
@@ -116,4 +210,37 @@ pub(super) fn handle(root_raw:&str,method:&str,body:&Value)->Result<Value,(u16,&
  let r=handle(&root.to_string_lossy(),"GetFolderListing",&json!({"directory":root.to_string_lossy()})).unwrap();assert_eq!(r["directories"].as_array().unwrap().len(),2);
  let r=handle(&root.to_string_lossy(),"GetAppStats",&json!({"appName":"Game\\Nested"})).unwrap();assert_eq!(r["videos"],1);fs::remove_dir_all(root).unwrap();
  }
+}#[cfg(windows)] #[test] fn capture_owned_receipt_requires_same_root_identity_and_proof(){
+ let base=std::env::temp_dir().join(format!("NEXT-gallery-receipt-{}-{}",std::process::id(),SystemTimeForTest::stamp()));
+ let root=base.join("ShadowPlay NEXT TEST").join("NEXT Capture").join("Sessions").join("1").join("Output").join("Synthetic");
+ let job="1234567890abcdef1234567890abcdef";
+ let dir=root.join(job);fs::create_dir_all(&dir).unwrap();
+ let path=dir.join("recording.mp4");fs::write(&path,b"TEST owned fixture, not a decoded media claim").unwrap();fs::write(dir.join("pending.mp4"),b"unverified pending fixture").unwrap();
+ let root=local_dir(&root.to_string_lossy()).unwrap();
+ let path=root.join(job).join("recording.mp4");
+ let (_,identity)=capture_file_identity(&path).unwrap();
+ let receipt=json!({"channel":"TEST","profile":"h264","jobId":job,"sessionId":"session","fileId":job,"outputFolder":"Synthetic",
+  "path":path,"mediaIdentity":identity,"result":{"jobId":job,"sessionId":"session","engineId":"duluka","source":"Synthetic","encoder":"nvenc","outcome":"Saved",
+  "outputs":[{"fileId":job,"relativePath":format!("{job}/recording.mp4"),"durationMs":1000}],
+  "verification":{"level":"FullDecode","passed":true,"expectedFrames":30,"decodedFrames":30,"audioTracks":0}}});
+ assert!(capture_test_path(&path));assert!(inventory(&root).0.is_empty());
+ let other=base.join("Other");fs::create_dir_all(&other).unwrap();
+ assert!(register_capture_receipt(&other.to_string_lossy(),&receipt).is_err());
+ let mut partial=receipt.clone();partial["result"]["outcome"]=json!("Partial");
+ assert!(register_capture_receipt(&root.to_string_lossy(),&partial).is_err());
+ let mut bad=receipt.clone();bad["mediaIdentity"]["sizeBytes"]=json!(9999);
+ assert!(register_capture_receipt(&root.to_string_lossy(),&bad).is_err());
+ let event=register_capture_receipt(&root.to_string_lossy(),&receipt).unwrap();
+ assert_eq!(event["captureSaved"]["ugc"]["fileSubType"],"Manual");
+ let items=inventory(&root).0;assert_eq!(items.len(),1);
+ assert_eq!(entry(&items[0])["id"],event["captureSaved"]["ugc"]["id"]);
+ let again=register_capture_receipt(&root.to_string_lossy(),&receipt).unwrap();
+ assert_eq!(event,again);
+ fs::write(&path,b"different identity length").unwrap();
+ assert!(validated_file(&root,&path.to_string_lossy()).is_none());
+ assert!(inventory(&root).0.is_empty());
+ assert!(register_capture_receipt(&root.to_string_lossy(),&receipt).is_err());
+ fs::remove_dir_all(base).unwrap();
 }
+#[cfg(windows)] struct SystemTimeForTest;
+#[cfg(windows)] impl SystemTimeForTest{fn stamp()->u128{std::time::SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()}}

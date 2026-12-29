@@ -88,7 +88,7 @@ async function portOf(child, key) {
     return port;
 }
 function renderer(port) {
-    const events = [], requests = [];
+    const events = [], requests = [], galleryEvents = [];
     const base = origin(port);
     const abort = new AbortController();
     const ctx = vm.createContext({
@@ -112,6 +112,11 @@ function renderer(port) {
         onSuccess: text => events.push(JSON.parse(text)),
         onFailure: (code, msg) => console.error('Subscription:', code, msg)
     });
+    const gallerySubscription = process.env.NEXT_CAPTURE_GALLERY_TEST === '1' ? ctx.cefQuery({
+        persistent: true, request: request('Gallery','GalleryNotifications',{}),
+        onSuccess: text => { const e=JSON.parse(text); if(e.captureSaved?.unannounced===false)galleryEvents.push(e); },
+        onFailure: (code,msg)=>console.error('Gallery subscription:',code,msg)
+    }) : null;
     function call(module, method, payload = {}) {
         return new Promise((resolve, reject) => ctx.cefQuery({
             request: request(module, method, payload),
@@ -119,10 +124,11 @@ function renderer(port) {
             onFailure: (code, msg) => reject(Error(method + ' ' + code + ' ' + msg))
         }));
     }
-    const ui = {call, events, requests,
+    const ui = {call, events, requests, galleryEvents,
         snapshot: () => call('Duluka', 'GetCaptureSnapshot'),
         close: () => {
             ctx.cefQueryCancel(subscription);
+            if(gallerySubscription!==null)ctx.cefQueryCancel(gallerySubscription);
             abort.abort();
             renderers.delete(ui);
         }
@@ -189,7 +195,11 @@ async function exercise() {
     assert.equal(initial.channel, 'TEST');
     assert.equal(initial.canStart, true);
     assert.equal(initial.recordingState, 'Idle');
-    const server = host(backend, 'backend');
+    const galleryTest = process.env.NEXT_CAPTURE_GALLERY_TEST === '1';
+    const providerLocal=join(run,'provider-local');
+    if(galleryTest)fs.mkdirSync(providerLocal,{recursive:true});
+    const server = host(backend, 'backend', {NEXT_CAPTURE_GALLERY_TEST: galleryTest ? '1' : '0',
+        ...(galleryTest?{LOCALAPPDATA:providerLocal}:{})});
     const bp = await portOf(server, 'BACKEND');
     const link = {NEXT_P15_BACKEND_PORT: String(bp), NEXT_P15_RUNTIME: initial.runtimeId};
     const gateway = host(gatewayBin, 'gateway', link);
@@ -203,8 +213,22 @@ async function exercise() {
         'NEXT Capture', 'Sessions', String(initial.windowsSessionId), 'config.json'), 'utf8'));
     assert.deepEqual(diskConfig, settingsProof.after, 'Persisted configuration must match the owner readback');
     settingsProof.persisted = diskConfig;
+    const galleryRoot = join(data, 'Local', 'ShadowPlay NEXT TEST', 'NEXT Capture', 'Sessions',
+        String(initial.windowsSessionId), 'Output', settingsProof.outputFolder);
+    const gallery = async (method, body) => {
+        const res = await fetch(origin(bp)+'/v1/internal/gallery/'+method,{method:'POST',
+            headers:{'Content-Type':'application/json','X-SPN-Overlay-Control':'a'.repeat(64)},body:JSON.stringify(body)});
+        assert.equal(res.status,200,method);
+        return res.json();
+    };
+    if(galleryTest){
+        assert.ok(fs.existsSync(galleryRoot));
+        const configured=await gallery('SetSettings',{settings:{path:galleryRoot}});
+        assert.equal(configured.saved,true);
+        assert.deepEqual((await gallery('GetRecentUGC',{count:10})).recents,[]);
+    }
     if (cefRunner) {
-        const result = await cefRunner.runCefUi({fixture:cefFixture,helperPort:hp,gatewayPort:gp,expectedFolder:settingsProof.outputFolder,expectedConfig:settingsProof.after,run,launch});
+        const result = await cefRunner.runCefUi({fixture:cefFixture,helperPort:hp,gatewayPort:gp,expectedFolder:settingsProof.outputFolder,expectedConfig:settingsProof.after,run,launch,galleryRoot:galleryTest?galleryRoot:null});
         fs.writeFileSync(join(run,'cef-proof.json'), JSON.stringify({settings:settingsProof,...result},null,2));
         return;
     }
@@ -238,6 +262,7 @@ async function exercise() {
     assert.equal(active.activeJob.sessionId, started.sessionId);
     assert.equal(active.activeJob.stopRequested, false);
     console.log('Reopened', resumed.jobId, resumed.sessionId, started.elapsedMs, '->', resumed.elapsedMs, 'ms');
+    if(galleryTest)assert.deepEqual((await gallery('GetRecentUGC',{count:10})).recents,[],'Unverified in-progress clip cannot appear');
 
     // Enter through the independent Backend hotkey handler. No OS keystroke.
     const stop = await fetch(origin(bp) + '/?hk=RecordToggle', {
@@ -283,12 +308,50 @@ async function exercise() {
     assert.ok(fs.statSync(media).size > 0);
     await sleep(350);
     assert.deepEqual(second.events.map(e => e.recordingState), ['started', 'available']);
+    if(galleryTest)await until(()=>second.galleryEvents.length===1,'Gallery native subscription notification',8000);
     second.close();
     const third = renderer(hp);
     assert.equal((await third.snapshot()).recordingState, 'Idle');
     await until(() => third.requests.filter(p => p.includes('/events?')).length >= 2, 'Idle event baseline');
     await sleep(350);
     assert.deepEqual(third.events, []);
+    if(galleryTest){
+        const eventList=async()=>{const res=await fetch(origin(bp)+'/events?since=0');assert.equal(res.status,200);return res.json();};
+        const announced=async()=> (await eventList()).filter(e=>e.module==='Gallery'&&e.method==='GalleryNotifications')
+            .map(e=>JSON.parse(e.text)).filter(e=>e.captureSaved?.unannounced===false);
+        let notices=[];
+        const untilMs=Date.now()+8000;
+        while(Date.now()<untilMs){notices=await announced();if(notices.length)break;await sleep(100);}
+        assert.equal(notices.length,1);
+        const ugc=notices[0].captureSaved.ugc;
+        assert.equal(ugc.path.toLowerCase(),media.toLowerCase());
+        assert.equal(ugc.fileSubType,'Manual');
+        assert.equal(ugc.fileType,'video');
+        const recent=(await gallery('GetRecentUGC',{count:10})).recents;
+        assert.equal(recent.length,1);assert.equal(recent[0].id,ugc.id);
+        const metadata=await gallery('GetFileMetadata',{file:media});
+        assert.equal(metadata.id,ugc.id);
+        await sleep(2200);
+        assert.equal((await announced()).length,1,'No duplicate final notification');
+        assert.equal(second.galleryEvents.length,1,'Exactly one notification through original shim');
+        assert.equal(third.galleryEvents.length,0,'No replay on a recreated renderer');
+        let thumbnailProof=null;
+        if(process.env.NEXT_CAPTURE_GALLERY_THUMB_TEST==='1'){
+            const thumb=await gallery('GetThumbnail',{file:media,width:70,height:70});
+            assert.equal(thumb.id,ugc.id);
+            assert.ok(thumb.thumbnail?.startsWith('data:image/png;base64,'),'Original OSC Gallery provider did not return PNG');
+            const png=Buffer.from(thumb.thumbnail.split(',')[1],'base64');
+            assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+            assert.equal(png.readUInt32BE(16),70);assert.equal(png.readUInt32BE(20),70);
+            assert.equal(thumb.thumbnailCache,'generated');
+            const cached=await gallery('GetThumbnail',{file:media,width:70,height:70});
+            assert.equal(cached.thumbnail,thumb.thumbnail);assert.equal(cached.thumbnailCache,'memory');
+            fs.writeFileSync(join(run,'gallery-native-70.png'),png);
+            thumbnailProof={width:70,height:70,bytes:png.length,cache:cached.thumbnailCache};
+        }
+        fs.writeFileSync(join(run,'gallery-proof.json'),JSON.stringify({notices,recent,metadata,rendererEvents:second.galleryEvents,recreatedEvents:third.galleryEvents,thumbnailProof},null,2));
+        console.log('PASS: verified native gallery event, exact file, one Recent card, no duplicate');
+    }
     const requests = [first, second, third].flatMap(ui => ui.requests);
     assert.equal(requests.filter(p => p.endsWith('/EnableRecord')).length, 1);
     assert.equal(requests.filter(p => p.endsWith('/GetCaptureResult')).length, 1);

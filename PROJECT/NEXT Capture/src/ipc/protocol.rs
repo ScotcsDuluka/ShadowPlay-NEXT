@@ -99,6 +99,10 @@ fn dispatch(rt: &mut Runtime, r: &Envelope) -> Result<(&'static str, Value)> {
             })?;
             Ok(("Ok", json!(rt.config())))
         }
+        "ListGalleryReceipts" => {
+            body::<Empty>(r)?;
+            Ok(("Ok", json!({"receipts":rt.sessions().gallery_receipt_keys()})))
+        }
         "GetGalleryReceipt" => {
             let g = body::<GalleryJob>(r)?;
             if !valid(&g.runtime_id) || !valid(&g.job_id) || !valid(&g.session_id) {

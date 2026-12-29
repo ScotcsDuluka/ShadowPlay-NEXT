@@ -591,6 +591,11 @@ fn p16_gallery_receipt_is_bound_to_original_job_not_active_state() {
     assert_eq!(got, identity);
     assert_eq!(result.job_id, a.job_id);
     assert_eq!(f.manager.status().active_job.unwrap().job_id, b.job_id);
+    let keys = f.manager.gallery_receipt_keys();
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0]["jobId"], a.job_id);
+    assert_eq!(keys[0]["runtimeId"], "R1");
+    assert!(keys[0].get("path").is_none());
     assert!(f.manager.gallery_binding("R1", &b.job_id, b.session_id.as_deref().unwrap()).is_err());
     f.manager.adapter_terminal(&b, false, "worker_failed").unwrap();
     assert!(f.manager.gallery_binding("R1", &b.job_id, b.session_id.as_deref().unwrap()).is_err());

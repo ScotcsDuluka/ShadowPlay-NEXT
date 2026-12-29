@@ -3,6 +3,8 @@ use super::{control_token_matches,parse_json,send_json,send_store_error,Request,
 use serde_json::{json,Value};
 use std::{fs,io,net::TcpStream,path::{Component,PathBuf},sync::Arc,time::{Duration,Instant}};
 #[path="gallery_inventory.rs"] mod gallery_inventory;
+#[path="gallery_capture.rs"] mod gallery_capture;
+pub(super) fn watch_capture(state:Arc<SharedState>){gallery_capture::watch(state);}
 const KEY:&str="galleryStorage";
 const MIB:u64=1024*1024;
 const MAX_ENTRIES:usize=4096;

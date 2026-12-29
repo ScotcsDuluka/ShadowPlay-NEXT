@@ -234,6 +234,7 @@ impl GatewayClient {
                     | "Stop"
                     | "GetResult"
                     | "GetGalleryReceipt"
+                    | "ListGalleryReceipts"
             )
         {
             return Err("invalid_request");

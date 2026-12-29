@@ -133,12 +133,19 @@ impl Gateway {
                 | "GetConfig"
                 | "PreviewPlan"
                 | "GetResult"
+                | "ListGalleryReceipts"
+                | "GetGalleryReceipt"
                 | "Start"
                 | "Stop"
                 | "UpdateConfig"
         ) || !args.is_object()
         {
             return Some((400, json!({"ok":false,"error":{"code":"invalid_request"}})));
+        }
+        // Receipt data includes an owned local path. It is limited to the
+        // same isolated TEST owner lane and native callers as verified capture.
+        if matches!(command, "ListGalleryReceipts" | "GetGalleryReceipt") && !self.mutation_allowed {
+            return Some((403, json!({"ok":false,"error":{"code":"gallery_receipt_not_enabled"}})));
         }
         if matches!(command, "Start" | "Stop" | "UpdateConfig") && !self.mutation_allowed {
             return Some((
@@ -644,6 +651,21 @@ mod tests {
                 assert_eq!(code, 200);
                 assert_eq!(final_state["snapshot"]["lastResultJobId"], job);
                 assert_eq!(final_state["snapshot"]["recordingState"], "Idle");
+                let list = serde_json::to_vec(&json!({"requestId":"p16-list","command":"ListGalleryReceipts","body":{}})).unwrap();
+                let (code, keys) = post(&list);
+                assert_eq!(code, 200);
+                assert_eq!(keys["status"], "Ok");
+                assert!(keys["data"]["receipts"].as_array().unwrap().iter().any(|k|
+                    k["runtimeId"]==runtime && k["jobId"]==job && k["sessionId"]==sid && k.get("path").is_none()));
+                let receipt = serde_json::to_vec(&json!({"requestId":"p16-receipt","command":"GetGalleryReceipt","body":{"runtimeId":runtime,"jobId":job,"sessionId":sid}})).unwrap();
+                assert_eq!(http("POST", "/v1/capture/request", &receipt, "Content-Type: application/json\r\nOrigin: https://example.invalid\r\n").0,403);
+                let (code, got) = post(&receipt);
+                assert_eq!(code,200);
+                assert_eq!(got["status"], "Ok");
+                assert_eq!(got["data"]["result"],r["data"]);
+                assert_eq!(got["data"]["jobId"],job);
+                assert!(got["data"]["mediaIdentity"]["sizeBytes"].as_u64().unwrap()>0);
+                fs::write(data.join("gallery-receipt"), got.to_string()).unwrap();
                 fs::write(data.join("resume"), r.to_string()).unwrap();
                 println!(
                     "P14 Gateway HTTP + ContainerEvents job={} session={} decoded={}",
