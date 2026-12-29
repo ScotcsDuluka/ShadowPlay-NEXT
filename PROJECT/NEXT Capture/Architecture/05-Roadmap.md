@@ -109,7 +109,7 @@ P12 ผ่านขอบเขต Synthetic แบบ TEST เท่านั�
 - [x] ตรวจ ACCESS_LOST และการกู้ในฉากทดสอบจริง โดยคง session และ encoder เดิม (จำลองเหตุ ACCESS_LOST ใน TEST; ปล่อย/เปิด DXGI source จริงใหม่โดยคง Session/Encoder เดิม)
 
 - [x] ทดสอบ WASAPI loopback จริงแยกเฉพาะ FxSound + Native Tone: 71/71 frames, AAC stereo 29/29 windows, A/V sync 18.25ms; แก้ media origin และทดสอบ synthetic 3 เคสผ่าน
-- [ ] ทดสอบไมค์จริงและการล้ม/เปิดใหม่ ภายใต้ขอบเขตที่ผู้ใช้ยืนยัน
+- [x] ทดสอบไมค์จริงและการล้ม/เปิดใหม่ ภายใต้ขอบเขตที่ผู้ใช้ยืนยัน (Realtek หยุดแบบจำลอง fail-closed และเปิดใหม่อีก session)
 - [x] P13 Portable TEST บนเครื่องพัฒนา รวม CRT ในตัว ตรวจ DLL ทั้ง 3 โปรแกรม ทดสอบ PATH เฉพาะ Windows และเทียบขอบเขตกับ tests เดิม (ดู P13/README.md)
 - [ ] ยืนยันบน Windows เครื่องสะอาดที่ไม่มี .NET Runtime เพิ่มเติม, VC++ Redistributable, FFmpeg หรือ Close Project และตรวจ Idle ผ่าน Container/UI
 - [ ] ตรวจรับเมื่อถอดรหัส MP4 ตรวจภาพ เวลา เสียงและ A/V sync เทียบแผน เก็บหลักฐานแยกตามอุปกรณ์และ API รายการที่ข้ามยังไม่ถือว่าผ่าน
@@ -161,3 +161,4 @@ P16/P17 existing isolated acceptance is complete. This does not close any unchec
 
 ### P9/P13 recovery actual-scene acceptance (29 December 2026 ICT)
 - [x] Exact physical Output 0 on AORUS, 1680x1050; user-cleared owned bars 3 seconds video-only. Injected TEST source-loss event after frame 15; real DXGI duplication rebuilt once on same physical target, not a simulated frame. One job/session: Starting -> Recording -> Recovering -> Recording -> Verifying -> Idle. Native NVENC/MP4, 65/65 full-decode frames, marker hits 31+34, 2.991 s, sourceRecreations=1, no audio. P9 packet/clock/identity/recovery acceptance and P13 controlled source-recovery checkbox closed. Spontaneous OS ACCESS_LOST, real mic, portable clean machine, installed Product and UI remain unverified.
+- [x] P13 actual Realtek mic-only test (14:55 ICT): simulated endpoint stop at 1.078 s, 102 valid mic packets, no Saved file; fresh session reopened same mic, 69/69 decoded frames, authentic scene 33+36, one audio track, A/V skew 5.0917 ms; no system audio. P13 portable clean Windows, broader installed acceptance and spontaneous hardware faults still unverified.
