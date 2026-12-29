@@ -24,6 +24,8 @@ pub struct Config {
     pub system_audio: bool,
     pub microphone: bool,
     pub output_folder: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desktop_test: Option<duluka_control::DesktopTestPlan>,
 }
 
 impl Default for Config {
@@ -38,6 +40,7 @@ impl Default for Config {
             system_audio: false,
             microphone: false,
             output_folder: "Synthetic".into(),
+            desktop_test: None,
         }
     }
 }
@@ -58,7 +61,13 @@ impl Config {
             ),
             ("duluka", Some("nvenc"), "h264") | ("ffmpeg", None, "marker-30")
         );
-        if !supported || self.source != "Synthetic" || self.microphone || self.system_audio {
+        let source_ok = match self.source.as_str() {
+            "Synthetic" => self.desktop_test.is_none(),
+            "Desktop" => self.engine_id == "duluka" && self.encoder.as_deref() == Some("nvenc")
+                && self.desktop_test.as_ref().is_some_and(|p|p.valid()),
+            _ => false,
+        };
+        if !supported || !source_ok || self.microphone || self.system_audio {
             return Err("unsupported_plan");
         }
         if !paths::valid_folder(&self.output_folder) {

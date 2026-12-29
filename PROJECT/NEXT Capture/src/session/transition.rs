@@ -56,6 +56,35 @@ impl SessionManager {
         next.row.media_identity = identity;
         self.commit(next, &now)
     }
+    /// Desktop never reuses the fixed synthetic timing equation. The worker must
+    /// return exact target identity, bounded real-frame timing and a decoded file.
+    pub(crate) fn adapter_desktop_verified(
+        &mut self,binding:&Binding,target:&duluka_control::DesktopTestPlan,
+        frames:u64,decoded:u64,end_100ns:u64,audio_tracks:u64,
+        max_hold:u64,recreated:u64,scene_hits:[u64;2],identity:Option<crate::platform::MediaIdentity>,
+    )->Result<()> {
+        let mut next=self.active.clone().ok_or("stale_event")?;
+        if next.binding()?!=*binding || next.row.recording_state!=R::Verifying
+            || self.owner.channel!="TEST" || next.row.config.source!="Desktop"
+            || next.row.config.desktop_test.as_ref()!=Some(target) {
+            return Err("stale_event");
+        }
+        if !target.valid() || !(2..=duluka_control::MAX_DESKTOP_TEST_FRAMES).contains(&frames)
+            || decoded!=frames || audio_tracks!=0 || end_100ns==0
+            || end_100ns>target.duration_ms.saturating_mul(10_000)+2_500_000
+            || !(1..=2_500_000).contains(&max_hold) || recreated>2 || identity.is_none()
+            || !scene_hits.iter().all(|n|*n>0)||scene_hits[0].checked_add(scene_hits[1])!=Some(frames) {
+            return Err("invalid_media");
+        }
+        let now=self.clock.now();
+        if next.deadline.is_some_and(|t|now.ms>=t){return Err("verification_timeout")}
+        next.row.finish(Outcome::Saved,"verified_desktop_test",&now);
+        Self::attach_proof(&mut next.row,frames,decoded,end_100ns,audio_tracks)?;
+        next.row.result.as_mut().ok_or("invalid_result")?.verification.scene_hits=Some(scene_hits);
+        next.row.media_identity=identity;
+        self.commit(next,&now)
+    }
+
     fn attach_proof(
         row: &mut Entry,
         frames: u64,
@@ -77,6 +106,7 @@ impl SessionManager {
             expected_frames: Some(frames),
             decoded_frames: Some(decoded),
             audio_tracks: Some(audio_tracks),
+            scene_hits:None,
         };
         Ok(())
     }
@@ -150,6 +180,9 @@ impl SessionManager {
     /// processing earlier commands. An empty poll never launches a second job.
     pub fn poll(&mut self) -> Result<Option<Action>> {
         let now = self.clock.now();
+        if self.desktop_arm.as_ref().is_some_and(|(_,until)|now.ms>=*until){
+            self.desktop_arm.take();self.revision+=1;
+        }
         self.expire(&now)?;
         let Some(current) = self.active.as_mut() else {
             return Ok(None);

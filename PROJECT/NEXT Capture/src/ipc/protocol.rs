@@ -45,6 +45,8 @@ struct Settings {
     system_audio: bool,
     microphone: bool,
     output_folder: String,
+    #[serde(default)]
+    desktop_test: Option<duluka_control::DesktopTestPlan>,
 }
 fn body<T: DeserializeOwned>(req: &Envelope) -> Result<T> {
     serde_json::from_str(req.body.get()).map_err(|_| "invalid_request")
@@ -71,8 +73,9 @@ fn dispatch(rt: &mut Runtime, r: &Envelope) -> Result<(&'static str, Value)> {
                     "GetCapabilities" => {
                         let state = rt.sessions().adapter_state("duluka", Some("nvenc"));
                         let ready = state == crate::session::EngineState::Ready;
+                        let source=rt.config().map(|c|c.source.clone()).unwrap_or_default();
                         json!({"selectedEngineId":s.engine_id,"selectedEncoder":s.encoder,
-                        "engines":[{"engineId":"duluka","encoders":["nvenc"],"profiles":["h264"],"engineState":state,"features":if ready {vec!["ManualRecording"]}else{vec![]},"source":"Synthetic","reason":(!ready).then_some("engine_unavailable")},
+                        "engines":[{"engineId":"duluka","encoders":["nvenc"],"profiles":["h264"],"engineState":state,"features":if ready {vec!["ManualRecording"]}else{vec![]},"source":source,"reason":(!ready).then_some("engine_unavailable")},
                         {"engineId":"ffmpeg","legacy":true,"engineState":"Unavailable","features":[],"reason":"engine_unavailable"}]})
                     }
                     _ => json!(s),
@@ -96,6 +99,7 @@ fn dispatch(rt: &mut Runtime, r: &Envelope) -> Result<(&'static str, Value)> {
                 system_audio: a.system_audio,
                 microphone: a.microphone,
                 output_folder: a.output_folder,
+                desktop_test: a.desktop_test,
             })?;
             Ok(("Ok", json!(rt.config())))
         }

@@ -8,6 +8,31 @@ pub const FRAMES: u64 = 60;
 pub const RATE: u64 = 30;
 pub const WIDTH: u32 = 640;
 pub const HEIGHT: u32 = 360;
+/// A single explicit display selection. The TEST lane never defaults to another
+/// monitor or unbounded recording, and permits video-only capture.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopTestPlan {
+    pub monitor_id: String,
+    pub luid: String,
+    pub output: u32,
+    pub width: u32,
+    pub height: u32,
+    pub rotation: i32,
+    pub duration_ms: u64,
+}
+impl DesktopTestPlan {
+    pub fn valid(&self) -> bool {
+        !self.monitor_id.is_empty() && self.monitor_id.len() <= 512
+            && !self.monitor_id.chars().any(char::is_control)
+            && self.luid.len() == 16 && self.luid.bytes().all(|b|b.is_ascii_hexdigit())
+            && self.rotation == 1
+            && (128..=4096).contains(&self.width) && (128..=4096).contains(&self.height)
+            && (self.width | self.height) & 1 == 0
+            && (500..=5000).contains(&self.duration_ms)
+    }
+}
+pub const MAX_DESKTOP_TEST_FRAMES:u64 = 151;
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Binding {
@@ -57,6 +82,19 @@ pub enum Event {
         decoded: u64,
         end_100ns: u64,
         audio_tracks: u64,
+    },
+    DesktopSourceLost { binding:Binding },
+    DesktopSourceRecovered { binding:Binding },
+    DesktopVerified {
+        binding: Binding,
+        target: DesktopTestPlan,
+        frames: u64,
+        decoded: u64,
+        end_100ns: u64,
+        audio_tracks: u64,
+        max_frame_hold_100ns: u64,
+        source_recreations: u64,
+        scene_hits:[u64;2],
     },
     Cancelled {
         binding: Binding,

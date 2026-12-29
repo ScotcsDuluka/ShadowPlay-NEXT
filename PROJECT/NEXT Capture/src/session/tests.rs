@@ -615,3 +615,63 @@ fn p16_old_saved_without_identity_is_not_gallery_receipt() {
     assert_eq!(f.manager.get_result(&a.job_id).unwrap().unwrap().outcome, Outcome::Saved);
     assert!(f.manager.gallery_binding("R1", &a.job_id, a.session_id.as_deref().unwrap()).is_err());
 }
+
+fn desktop_plan()->duluka_control::DesktopTestPlan{
+    duluka_control::DesktopTestPlan{monitor_id:"owned-test-monitor".into(),luid:"0000000000000001".into(),
+        output:0,width:640,height:360,rotation:1,duration_ms:3000}
+}
+#[test]
+fn p17_desktop_arm_is_explicit_one_shot_and_does_not_survive_restart(){
+    let mut f=Fixture::new();let plan=desktop_plan();
+    f.manager.config=Some(Config{source:"Desktop".into(),desktop_test:Some(plan.clone()),..Config::default()});
+    assert!(!f.manager.status().can_start);
+    assert_eq!(f.manager.dispatch(start("not-armed",f.manager.revision)),Err("engine_unavailable"));
+    let mut wrong=plan.clone();wrong.output=1;
+    assert!(f.manager.arm_desktop(wrong).is_err());
+    f.manager.arm_desktop(plan.clone()).unwrap();
+    assert!(f.manager.status().can_start);
+    let req=start("armed",f.manager.revision);
+    let reply=f.manager.dispatch(req.clone()).unwrap();
+    let Reply::Accepted{job_id}=reply.clone() else {panic!()};
+    assert_eq!(f.manager.dispatch(req),Ok(reply));
+    assert!(!f.manager.desktop_armed());
+    let Some(Action::Launch(binding,config))=f.manager.poll().unwrap() else{panic!()};
+    assert_eq!(binding.job_id,job_id);assert_eq!(config.desktop_test,Some(plan.clone()));
+    let b=f.manager.bind_session(&job_id,"desktop-session").unwrap();
+    f.manager.observe(&b,Signal::Progress).unwrap();
+    f.manager.observe(&b,Signal::ConfirmedEnded).unwrap();
+    let identity=platform::MediaIdentity{volume_serial:1,file_index:"0000000000001234".into(),last_write:"0000000000005678".into(),size_bytes:123};
+    assert_eq!(f.manager.adapter_verified(&b,30,30,10_000_000,0,Some(identity.clone())),Err("stale_event"));
+    assert_eq!(f.manager.adapter_desktop_verified(&b,&plan,20,19,8_000_000,0,400_000,0,[10,10],Some(identity.clone())),Err("invalid_media"));
+    assert_eq!(f.manager.adapter_desktop_verified(&b,&plan,20,20,8_000_000,1,400_000,0,[10,10],Some(identity.clone())),Err("invalid_media"));
+    assert_eq!(f.manager.adapter_desktop_verified(&b,&plan,20,20,8_000_000,0,2_500_001,0,[10,10],Some(identity.clone())),Err("invalid_media"));
+    assert_eq!(f.manager.adapter_desktop_verified(&b,&plan,20,20,8_000_000,0,400_000,0,[10,10],None),Err("invalid_media"));
+    assert_eq!(f.manager.adapter_desktop_verified(&b,&plan,20,20,8_000_000,0,400_000,0,[20,0],Some(identity.clone())),Err("invalid_media"));
+    f.manager.adapter_desktop_verified(&b,&plan,20,20,8_000_000,0,400_000,0,[10,10],Some(identity.clone())).unwrap();
+    assert_eq!(f.manager.get_result(&job_id).unwrap().unwrap().source,"Desktop");
+    assert_eq!(f.manager.gallery_binding("R1",&job_id,"desktop-session").unwrap().2,identity);
+    assert_eq!(f.manager.dispatch(start("again",f.manager.revision)),Err("engine_unavailable"));
+    let mut restored=SessionManager::new("R2".into(),"TEST",1,f.manager.config.clone(),None,f.dir.path().into());
+    restored.restore_completed().unwrap();assert!(!restored.status().can_start);
+    assert_eq!(restored.gallery_binding("R1",&job_id,"desktop-session").unwrap().1.reason.as_deref(),Some("verified_desktop_test"));
+}
+#[test]
+fn p17_production_never_arms_desktop_test(){
+    let temp=tempfile::tempdir().unwrap();
+    let plan=desktop_plan();
+    let config=Config{source:"Desktop".into(),desktop_test:Some(plan.clone()),..Config::default()};
+    let mut manager=SessionManager::new("R1".into(),"Product",1,Some(config),None,temp.path().into());
+    assert_eq!(manager.arm_desktop(plan),Err("desktop_test_not_armable"));
+    assert!(!manager.status().can_start);
+}
+#[test]
+fn p17_unused_desktop_clearance_expires_without_launch(){
+    let mut f=Fixture::new();let plan=desktop_plan();
+    f.manager.config=Some(Config{source:"Desktop".into(),desktop_test:Some(plan.clone()),..Config::default()});
+    f.manager.arm_desktop(plan).unwrap();
+    assert!(f.manager.status().can_start);
+    f.tick(60_000);
+    assert!(!f.manager.status().can_start);
+    assert!(f.manager.poll().unwrap().is_none());
+    assert_eq!(f.manager.dispatch(start("expired",f.manager.revision)),Err("engine_unavailable"));
+}

@@ -12,6 +12,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(feature="desktop-test")]
+mod desktop_job;
 type Result<T> = std::result::Result<T, String>;
 fn err(e: impl std::fmt::Debug) -> String {
     format!("{e:?}")
@@ -232,6 +234,16 @@ fn main() -> ExitCode {
         })(),
         Some("--verify-synthetic") => match (args.next(), args.next()) {
             (Some(dir), None) => recheck(dir.into()),
+            _ => Err("invalid arguments".into()),
+        },
+        #[cfg(feature="desktop-test")]
+        Some("--desktop-preflight") => match (args.next(),args.next()) {
+            (Some(plan),None) => desktop_job::parse(plan.to_str()).and_then(desktop_job::preflight).and_then(|_|emit(Event::Ready)),
+            _ => Err("invalid arguments".into()),
+        },
+        #[cfg(feature="desktop-test")]
+        Some("--desktop-test-job") => match (args.next(),args.next(),args.next(),args.next()) {
+            (Some(job),Some(dir),Some(plan),None) => desktop_job::dispatch(job.to_str(),dir.into(),plan.to_str(),&mut bound),
             _ => Err("invalid arguments".into()),
         },
         Some("--synthetic-job") => match (args.next(), args.next(), args.next()) {

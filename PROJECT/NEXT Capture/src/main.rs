@@ -27,12 +27,28 @@ unsafe extern "system" fn handle_control(signal: u32) -> i32 {
 
 fn run() -> next_capture::Result<ExitCode> {
     let mut args = env::args_os().skip(1);
-    let (check, synthetic) = match args.next() {
-        None => (false, false),
-        Some(arg) if arg == "--check" && args.next().is_none() => (true, false),
-        Some(arg) if arg == "--synthetic-engine" && args.next().is_none() => (false, true),
+    let (check, synthetic, desktop) = match args.next() {
+        None => (false, false, None),
+        Some(arg) if arg == "--check" && args.next().is_none() => (true, false, None),
+        Some(arg) if arg == "--synthetic-engine" && args.next().is_none() => (false, true, None),
+        Some(arg) if arg == "--desktop-test-engine" => {
+            let plan=std::path::PathBuf::from(args.next().ok_or("desktop_plan_required")?);
+            if args.next().as_deref()!=Some(std::ffi::OsStr::new("--cleared-video-only"))||args.next().is_some()||!plan.is_absolute(){
+                return Err("desktop_scope_required");
+            }
+            use std::io::Read;
+            let f=std::fs::File::open(plan).map_err(|_|"desktop_plan_unreadable")?;
+            let mut bytes=Vec::new();f.take(8193).read_to_end(&mut bytes).map_err(|_|"desktop_plan_unreadable")?;
+            if bytes.len()>8192{return Err("desktop_plan_invalid")}
+            let selection: duluka_control::DesktopTestPlan=serde_json::from_slice(&bytes).map_err(|_|"desktop_plan_invalid")?;
+            if !selection.valid(){return Err("desktop_plan_invalid")}
+            (false,false,Some(selection))
+        },
         _ => return Err("invalid_arguments"),
     };
+    if desktop.is_some() && !Runtime::isolated_test_layout() {
+        return Err("desktop_test_only");
+    }
     if !check {
         MAIN.get_or_init(thread::current);
         // SAFETY: the callback and its state remain live until process exit.
@@ -48,6 +64,8 @@ fn run() -> next_capture::Result<ExitCode> {
     };
     let mut adapter = if synthetic {
         Some(next_capture::adapter::Adapter::enable(&mut runtime)?)
+    } else if let Some(plan)=desktop {
+        Some(next_capture::adapter::Adapter::enable_desktop(&mut runtime,plan)?)
     } else {
         None
     };

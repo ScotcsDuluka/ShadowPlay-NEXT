@@ -19,7 +19,7 @@ use windows::{
 mod timeline;
 mod verify;
 pub use timeline::{TimedMux, TimedPacket, TimedResult, TimingEvidence};
-pub use verify::{Evidence, verify};
+pub use verify::{Evidence, verify, verify_owned_scene};
 
 #[derive(Debug)]
 pub enum Error {
@@ -364,6 +364,17 @@ pub fn recover(dir: &Path, expected: Expected) -> Result<Evidence> {
     let new = wide(&dest)?;
     unsafe { MoveFileW(PCWSTR(old.as_ptr()), PCWSTR(new.as_ptr()))? }
     Ok(evidence)
+}
+
+/// The TEST owner only publishes a finalized file after the whole decoded
+/// video has the agreed neutral changing marker. No user scene is inferred.
+pub fn recover_owned_scene(dir:&Path,expected:Expected)->Result<Evidence>{
+    let stage=dir.join("pending.mp4");let dest=dir.join("recording.mp4");
+    if dest.exists(){return Err(Error::Invalid("owned scene output already exists"))}
+    let proof=verify_owned_scene(&stage,expected)?;
+    let old=wide(&stage)?;let new=wide(&dest)?;
+    unsafe{MoveFileW(PCWSTR(old.as_ptr()),PCWSTR(new.as_ptr()))?}
+    Ok(proof)
 }
 
 #[test]

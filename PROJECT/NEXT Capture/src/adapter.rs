@@ -37,6 +37,7 @@ impl Drop for Active {
 pub struct Adapter {
     worker: PathBuf,
     active: Option<Active>,
+    desktop_test: Option<duluka_control::DesktopTestPlan>,
 }
 fn launch(path: &PathBuf) -> Command {
     let mut cmd = Command::new(path);
@@ -73,8 +74,33 @@ impl Adapter {
         Ok(Self {
             worker,
             active: None,
+            desktop_test: None,
         })
     }
+    /// Explicit command-line opt-in, a separate TEST sandbox, and one exact
+    /// privacy-cleared target. Preflight is synthetic only; no auto Start.
+    pub fn enable_desktop(rt:&mut Runtime,plan:duluka_control::DesktopTestPlan)->Result<Self>{
+        if rt.status().channel!="TEST" || env::var_os("SHADOWPLAY_NEXT_DATA").is_none() || !plan.valid(){
+            return Err("desktop_test_only");
+        }
+        if rt.sessions().fault.is_some(){return Err("journal_pending")}
+        let worker=env::current_exe().map_err(|_|"identity_unavailable")?
+            .with_file_name("Duluka-Capture-DesktopTest-Worker.exe");
+        if !paths::check_file(&worker)?{return Err("desktop_test_worker_missing")}
+        let json=serde_json::to_string(&plan).map_err(|_|"invalid_desktop_plan")?;
+        if !matches!(Self::one(launch(&worker).arg("--desktop-preflight").arg(json))?,Event::Ready){
+            return Err("desktop_test_preflight_failed")
+        }
+        let mut config=rt.config().cloned().ok_or("config_invalid")?;
+        config.engine_id="duluka".into();config.encoder=Some("nvenc".into());
+        config.source="Desktop".into();config.profile="h264".into();
+        config.system_audio=false;config.microphone=false;config.output_folder="DesktopTest".into();
+        config.desktop_test=Some(plan.clone());
+        rt.update_config(config)?;
+        rt.sessions().arm_desktop(plan.clone())?;
+        Ok(Self{worker,active:None,desktop_test:Some(plan)})
+    }
+
     fn recover(
         rt: &mut Runtime,
         worker: &PathBuf,
@@ -136,7 +162,12 @@ impl Adapter {
         if self.active.is_some() {
             return Err("worker_busy");
         }
-        if config.source != "Synthetic"
+        let desktop=self.desktop_test.as_ref();
+        let valid_source=match desktop {
+            Some(plan)=>config.source=="Desktop" && config.desktop_test.as_ref()==Some(plan),
+            None=>config.source=="Synthetic" && config.desktop_test.is_none(),
+        };
+        if !valid_source
             || config.system_audio
             || config.microphone
             || config.engine_id != "duluka"
@@ -148,9 +179,15 @@ impl Adapter {
         if dir.exists() {
             return Err("output_exists");
         }
-        let mut child = launch(&self.worker)
-            .args(["--synthetic-job", &binding.job_id])
-            .arg(&dir)
+        let mut command=launch(&self.worker);
+        if let Some(plan)=desktop {
+            let json=serde_json::to_string(plan).map_err(|_|"invalid_desktop_plan")?;
+            command.args(["--desktop-test-job",&binding.job_id]).arg(&dir).arg(json)
+                .env("DULUKA_DESKTOP_TEST_SCOPE","cleared-video-only");
+        }else{
+            command.args(["--synthetic-job",&binding.job_id]).arg(&dir);
+        }
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -315,6 +352,25 @@ impl Adapter {
                 {
                     rt.sessions()
                         .adapter_terminal(&a.binding, false, "invalid_media")?;
+                }
+                return Ok(true);
+            }
+            Event::DesktopSourceLost {binding} if matches(&binding) => {
+                if rt.status().recording_state==RecordingState::Recording {
+                    rt.sessions().observe(&a.binding,Signal::SourceLost)?;
+                }
+            }
+            Event::DesktopSourceRecovered {binding} if matches(&binding) => {
+                if rt.status().recording_state==RecordingState::Recovering {
+                    rt.sessions().observe(&a.binding,Signal::Progress)?;
+                }
+            }
+            Event::DesktopVerified { binding,target,frames,decoded,end_100ns,audio_tracks,max_frame_hold_100ns,source_recreations,scene_hits } if matches(&binding) => {
+                let output=a.dir.join("recording.mp4");
+                let media=if a.job_guard.is_some(){paths::verified_media(&output).ok()}else{None};
+                if media.is_none()||rt.sessions().adapter_desktop_verified(&a.binding,&target,frames,decoded,end_100ns,audio_tracks,max_frame_hold_100ns,source_recreations,scene_hits,
+                    media.as_ref().map(|(_,identity)|identity.clone())).is_err(){
+                    rt.sessions().adapter_terminal(&a.binding,false,"invalid_desktop_media")?;
                 }
                 return Ok(true);
             }

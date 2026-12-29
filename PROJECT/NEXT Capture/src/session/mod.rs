@@ -73,6 +73,7 @@ pub struct SessionManager {
     pub(crate) fault: Option<&'static str>,
     pub(crate) revision: u64,
     nvenc_state: EngineState,
+    desktop_arm: Option<(duluka_control::DesktopTestPlan,u64)>,
     active: Option<Live>,
     history: VecDeque<Entry>,
     receipts: VecDeque<(Request, Result<Reply>)>,
@@ -102,6 +103,7 @@ impl SessionManager {
             fault,
             revision: 1,
             nvenc_state: EngineState::Unavailable,
+            desktop_arm: None,
             active: None,
             history: VecDeque::new(),
             receipts: VecDeque::new(),
@@ -132,11 +134,29 @@ impl SessionManager {
     }
     pub(crate) fn adapter_state(&self, engine: &str, encoder: Option<&str>) -> EngineState {
         match (engine, encoder) {
-            ("duluka", Some("nvenc")) => self.nvenc_state,
+            ("duluka", Some("nvenc")) => {
+                if self.config.as_ref().is_some_and(|c|c.source=="Desktop") {
+                    if self.owner.channel=="TEST" && self.desktop_arm.as_ref().is_some_and(|(p,until)|
+                        self.clock.now().ms<*until && self.config.as_ref().and_then(|c|c.desktop_test.as_ref())==Some(p)) {
+                        EngineState::Ready
+                    } else {EngineState::Unavailable}
+                } else {self.nvenc_state}
+            },
             _ => EngineState::Unavailable,
         }
     }
 
+    pub(crate) fn desktop_armed(&self)->bool {
+        self.desktop_arm.as_ref().is_some_and(|(_,until)|self.clock.now().ms<*until)
+    }
+    pub(crate) fn arm_desktop(&mut self,plan:duluka_control::DesktopTestPlan)->Result<()> {
+        if self.owner.channel!="TEST" || self.active.is_some() || self.fault.is_some()
+            || !plan.valid() || self.config.as_ref().and_then(|c|c.desktop_test.as_ref())!=Some(&plan) {
+            return Err("desktop_test_not_armable");
+        }
+        self.desktop_arm=Some((plan,self.clock.now().ms.saturating_add(60_000)));
+        self.revision+=1;Ok(())
+    }
     pub(crate) fn set_nvenc_ready(&mut self, ready: bool) {
         let state = if ready {
             EngineState::Ready
@@ -390,7 +410,11 @@ impl SessionManager {
             probe_index: 0,
             next_probe: 0,
         };
+        let desktop=config.source=="Desktop";
         self.commit(job, now)?;
+        // Each explicit privacy clearance is consumed by exactly one accepted job.
+        // Replayed request receipts never arm another live acquisition.
+        if desktop { self.desktop_arm.take(); }
         Ok(Reply::Accepted { job_id })
     }
 

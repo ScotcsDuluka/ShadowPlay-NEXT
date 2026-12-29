@@ -143,3 +143,9 @@ P12 ผ่านขอบเขต Synthetic แบบ TEST เท่านั�
 - [x] Watch initial Unknown, failed callback retry, unchanged-state deduplication, owner loss Unknown and new-runtime Idle. No command replay or automatic Start. The actual Watch task was exercised with owned TEST-only processes.
 - [ ] Installed Container User, CEF rendering and live recording acceptance remain open. The current OSC transport uses HTTP long polling through Helper. No deployment.
 - Targeted Release tests 5/5, zero failed/ignored. See [P14 details](P14/README.md) and Build/Build-Validation/NEXT-Capture-P14-Restart/watch-recovery-regression.log.
+
+### P16-P17 update (29 December 2026 ICT)
+
+- [x] P16 isolated CEF actual native Gallery Saved and Recent, exact immutable receipt, original OSC Gallery.dll verified nonuniform 70/128 px output; no duplicate on renderer recreation.
+- [x] [P17](P17/README.md) one-shot explicit Desktop TEST controller lane, physical target and exact NVENC preflight, actual 3-second owned scene recording 68/68 decoded, marker proof 33+35, audio off.
+- [ ] Production output root mapping, selected source configuration in normal UI, installed HOST and Container, display topology recovery and actual audio integration remain gated; no deployment.

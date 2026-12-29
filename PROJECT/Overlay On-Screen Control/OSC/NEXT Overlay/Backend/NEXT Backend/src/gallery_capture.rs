@@ -1,6 +1,6 @@
 //! Private TEST admission of immutable Capture-owned verified media receipts.
 //! No renderer-provided path; no file movement or capture state mutation.
-use super::{local_dir, gallery_inventory, prefs, SharedState};
+use super::{gallery_inventory, prefs, SharedState};
 use serde_json::{json, Value};
 use std::{collections::{HashSet,HashMap}, sync::Arc, time::{Duration,Instant}};
 
@@ -17,12 +17,12 @@ fn key(value: &Value) -> Option<String> {
 // the owner's receipt after backend restart, without replaying its toast.
 fn apply(state: &SharedState, root: &str, receipt: &Value) -> bool {
     let Some(identity) = key(receipt) else { return false };
-    let Ok(event) = gallery_inventory::register_capture_receipt(root, receipt) else { return false };
     let Ok(mut rt) = state.runtime.lock() else { return false };
     let doc = rt.store.snapshot();
-    if prefs(&doc)["path"].as_str() != Some(root) {
-        return false; // user selected another Gallery while request was in flight
+    if prefs(&doc)["path"].as_str() != Some(root) || super::approved_test_root(root).is_none() {
+        return false; // no registration or publication for an obsolete root
     }
+    let Ok(event) = gallery_inventory::register_capture_receipt(root, receipt) else { return false };
     let mut ledger = doc["values"][LEDGER].as_array().cloned().unwrap_or_default();
     if ledger.iter().any(|v| v.as_str() == Some(&identity)) {
         return true; // card admission remains idempotent
@@ -55,7 +55,7 @@ pub(super) fn watch(state: Arc<SharedState>) {
                 prefs(&rt.store.snapshot())["path"].as_str().map(str::to_owned)
             }).unwrap_or_default();
             if previous_root != root { processed.clear(); retry_after.clear(); previous_root = root.clone(); }
-            if local_dir(&root).is_some() {
+            if super::approved_test_root(&root).is_some() {
                 if let Ok(keys) = super::super::capture_ui::gallery_keys() {
                     let current=keys.iter().filter_map(key).collect::<HashSet<_>>();
                     processed.retain(|id|current.contains(id));

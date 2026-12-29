@@ -58,6 +58,13 @@ fn capture_registered(path:&Path)->Option<Value>{
     let (_,observed)=capture_file_identity(path)?;
     (observed==data["identity"]).then_some(data)
 }
+fn held_capture_guard(path:&Path)->Result<Option<fs::File>,(u16,&'static str)>{
+    if !capture_test_path(path){return Ok(None)}
+    let data=CAPTURE_FILES.get().and_then(|reg|reg.lock().ok()?.get(path).cloned()).ok_or((403,"capture_receipt_missing"))?;
+    let (guard,identity)=capture_file_identity(path).ok_or((403,"capture_media_unavailable"))?;
+    if identity!=data["identity"]{return Err((403,"capture_media_changed"))}
+    Ok(Some(guard))
+}
 pub(super) fn register_capture_receipt(root_raw:&str,r:&Value)->Result<Value,&'static str>{
     let root=local_dir(root_raw).ok_or("gallery_binding_unavailable")?;
     let path=r["path"].as_str().ok_or("gallery_binding_unavailable")?;
@@ -65,8 +72,14 @@ pub(super) fn register_capture_receipt(root_raw:&str,r:&Value)->Result<Value,&'s
     let result=&r["result"];let proof=&result["verification"];
     let job=r["jobId"].as_str().ok_or("invalid_receipt")?;
     let output=result["outputs"].as_array().filter(|a|a.len()==1).and_then(|a|a.first()).ok_or("invalid_receipt")?;
+    let desktop_allowed=result["source"]=="Desktop" && result["reason"]=="verified_desktop_test"
+        && r["desktopTest"]["durationMs"].as_u64().is_some_and(|v|(500..=5000).contains(&v)
+            && output["durationMs"].as_u64().is_some_and(|ms|ms>0&&ms<=v+250))
+        && proof["decodedFrames"].as_u64().is_some_and(|n|(2..=151).contains(&n)
+            && proof["sceneHits"].as_array().is_some_and(|a|a.len()==2&&a.iter().all(|v|v.as_u64().is_some_and(|x|x>0))
+                && a[0].as_u64().and_then(|x|x.checked_add(a[1].as_u64().unwrap_or(0)))==Some(n)));
     if r["channel"]!="TEST" || r["profile"]!="h264" || result["engineId"]!="duluka"
-        || result["source"]!="Synthetic" || result["encoder"]!="nvenc" || result["outcome"]!="Saved"
+        || !(result["source"]=="Synthetic"||desktop_allowed) || result["encoder"]!="nvenc" || result["outcome"]!="Saved"
         || r["fileId"]!=job || result["jobId"]!=job || result["sessionId"]!=r["sessionId"]
         || output["fileId"]!=job || output["relativePath"]!=format!("{job}/recording.mp4")
         || !output["durationMs"].as_u64().is_some_and(|v|v>0)
@@ -78,7 +91,10 @@ pub(super) fn register_capture_receipt(root_raw:&str,r:&Value)->Result<Value,&'s
     if parent.file_name().and_then(|n|n.to_str())!=Some(job)
         || parent.parent().and_then(Path::file_name).and_then(|n|n.to_str())!=r["outputFolder"].as_str()
         || local_dir(&parent.to_string_lossy()).as_deref()!=Some(parent)
-        || !candidate.starts_with(&root)
+        || parent.parent()!=Some(root.as_path())
+        || (super::capture_test_enabled() && super::approved_test_root(root_raw).as_ref()!=Some(&root))
+        || (super::capture_test_enabled() && root.parent().and_then(Path::parent).and_then(Path::file_name)
+            .and_then(|n|n.to_str()).and_then(|n|n.parse::<u64>().ok())!=r["windowsSessionId"].as_u64())
     {return Err("gallery_binding_unavailable")}
     let (_guard,identity)=capture_file_identity(&candidate).ok_or("gallery_media_unavailable")?;
     if identity!=r["mediaIdentity"]{return Err("gallery_media_changed")}
@@ -140,7 +156,11 @@ fn refresh(lock:&mut Option<Snapshot>,root:&Path){
 }
 fn cached(root:&Path)->(Vec<Media>,bool){
  let mut lock=CACHE.get_or_init(||Mutex::new(None)).lock().unwrap_or_else(|e|e.into_inner());refresh(&mut lock,root);
- let s=lock.as_ref().unwrap();(s.items.clone(),s.partial)
+ let s=lock.as_ref().unwrap();
+ // Files in Capture job folders never become ordinary items if their
+ // immutable identity fails between inventory scan and a cached read.
+ let items=s.items.iter().filter(|m|!capture_test_path(&m.path)||capture_registered(&m.path).is_some()).cloned().collect();
+ (items,s.partial)
 }
 pub(super) fn poll_events(root_raw:&str)->Vec<Value>{
  let Some(cache)=CACHE.get()else{return vec![]};let Some(root)=local_dir(root_raw)else{return vec![]};let Ok(mut lock)=cache.try_lock()else{return vec![]};
@@ -163,7 +183,7 @@ fn date(ms:u64)->String{
 fn entry(m:&Media)->Value{
  let mut h=DefaultHasher::new();m.path.hash(&mut h);
  let bound=if capture_test_path(&m.path){capture_registered(&m.path)}else{None};
- let subtype=if bound.is_some(){"Manual"}else{"Normal"};
+ let subtype=if capture_test_path(&m.path){"Manual"}else{"Normal"};
  let duration=bound.as_ref().and_then(|v|v["duration"].as_str()).unwrap_or("");
  json!({"id":format!("{:x}",h.finish()),"DRSProfileName":m.group,"path":m.path.to_string_lossy(),"fileType":m.kind,"fileSubType":subtype,"fileSource":"Undefined","date":date(m.modified),"fileSizeKB":m.size.div_ceil(1024),"audiotype":"Unknown","duration":duration,"modifiedMs":m.modified})
 }
@@ -179,6 +199,7 @@ pub(super) fn handle(root_raw:&str,method:&str,body:&Value)->Result<Value,(u16,&
  if matches!(method,"GetFileMetadata"|"GetThumbnail"|"GetImageFileDimensions"){
   let raw=body["file"].as_str().ok_or((400,"file_required"))?;
   let m=validated_file(&root,raw).ok_or((403,"file_outside_gallery_or_unavailable"))?;
+  let _capture_guard=held_capture_guard(&m.path)?;
   let mut v=entry(&m);
   if method=="GetImageFileDimensions"{return media::dimensions(&m.path).map(|(width,height)|json!({"width":width,"height":height})).ok_or((400,"image_dimensions_unavailable"))} if m.kind=="video"{if let Some(d)=media::duration(&m.path){v["duration"]=json!(d)}} if method=="GetFileMetadata"&&body["width"].as_u64().unwrap_or(0)==0&&body["height"].as_u64().unwrap_or(0)==0{return Ok(v)}
   let w=body["width"].as_u64().unwrap_or(160).clamp(16,256) as i32;let h=body["height"].as_u64().unwrap_or(160).clamp(16,256) as i32;
@@ -236,7 +257,9 @@ pub(super) fn handle(root_raw:&str,method:&str,body:&Value)->Result<Value,(u16,&
  assert_eq!(entry(&items[0])["id"],event["captureSaved"]["ugc"]["id"]);
  let again=register_capture_receipt(&root.to_string_lossy(),&receipt).unwrap();
  assert_eq!(event,again);
+ let before=cached(&root).0;assert_eq!(before.len(),1);
  fs::write(&path,b"different identity length").unwrap();
+ assert!(cached(&root).0.is_empty(),"stale owned cache must not become a Normal card");
  assert!(validated_file(&root,&path.to_string_lossy()).is_none());
  assert!(inventory(&root).0.is_empty());
  assert!(register_capture_receipt(&root.to_string_lossy(),&receipt).is_err());

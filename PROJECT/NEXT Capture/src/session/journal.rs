@@ -107,6 +107,7 @@ impl Entry {
                 expected_frames: None,
                 decoded_frames: None,
                 audio_tracks: None,
+                scene_hits:None,
             },
         });
     }
@@ -249,16 +250,24 @@ impl Journal {
                 && owner.channel == "TEST";
             if result.outcome == Outcome::Saved || interrupted {
                 let proof = &result.verification;
-                if result.source != "Synthetic"
-                    || (!interrupted && result.reason.as_deref() != Some("verified_synthetic"))
+                let desktop = result.source=="Desktop" && owner.channel=="TEST" && !interrupted
+                    && result.reason.as_deref()==Some("verified_desktop_test") && r.media_identity.is_some()
+                    && r.config.desktop_test.as_ref().is_some_and(|p|
+                        p.valid() && result.outputs.first().and_then(|o|o.duration_ms)
+                        .is_some_and(|ms|ms>0 && ms<=p.duration_ms+250));
+                let synthetic = result.source=="Synthetic"
+                    && (interrupted || result.reason.as_deref()==Some("verified_synthetic"));
+                if !(desktop||synthetic)
                     || result.session_id.is_none()
                     || proof.level != VerificationLevel::FullDecode
                     || proof.passed != Some(true)
                     || proof.expected_frames != proof.decoded_frames
                     || !proof
                         .expected_frames
-                        .is_some_and(|n| n > 0 && n <= duluka_control::FRAMES)
+                        .is_some_and(|n| if desktop {(2..=duluka_control::MAX_DESKTOP_TEST_FRAMES).contains(&n)}else{n>0 && n<=duluka_control::FRAMES})
                     || proof.audio_tracks != Some(0)
+                    || (desktop && !proof.scene_hits.is_some_and(|hits| hits.iter().all(|n|*n>0) && hits[0].checked_add(hits[1])==proof.decoded_frames))
+                    || (synthetic && proof.scene_hits.is_some())
                     || result.outputs.len() != 1
                     || result.outputs[0].relative_path != format!("{}/recording.mp4", r.job_id)
                     || result.outputs[0].file_id != r.job_id

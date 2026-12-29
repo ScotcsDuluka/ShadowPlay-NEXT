@@ -5,9 +5,18 @@ pub struct Evidence {
     pub video_end: u64,
     pub audio_frames: Vec<u64>,
     pub audio_end: Vec<u64>,
+    /// Owned-scene barcode counts; both variants must be present in a scene test.
+    pub scene_hits: [u64;2],
 }
 
 pub fn verify(path: &Path, expected: Expected) -> Result<Evidence> {
+    verify_inner(path,expected,false)
+}
+pub fn verify_owned_scene(path:&Path,expected:Expected)->Result<Evidence>{
+    require(!expected.markers&&!expected.plan.system&&!expected.plan.mic,"owned scene video-only")?;
+    verify_inner(path,expected,true)
+}
+fn verify_inner(path: &Path, expected: Expected, owned_scene:bool) -> Result<Evidence> {
     expected.plan.validate()?;
     require(expected.frames > 0 && expected.end_100ns > 0, "empty plan")?;
     let meta = fs::symlink_metadata(path)?;
@@ -19,6 +28,7 @@ pub fn verify(path: &Path, expected: Expected) -> Result<Evidence> {
         video_end: 0,
         audio_frames: vec![],
         audio_end: vec![],
+        scene_hits:[0,0],
     };
     let mut seen = [false; 3];
     let count = 1 + expected.plan.tracks().count() as u32;
@@ -124,7 +134,7 @@ pub fn verify(path: &Path, expected: Expected) -> Result<Evidence> {
                                 / 2,
                             "short video",
                         )?;
-                        if expected.markers {
+                        if expected.markers || owned_scene {
                             let mut ptr = std::ptr::null_mut();
                             buffer.Lock(&mut ptr, None, None)?;
                             // SAFETY: all eight probes lie in the first row of the validated NV12 plane.
@@ -136,7 +146,10 @@ pub fn verify(path: &Path, expected: Expected) -> Result<Evidence> {
                                 }
                             }
                             buffer.Unlock()?;
-                            require(value == frames % 256, "frame marker")?;
+                            if owned_scene {
+                                match value {0x55=>proof.scene_hits[0]+=1,0xaa=>proof.scene_hits[1]+=1,
+                                    _=>return Err(Error::Invalid("owned scene marker mismatch"))}
+                            }else{require(value == frames % 256, "frame marker")?;}
                         }
                         frames += 1;
                         require(frames <= expected.frames, "extra frame")?;
@@ -187,5 +200,7 @@ pub fn verify(path: &Path, expected: Expected) -> Result<Evidence> {
                 .all(|end| end.abs_diff(proof.video_end) <= 400_000),
         "decoded A/V skew",
     )?;
+    if owned_scene {require(proof.scene_hits.iter().all(|n|*n>0)
+        && proof.scene_hits.iter().sum::<u64>()==proof.video_frames,"owned scene must show both variants")?;}
     Ok(proof)
 }

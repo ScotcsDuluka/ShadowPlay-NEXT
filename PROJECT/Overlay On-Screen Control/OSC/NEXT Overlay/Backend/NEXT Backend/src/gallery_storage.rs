@@ -58,7 +58,22 @@ fn local_dir(raw:&str)->Option<PathBuf>{
  if windows::kind(&resolved_root)!=3{return None}
  Some(PathBuf::from(resolved))
 }
+fn capture_test_enabled()->bool{
+ std::env::var("NEXT_CAPTURE_GALLERY_TEST").as_deref()==Ok("1")&&std::env::var_os("SHADOWPLAY_NEXT_DATA").is_some()
+}
+fn approved_test_root(raw:&str)->Option<PathBuf>{
+ let root=local_dir(raw)?;
+ let sandbox=std::env::var("SHADOWPLAY_NEXT_DATA").ok()?;
+ let scope=local_dir(&sandbox)?.join("Local").join("ShadowPlay NEXT TEST").join("NEXT Capture").join("Sessions");
+ let rel=root.strip_prefix(&scope).ok()?;
+ let parts=rel.components().map(|p|p.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>();
+ if parts.len()!=3 || parts[0].parse::<u32>().ok().is_none()||!parts[1].eq_ignore_ascii_case("Output")||parts[2].is_empty(){return None}
+ Some(root)
+}
 fn default_paths()->(String,String){
+ if capture_test_enabled(){
+  return (String::new(),std::env::var("SHADOWPLAY_NEXT_DATA").unwrap_or_default())
+ }
  let videos=std::env::var_os("USERPROFILE").map(PathBuf::from).map(|p|p.join("Videos")).filter(|p|p.is_dir());
  let temp=std::env::temp_dir();
  (videos.and_then(|p|local_dir(&p.to_string_lossy())).map(|p|p.to_string_lossy().into_owned()).unwrap_or_default(),
@@ -66,7 +81,9 @@ fn default_paths()->(String,String){
 }
 fn prefs(snapshot:&Value)->Value{
  let (video,temp)=default_paths();let saved=&snapshot["values"][KEY];
- json!({"path":saved["path"].as_str().unwrap_or(&video),"tempFolderPath":saved["tempFolderPath"].as_str().unwrap_or(&temp),
+ let requested=saved["path"].as_str().unwrap_or(&video);
+ let path=if capture_test_enabled()&&approved_test_root(requested).is_none(){""}else{requested};
+ json!({"path":path,"tempFolderPath":saved["tempFolderPath"].as_str().unwrap_or(&temp),
   "capacity":{"enabled":false,"capacityPercent":saved["capacityPercent"].as_f64().filter(|v|v.is_finite()&&*v>=10.0&&*v<=100.0).unwrap_or(100.0)},
   "configured":saved.is_object()})
 }
@@ -84,6 +101,7 @@ fn settings(snapshot:&Value)->Value{
 fn folder_list(body:&Value)->Result<Value,(u16,&'static str)>{
  if body["shouldGetOnlyNv"].as_bool()==Some(true){return Ok(json!({"directories":[],"files":[],"available":false,"reason":"capture_inventory_unavailable"}))}
  let raw=body["directory"].as_str().ok_or((400,"directory_required"))?;
+ if capture_test_enabled()&&approved_test_root(raw).is_none(){return Err((403,"outside_capture_test_root"))}
  if raw.is_empty(){return Ok(json!({"directories":windows::drives().into_iter().filter(|(_,kind)|*kind=="fixed").map(|(root,_)|root).collect::<Vec<_>>(),"files":[],"available":true}))}
  let p=local_dir(raw).ok_or((400,"invalid_or_unavailable_local_directory"))?;
  let iter=fs::read_dir(p).map_err(|_|(403,"directory_unreadable"))?;
@@ -102,6 +120,7 @@ fn update_prefs(old:&Value,body:&Value)->Result<Value,(u16,&'static str)>{
   if let(Some(a),Some(b))=(v.get(key),v.get(alias)){if a!=b{return Err((400,"conflicting_paths"))}}
   if let Some(raw)=v.get(key).or_else(||v.get(alias)){
    let path=raw.as_str().and_then(local_dir).ok_or((400,"invalid_or_unavailable_local_directory"))?;
+   if capture_test_enabled()&&key=="path"&&approved_test_root(&path.to_string_lossy()).is_none(){return Err((403,"outside_capture_test_root"))}
    if !windows::writable(&path){return Err((403,"directory_not_writeable"))}
    next[key]=json!(path.to_string_lossy());
   }

@@ -36,6 +36,11 @@ struct Resources {
 }
 
 impl Runtime {
+    pub fn isolated_test_layout()->bool {
+        env::current_exe().ok().is_some_and(|exe|paths::channel(&exe)=="TEST")
+            && env::var_os("SHADOWPLAY_NEXT_DATA").is_some()
+    }
+
     pub fn start() -> Result<Self> {
         let exe = env::current_exe().map_err(|_| "identity_unavailable")?;
         let channel = paths::channel(&exe);
@@ -112,6 +117,12 @@ impl Runtime {
         if let Some(err) = self.sessions.fault {
             return Err(err);
         }
+        if next.source == "Desktop" && self.sessions.status().channel != "TEST" {
+            return Err("desktop_test_only");
+        }
+        if self.sessions.desktop_armed() || (self.sessions.status().active_job.is_some() && self.sessions.config.as_ref().is_some_and(|c|c.source=="Desktop")) {
+            return Err("desktop_test_config_locked");
+        }
         let current = self.sessions.config.as_ref().ok_or("config_invalid")?;
         if next.config_revision != current.config_revision {
             return Err("config_conflict");
@@ -174,7 +185,7 @@ impl Runtime {
             "runtimeId":runtime, "jobId":job, "sessionId":session,
             "channel":self.status().channel, "windowsSessionId":self.status().windows_session_id,
             "configRevision":config.config_revision, "outputFolder":config.output_folder,
-            "profile":config.profile, "fileId":job, "path":file_path,
+            "profile":config.profile, "desktopTest":config.desktop_test, "fileId":job, "path":file_path,
             "mediaIdentity":observed, "result":result
         }))
     }

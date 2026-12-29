@@ -169,6 +169,8 @@ pub struct Verification {
     pub expected_frames: Option<u64>,
     pub decoded_frames: Option<u64>,
     pub audio_tracks: Option<u64>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub scene_hits: Option<[u64;2]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
