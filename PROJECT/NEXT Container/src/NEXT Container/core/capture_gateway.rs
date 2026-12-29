@@ -439,10 +439,12 @@ mod tests {
         assert!(gateway.mutation_allowed);
         let initial = gateway.snapshot().unwrap();
         assert_eq!(initial["runtimeId"], env::var("NEXT_P15_RUNTIME").unwrap());
-        assert_eq!(initial["commandReady"], true);
+        let read_only=env::var("NEXT_P17_RECEIPT_ONLY").as_deref()==Ok("1");
+        assert_eq!(initial["commandReady"], !read_only);
+        if read_only { assert_eq!(initial["recordingState"],"Idle"); assert!(initial["activeJob"].is_null()); }
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let data = PathBuf::from(env::var_os("SHADOWPLAY_NEXT_DATA").unwrap()).join("p15-api");
+        let data = PathBuf::from(env::var_os("SHADOWPLAY_NEXT_DATA").unwrap()).join(if read_only {format!("p17-receipt-api-{}",std::process::id())} else {"p15-api".into()});
         std::fs::create_dir(&data).unwrap();
         let _api = super::super::ControlApi::start(
             listener,
