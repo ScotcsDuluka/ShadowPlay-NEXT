@@ -49,3 +49,13 @@ Release cargo check passed for the non-test Backend and Helper binaries. Existin
 ## Remaining acceptance
 
 Test settings, Record and Stop buttons, visible timer, error states and notifications in a rendered CEF window. Exercise actual keyboard input and installed Container User restart separately. The script test invokes the hotkey HTTP handler directly. It uses synthetic frames only and never acquires a display, game, microphone or system audio. P13 live gates still apply. No deployed executable or recording permission was changed.
+
+## Settings gateway acceptance (29 December 2026, 12:52 ICT)
+
+The bridge now reads the actual TEST Capture owner capabilities and versioned configuration before requesting Record. It rejects a retired runtime, stale configuration revision, system-audio enable, microphone enable, and an unsafe output folder; every rejected transaction is followed by an exact readback of the unchanged configuration. A valid sandbox output-folder update increments the revision by exactly one and is read back. The existing OSC Record/Stop flow then produces verified media in that new folder.
+
+Observed result: **five rejected transactions unchanged, one valid setting persisted, 27/27 decoded frames, 900 ms, one Saved event, no command replay**. `node --check` passed; the complete bridge process exited successfully. This run used the existing P15 TEST host executables and the SHA-verified Fresh-TEST worker/Capture package from the earlier build. The current source matched all 13 recorded prior source hashes before the bridge test edit. No Rust rebuild was made in this run (the toolchain resides on D:, which requires repair).
+
+Evidence: `Build/Build-Validation/NEXT-Capture-P15-Settings-1229-1251/proof.json`, `run.log`, and `host-hashes.json`. The test output lives in a disposable sandbox. This is a Gateway settings integration test, not proof that the settings controls render or save in CEF. The actual CEF UI and installed Container User gates remain open.
+
+Follow-up run at 12:53 ICT additionally compares the persisted on-disk config JSON to the owner response before Start. Exact match at revision 2, **32/32 decoded frames, 1067 ms**, one Saved event. Evidence: `Build/Build-Validation/NEXT-Capture-P15-Settings-1229-1253/proof.json` (SHA256 9976AB607E2F213F3EDFA928941EBF04A72925FF7DEF3C4FCE4970A2A0E5BF0B).

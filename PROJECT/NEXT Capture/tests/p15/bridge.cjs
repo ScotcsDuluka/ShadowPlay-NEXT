@@ -128,6 +128,58 @@ function renderer(port) {
     return ui;
 }
 
+// Exercise the real TEST Gateway settings contract before the UI sends Start.
+// No live source/audio provider is enabled; the sandbox owns every path.
+async function checkCaptureSettings(port, runtimeId) {
+    let seq = 0;
+    async function request(command, body = {}) {
+        const response = await fetch(origin(port) + '/v1/capture/request', {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, redirect: 'error',
+            body: JSON.stringify({requestId: `p15-settings-${++seq}`, command, body})
+        });
+        assert.equal(response.status, 200, command);
+        const reply = await response.json();
+        assert.equal(reply.runtimeId, runtimeId, command);
+        return reply;
+    }
+    const capabilities = await request('GetCapabilities');
+    assert.equal(capabilities.status, 'Ok');
+    assert.equal(capabilities.data.selectedEngineId, 'duluka');
+    assert.equal(capabilities.data.selectedEncoder, 'nvenc');
+    const provider = capabilities.data.engines.find(engine => engine.engineId === 'duluka');
+    assert.equal(provider.source, 'Synthetic');
+    assert.ok(provider.features.includes('ManualRecording'));
+    const before = await request('GetConfig');
+    assert.equal(before.status, 'Ok');
+    const {schemaVersion, configRevision, ...settings} = before.data;
+    assert.equal(schemaVersion, 1);
+    assert.ok(Number.isSafeInteger(configRevision) && configRevision > 0);
+    assert.equal(settings.source, 'Synthetic');
+    assert.equal(settings.systemAudio, false);
+    assert.equal(settings.microphone, false);
+    const rejected = [];
+    for (const [changes, code] of [
+        [{runtimeId: 'retired-runtime'}, 'stale_runtime'],
+        [{expectedConfigRevision: configRevision + 1}, 'config_conflict'],
+        [{settings: {...settings, systemAudio: true}}, 'unsupported_plan'],
+        [{settings: {...settings, microphone: true}}, 'unsupported_plan'],
+        [{settings: {...settings, outputFolder: '../outside'}}, 'invalid_output_folder']
+    ]) {
+        const reply = await request('UpdateConfig', {runtimeId, expectedConfigRevision: configRevision, settings, ...changes});
+        assert.equal(reply.status, 'Rejected');
+        assert.equal(reply.error.code, code);
+        rejected.push(code);
+        assert.deepEqual((await request('GetConfig')).data, before.data, 'Rejected change must not mutate settings');
+    }
+    const outputFolder = 'P15-Settings-Verified';
+    const after = await request('UpdateConfig', {runtimeId, expectedConfigRevision: configRevision,
+        settings: {...settings, outputFolder}});
+    assert.equal(after.status, 'Ok');
+    assert.deepEqual(after.data, {...before.data, configRevision: configRevision + 1, outputFolder});
+    assert.deepEqual((await request('GetConfig')).data, after.data);
+    console.log('PASS: TEST settings readback, five rejected changes and exact revision increment');
+    return {before: before.data, after: after.data, rejected, outputFolder};
+}
 async function exercise() {
     const owner = launch(join(bin, 'NEXT Capture.exe'), ['--synthetic-engine']);
     const initial = JSON.parse(await until(() => owner.output.match(/^\{[^\n]*\}\r?\n/m)?.[0], 'owner'));
@@ -143,6 +195,11 @@ async function exercise() {
     await until(() => server.output.includes('P15_LINKED=1'), 'backend link');
     const hp = await portOf(host(helper, 'helper', link), 'HELPER');
     console.log('TEST ready', initial.runtimeId, {gp, bp, hp});
+    const settingsProof = await checkCaptureSettings(gp, initial.runtimeId);
+    const diskConfig = JSON.parse(fs.readFileSync(join(data, 'Local', 'ShadowPlay NEXT TEST',
+        'NEXT Capture', 'Sessions', String(initial.windowsSessionId), 'config.json'), 'utf8'));
+    assert.deepEqual(diskConfig, settingsProof.after, 'Persisted configuration must match the owner readback');
+    settingsProof.persisted = diskConfig;
     await loadScripts(hp);
     const first = renderer(hp);
     const idle = await first.snapshot();
@@ -212,7 +269,7 @@ async function exercise() {
     assert.equal(saved.durationMs, result.data.outputs[0].durationMs);
     assert.ok(saved.durationMs > 0);
     const output = join(data, 'Local', 'ShadowPlay NEXT TEST', 'NEXT Capture', 'Sessions',
-        String(initial.windowsSessionId), 'Output', 'Synthetic');
+        String(initial.windowsSessionId), 'Output', settingsProof.outputFolder);
     assert.deepEqual(fs.readdirSync(output), [started.jobId]);
     const media = join(output, saved.relativePath);
     assert.ok(fs.statSync(media).size > 0);
@@ -232,7 +289,7 @@ async function exercise() {
     assert.equal(second.requests.filter(p => p.endsWith('/GetCaptureResult')).length, 1);
     assert.ok(!third.requests.some(p => p.endsWith('/GetCaptureResult')));
     fs.writeFileSync(join(run, 'proof.json'), JSON.stringify({started, resumed, saved, final, result,
-        media, requests, afterReopen: third.events}, null, 2));
+        media, requests, settings: settingsProof, afterReopen: third.events}, null, 2));
     console.log('PASS: one Start, restored job, Backend toggle Stop, one Saved, no replay',
         proof.decodedFrames, 'frames', saved.durationMs, 'ms', media);
 }
