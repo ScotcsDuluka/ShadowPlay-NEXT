@@ -59,3 +59,10 @@ Observed result: **five rejected transactions unchanged, one valid setting persi
 Evidence: `Build/Build-Validation/NEXT-Capture-P15-Settings-1229-1251/proof.json`, `run.log`, and `host-hashes.json`. The test output lives in a disposable sandbox. This is a Gateway settings integration test, not proof that the settings controls render or save in CEF. The actual CEF UI and installed Container User gates remain open.
 
 Follow-up run at 12:53 ICT additionally compares the persisted on-disk config JSON to the owner response before Start. Exact match at revision 2, **32/32 decoded frames, 1067 ms**, one Saved event. Evidence: `Build/Build-Validation/NEXT-Capture-P15-Settings-1229-1253/proof.json` (SHA256 9976AB607E2F213F3EDFA928941EBF04A72925FF7DEF3C4FCE4970A2A0E5BF0B).
+
+### Regression rerun (29 December 2026, 12:55–12:57 ICT)
+
+- NEXT Capture: 28 library + 9 standalone + 2 opt-in synthetic tests passed (full 60/60 frames, early Stop 24/24; controller restart recovery).
+- P14 Gateway: 5/5 passed with a fresh fixed-layout TEST package, actual owner continuity and 18 verified frames after gateway replacement. Initial fixture attempt failed because the reused package lacked the `NEXT Container` directory; corrected setup was isolated on C: and rerun successfully. Both logs retained.
+- P15 Backend/Helper: 5 CaptureUI (including the fresh P14 result), 2 receiver and 6 Helper lane/origin/proxy tests passed. Current OSC JavaScript 29/29 passed. These 86 checks plus the new settings bridge were run against the recorded existing test binaries and current JS, not a fresh Rust build.
+- Evidence: `Build/Build-Validation/NEXT-Capture-P15-Regression-1229-1255/`. No installed service was changed, and no actual desktop or audio input was acquired. A real rendered CEF test still requires a distinct TEST host: OSC73 and OSC128 currently share `Local\NVIDIA.ShadowPlay.OSC` and the installed DEV host is running. Rust/CEF SDK on D: remains unavailable for safe rebuild until verified storage repair or a validated alternative toolchain.
