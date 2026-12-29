@@ -76,7 +76,7 @@
 
 - [x] เชื่อม DXGI → Frame Router → Composition Surface → NVENC H.264 ตรวจ GPU และจอจริงก่อนเริ่ม
 - [x] ตรวจ C ABI เมื่อเวอร์ชันไม่ตรง กรณีหลาย GPU และ Stop ขณะ NVENC ยังใช้ texture ตรวจการคืน packet และทรัพยากรทั้งเมื่อสำเร็จและล้มเหลว
-- [ ] ตรวจรับเมื่อตรวจ packet และเวลาได้ ปฏิเสธ LUID ผิด กู้แหล่งภาพโดยคง session เดิม และปิด API ที่ยังไม่ผ่าน
+- [x] ตรวจรับเมื่อตรวจ packet และเวลาได้ ปฏิเสธ LUID ผิด กู้แหล่งภาพโดยคง session เดิม และปิด API ที่ยังไม่ผ่าน
 
 [ผล P9](P9/README.md) ทดสอบ GPU จริงด้วยภาพสังเคราะห์ รอตรวจ DXGI ภายใต้ขอบเขตที่อนุญาต
 
@@ -106,7 +106,7 @@ P12 ผ่านขอบเขต Synthetic แบบ TEST เท่านั�
 ### P13 · [ตรวจการอัด NVIDIA พร้อมเสียง](P13/README.md)
 
 - [x] ทดสอบ DXGI จริงเฉพาะจอที่อนุญาต 3 วินาที ปิดเสียงทั้งคู่: 90/90 frames, Native NVENC/MP4 พร้อมตรวจ full decode
-- [ ] ตรวจ ACCESS_LOST และการกู้ในฉากทดสอบจริง โดยคง session และ encoder เดิม
+- [x] ตรวจ ACCESS_LOST และการกู้ในฉากทดสอบจริง โดยคง session และ encoder เดิม (จำลองเหตุ ACCESS_LOST ใน TEST; ปล่อย/เปิด DXGI source จริงใหม่โดยคง Session/Encoder เดิม)
 
 - [x] ทดสอบ WASAPI loopback จริงแยกเฉพาะ FxSound + Native Tone: 71/71 frames, AAC stereo 29/29 windows, A/V sync 18.25ms; แก้ media origin และทดสอบ synthetic 3 เคสผ่าน
 - [ ] ทดสอบไมค์จริงและการล้ม/เปิดใหม่ ภายใต้ขอบเขตที่ผู้ใช้ยืนยัน
@@ -158,3 +158,6 @@ P12 ผ่านขอบเขต Synthetic แบบ TEST เท่านั�
 
 P16/P17 existing isolated acceptance is complete. This does not close any unchecked P9/P12–P15 item or certify production recording.
 - [x] P16–P17: actual CEF Gallery click and rendered authentic thumbnail from the previously approved live Desktop TEST receipt after owner restart; read-only, no Start/Stop or new recording. P16–P17 isolated acceptance complete. Product acceptance remains separate.
+
+### P9/P13 recovery actual-scene acceptance (29 December 2026 ICT)
+- [x] Exact physical Output 0 on AORUS, 1680x1050; user-cleared owned bars 3 seconds video-only. Injected TEST source-loss event after frame 15; real DXGI duplication rebuilt once on same physical target, not a simulated frame. One job/session: Starting -> Recording -> Recovering -> Recording -> Verifying -> Idle. Native NVENC/MP4, 65/65 full-decode frames, marker hits 31+34, 2.991 s, sourceRecreations=1, no audio. P9 packet/clock/identity/recovery acceptance and P13 controlled source-recovery checkbox closed. Spontaneous OS ACCESS_LOST, real mic, portable clean machine, installed Product and UI remain unverified.
