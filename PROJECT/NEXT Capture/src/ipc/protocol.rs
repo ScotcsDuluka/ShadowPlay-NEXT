@@ -74,7 +74,7 @@ fn dispatch(rt: &mut Runtime, r: &Envelope) -> Result<(&'static str, Value)> {
                         let state = rt.sessions().adapter_state("duluka", Some("nvenc"));
                         let ready = state == crate::session::EngineState::Ready;
                         let source=rt.config().map(|c|c.source.clone()).unwrap_or_default();
-                        json!({"selectedEngineId":s.engine_id,"selectedEncoder":s.encoder,
+                        json!({"selectedEngineId":s.engine_id,"selectedEncoder":s.encoder,"productionOutput":rt.production_output_status(),
                         "engines":[{"engineId":"duluka","encoders":["nvenc"],"profiles":["h264"],"engineState":state,"features":if ready {vec!["ManualRecording"]}else{vec![]},"source":source,"reason":(!ready).then_some("engine_unavailable")},
                         {"engineId":"ffmpeg","legacy":true,"engineState":"Unavailable","features":[],"reason":"engine_unavailable"}]})
                     }
@@ -99,6 +99,7 @@ fn dispatch(rt: &mut Runtime, r: &Envelope) -> Result<(&'static str, Value)> {
                 system_audio: a.system_audio,
                 microphone: a.microphone,
                 output_folder: a.output_folder,
+                production_output: None,
                 desktop_test: a.desktop_test,
             })?;
             Ok(("Ok", json!(rt.config())))

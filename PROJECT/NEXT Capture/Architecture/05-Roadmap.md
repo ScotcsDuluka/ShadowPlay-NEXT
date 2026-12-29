@@ -149,3 +149,11 @@ P12 ผ่านขอบเขต Synthetic แบบ TEST เท่านั�
 - [x] P16 isolated CEF actual native Gallery Saved and Recent, exact immutable receipt, original OSC Gallery.dll verified nonuniform 70/128 px output; no duplicate on renderer recreation.
 - [x] [P17](P17/README.md) one-shot explicit Desktop TEST controller lane, physical target and exact NVENC preflight, actual 3-second owned scene recording 68/68 decoded, marker proof 33+35, audio off.
 - [ ] Production output root mapping, selected source configuration in normal UI, installed HOST and Container, display topology recovery and actual audio integration remain gated; no deployment.
+
+### P16–P17 output and Gallery closure update (29 December 2026 ICT)
+
+- [x] Production output root mapping implemented and tested in isolated fixtures: explicit persisted OSC Gallery path, stable directory identity, no traversal/reparse, immutable accepted-job root, no write probe on preview.
+- [x] Gallery blocks unverified pending/final files in the reserved Product output namespace; 11 Gallery storage tests passed. P17 actual approved clip receipt restored with updated TEST Capture and Backend, one Saved/Recent, authentic thumbnail and cache hit, without recording again.
+- [ ] Installed Product receipt admission, normal source configuration, physical live recording initiated by the user, host integration and real audio/recovery acceptance remain gated. No deployment.
+
+P16/P17 existing isolated acceptance is complete. This does not close any unchecked P9/P12–P15 item or certify production recording.

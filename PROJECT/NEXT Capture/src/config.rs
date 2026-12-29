@@ -25,6 +25,8 @@ pub struct Config {
     pub microphone: bool,
     pub output_folder: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub production_output: Option<crate::OutputBinding>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desktop_test: Option<duluka_control::DesktopTestPlan>,
 }
 
@@ -40,6 +42,7 @@ impl Default for Config {
             system_audio: false,
             microphone: false,
             output_folder: "Synthetic".into(),
+            production_output: None,
             desktop_test: None,
         }
     }
@@ -70,6 +73,7 @@ impl Config {
         if !supported || !source_ok || self.microphone || self.system_audio {
             return Err("unsupported_plan");
         }
+        if self.production_output.as_ref().is_some_and(|b| !b.validate()) { return Err("invalid_gallery_binding"); }
         if !paths::valid_folder(&self.output_folder) {
             return Err("invalid_output_folder");
         }

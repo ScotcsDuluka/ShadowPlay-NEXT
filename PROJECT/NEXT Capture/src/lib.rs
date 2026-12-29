@@ -5,6 +5,8 @@ mod diagnostics;
 pub mod ipc;
 mod paths;
 mod platform;
+mod product_output;
+pub use product_output::OutputBinding;
 pub mod session;
 
 pub use config::Config;
@@ -58,7 +60,7 @@ impl Runtime {
             .as_ref()
             .ok()
             .map(|v| v.as_ref().unwrap_or(&defaults));
-        dirs.prepare(settings.map(|s| s.output_folder.as_str()))?;
+        dirs.prepare(if channel == "Product" { None } else { settings.map(|s| s.output_folder.as_str()) })?;
         let log = Diagnostics::new(dirs.root.join("Logs"));
         let log_ok = log.record(&runtime_id, "initializing", "startup");
         let config = match loaded {
@@ -101,6 +103,16 @@ impl Runtime {
         })
     }
 
+    /// Readiness metadata only, not a recording authorization or path disclosure.
+    pub(crate) fn production_output_status(&self) -> serde_json::Value {
+        if self.status().channel != "Product" {return serde_json::Value::Null;}
+        match product_output::resolve() {
+            Ok(root) => serde_json::json!({"available":true,"configured":true,
+                "bound":self.config().and_then(|c|c.production_output.as_ref()).is_some_and(|b|b.same_root(&root.binding))}),
+            Err(reason) => serde_json::json!({"available":false,"configured":false,"reason":reason}),
+        }
+    }
+
     pub fn status(&self) -> Status {
         self.sessions.status()
     }
@@ -129,9 +141,18 @@ impl Runtime {
         }
         next.config_revision += 1;
         next.validate()?;
-        let guard = resources.dirs.pin_output(&next.output_folder)?;
+        // Product destinations are derived only from the user's explicit saved
+        // Gallery choice. Never accept a path or identity supplied by IPC.
+        let guard = if self.sessions.status().channel == "Product" {
+            if self.sessions.status().active_job.is_some(){ return Err("recording_active"); }
+            next.production_output = Some(product_output::resolve()?.binding);
+            None
+        } else {
+            if next.production_output.is_some(){return Err("production_output_not_allowed");}
+            Some(resources.dirs.pin_output(&next.output_folder)?)
+        };
         next.save(&resources.dirs.root, Some(current))?;
-        resources.dirs.output_guard = Some(guard);
+        resources.dirs.output_guard = guard;
         self.sessions.revision += 1;
         self.sessions.config = Some(next);
         if !resources
@@ -147,19 +168,27 @@ impl Runtime {
         &self,
         config: &Config,
         id: &str,
-    ) -> Result<(std::path::PathBuf, std::fs::File)> {
+    ) -> Result<(std::path::PathBuf, Vec<std::fs::File>)> {
         if !duluka_control::valid_id(id) {
             return Err("invalid_job");
         }
         config.validate()?;
         let dirs = &self.resources.as_ref().ok_or("runtime_unavailable")?.dirs;
+        if self.status().channel == "Product" {
+            let b = config.production_output.as_ref().ok_or("gallery_not_configured")?;
+            let current=product_output::resolve()?.binding;
+            if !b.same_root(&current) {return Err("gallery_selection_changed");}
+            let (parent, guards) = b.job_parent(true)?;
+            return Ok((parent.join(id), guards));
+        }
+        if config.production_output.is_some(){return Err("production_output_not_allowed");}
         let guard = dirs.pin_output(&config.output_folder)?;
         Ok((
             dirs.root
                 .join("Output")
                 .join(&config.output_folder)
                 .join(id),
-            guard,
+            vec![guard],
         ))
     }
 
@@ -170,10 +199,16 @@ impl Runtime {
     ) -> Result<serde_json::Value> {
         let (config, result, expected) = self.sessions.gallery_binding(runtime, job, session)?;
         let dirs = &self.resources.as_ref().ok_or("runtime_unavailable")?.dirs;
-        let output = dirs.root.join("Output");
-        let _output_guard = paths::pin_dir(&output)?;
-        let folder = output.join(&config.output_folder);
-        let _folder_guard = paths::pin_dir(&folder)?;
+        let (folder, _guards) = if self.status().channel == "Product" {
+            config.production_output.as_ref().ok_or("gallery_not_configured")?.job_parent(false)?
+        } else {
+            if config.production_output.is_some(){ return Err("production_output_not_allowed"); }
+            let output=dirs.root.join("Output");
+            let guard=paths::pin_dir(&output)?;
+            let folder=output.join(&config.output_folder);
+            let folder_guard=paths::pin_dir(&folder)?;
+            (folder,vec![guard,folder_guard])
+        };
         let dir = folder.join(job);
         let _job_guard = paths::pin_dir(&dir)?;
         let file_path = dir.join("recording.mp4");
@@ -181,13 +216,15 @@ impl Runtime {
         if observed != expected {
             return Err("gallery_media_changed");
         }
-        Ok(serde_json::json!({
+        let mut receipt=serde_json::json!({
             "runtimeId":runtime, "jobId":job, "sessionId":session,
             "channel":self.status().channel, "windowsSessionId":self.status().windows_session_id,
             "configRevision":config.config_revision, "outputFolder":config.output_folder,
             "profile":config.profile, "desktopTest":config.desktop_test, "fileId":job, "path":file_path,
             "mediaIdentity":observed, "result":result
-        }))
+        });
+        if let Some(b)=config.production_output { receipt["productionOutput"]=serde_json::json!(b); }
+        Ok(receipt)
     }
 
     pub fn shutdown(&mut self) -> Result<()> {

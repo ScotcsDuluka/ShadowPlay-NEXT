@@ -9,7 +9,7 @@ use std::{collections::{BTreeMap,hash_map::DefaultHasher},fs,hash::{Hash,Hasher}
 fn media_type(path:&Path)->Option<&'static str>{match path.extension()?.to_str()?.to_ascii_lowercase().as_str(){
  "png"|"jpg"|"jpeg"|"bmp"|"gif"|"webp"=>Some("image"),"mp4"|"mkv"|"mov"|"webm"|"avi"|"m4v"=>Some("video"),_=>None}}
 fn make_media(root:&Path,path:PathBuf,meta:&fs::Metadata)->Option<Media>{
- if capture_test_path(&path)&&capture_registered(&path).is_none(){return None}
+ if capture_owned_path(&path)&&capture_registered(&path).is_none(){return None}
  make_media_raw(root,path,meta)
 }
 fn make_media_raw(root:&Path,path:PathBuf,meta:&fs::Metadata)->Option<Media>{
@@ -33,6 +33,15 @@ fn capture_test_path(path:&Path)->bool {
     && p[4].eq_ignore_ascii_case("Output")
     && p[6].len()==32 && p[6].bytes().all(|c|c.is_ascii_hexdigit())
     // Exclude pending.mp4 and any unverified media in an owned job folder.
+}
+fn capture_owned_path(path:&Path)->bool {
+    if capture_test_path(path){return true}
+    // Reserved Product job namespace: no ordinary Gallery media until verified receipt.
+    let Some(parent)=path.parent() else{return false};
+    let Some(job)=parent.file_name().and_then(|v|v.to_str()) else{return false};
+    job.len()==32 && job.bytes().all(|b|b.is_ascii_hexdigit())
+        && parent.parent().and_then(Path::file_name)
+            .is_some_and(|v|v.eq_ignore_ascii_case("ShadowPlay NEXT Capture Outputs"))
 }
 #[cfg(windows)]
 fn capture_file_identity(path:&Path)->Option<(fs::File,Value)> {
@@ -59,7 +68,7 @@ fn capture_registered(path:&Path)->Option<Value>{
     (observed==data["identity"]).then_some(data)
 }
 fn held_capture_guard(path:&Path)->Result<Option<fs::File>,(u16,&'static str)>{
-    if !capture_test_path(path){return Ok(None)}
+    if !capture_owned_path(path){return Ok(None)}
     let data=CAPTURE_FILES.get().and_then(|reg|reg.lock().ok()?.get(path).cloned()).ok_or((403,"capture_receipt_missing"))?;
     let (guard,identity)=capture_file_identity(path).ok_or((403,"capture_media_unavailable"))?;
     if identity!=data["identity"]{return Err((403,"capture_media_changed"))}
@@ -159,7 +168,7 @@ fn cached(root:&Path)->(Vec<Media>,bool){
  let s=lock.as_ref().unwrap();
  // Files in Capture job folders never become ordinary items if their
  // immutable identity fails between inventory scan and a cached read.
- let items=s.items.iter().filter(|m|!capture_test_path(&m.path)||capture_registered(&m.path).is_some()).cloned().collect();
+ let items=s.items.iter().filter(|m|!capture_owned_path(&m.path)||capture_registered(&m.path).is_some()).cloned().collect();
  (items,s.partial)
 }
 pub(super) fn poll_events(root_raw:&str)->Vec<Value>{
@@ -182,8 +191,8 @@ fn date(ms:u64)->String{
 }
 fn entry(m:&Media)->Value{
  let mut h=DefaultHasher::new();m.path.hash(&mut h);
- let bound=if capture_test_path(&m.path){capture_registered(&m.path)}else{None};
- let subtype=if capture_test_path(&m.path){"Manual"}else{"Normal"};
+ let bound=if capture_owned_path(&m.path){capture_registered(&m.path)}else{None};
+ let subtype=if capture_owned_path(&m.path){"Manual"}else{"Normal"};
  let duration=bound.as_ref().and_then(|v|v["duration"].as_str()).unwrap_or("");
  json!({"id":format!("{:x}",h.finish()),"DRSProfileName":m.group,"path":m.path.to_string_lossy(),"fileType":m.kind,"fileSubType":subtype,"fileSource":"Undefined","date":date(m.modified),"fileSizeKB":m.size.div_ceil(1024),"audiotype":"Unknown","duration":duration,"modifiedMs":m.modified})
 }
@@ -267,3 +276,22 @@ pub(super) fn handle(root_raw:&str,method:&str,body:&Value)->Result<Value,(u16,&
 }
 #[cfg(windows)] struct SystemTimeForTest;
 #[cfg(windows)] impl SystemTimeForTest{fn stamp()->u128{std::time::SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()}}
+
+#[cfg(test)]
+mod production_output_tests {
+    use super::*;
+    #[test]
+    fn unverified_product_job_never_downgrades_to_normal_media(){
+        let base=std::env::temp_dir().join(format!("NEXT-product-gallery-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+        let dir=base.join("ShadowPlay NEXT Capture Outputs").join("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        fs::create_dir_all(&dir).unwrap();
+        let pending=dir.join("pending.mp4");let renamed=dir.join("recording.mp4");
+        let ordinary=base.join("ordinary.mp4");
+        for f in [&pending,&renamed,&ordinary]{fs::write(f,b"synthetic fixture").unwrap();}
+        let (result,_)=inventory(&base);
+        assert_eq!(result.len(),1);assert_eq!(result[0].path,ordinary);
+        assert_eq!(held_capture_guard(&pending).err(),Some((403,"capture_receipt_missing")));
+        assert_eq!(held_capture_guard(&renamed).err(),Some((403,"capture_receipt_missing")));
+        fs::remove_dir_all(&base).unwrap();
+    }
+}

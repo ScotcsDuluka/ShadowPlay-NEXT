@@ -83,8 +83,18 @@ impl Runtime {
     pub(crate) fn preview(&self, policy: Policy) -> Result<Value> {
         let config = self.config().ok_or("config_invalid")?;
         let dirs = &self.resources.as_ref().ok_or("runtime_unavailable")?.dirs;
-        let _guard = dirs.output_guard.as_ref().ok_or("storage_unavailable")?;
-        let space = storage(&dirs.root.join("Output").join(&config.output_folder));
+        // Product preview uses only metadata from the explicitly saved Gallery
+        // folder; no write probe or media enumeration in the user's directory.
+        let product = if self.status().channel=="Product" { Some(crate::product_output::resolve()?) } else { None };
+        let space = if let Some(ref p)=product {
+            let wide:Vec<_>=p.binding.gallery_root.as_os_str().encode_wide().chain(Some(0)).collect();
+            let mut free=0;
+            let ok=unsafe{GetDiskFreeSpaceExW(wide.as_ptr(),&mut free,std::ptr::null_mut(),std::ptr::null_mut())}!=0;
+            (ok.then_some(free), true)
+        } else {
+            let _guard=dirs.output_guard.as_ref().ok_or("storage_unavailable")?;
+            storage(&dirs.root.join("Output").join(&config.output_folder))
+        };
         // MFT registration does not establish adapter readiness.
         // Only the engine adapter can supply verified encoders, never the IPC client.
         let verified: &[&str] = if self

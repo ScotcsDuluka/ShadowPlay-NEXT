@@ -64,7 +64,7 @@ fn base() -> Result<PathBuf> {
     }
 }
 
-fn validate_absolute(path: &Path) -> Result<()> {
+pub(crate) fn validate_absolute(path: &Path) -> Result<()> {
     let mut parts = path.components();
     if !matches!(parts.next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_)))
         || !matches!(parts.next(), Some(Component::RootDir))
@@ -115,7 +115,7 @@ pub(crate) fn pin_dir(path: &Path) -> Result<File> {
     Ok(handle)
 }
 
-fn ensure_dir(path: &Path) -> Result<File> {
+pub(crate) fn ensure_dir(path: &Path) -> Result<File> {
     match fs::symlink_metadata(path) {
         Ok(_) => {}
         Err(e) if e.kind() == ErrorKind::NotFound => {

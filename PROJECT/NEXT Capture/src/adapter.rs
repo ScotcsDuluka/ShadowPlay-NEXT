@@ -22,7 +22,7 @@ struct Active {
     events: Receiver<std::io::Result<Event>>,
     binding: Binding,
     dir: PathBuf,
-    _folder: fs::File,
+    _folder: Vec<fs::File>,
     job_guard: Option<fs::File>,
     deadline: Instant,
 }
