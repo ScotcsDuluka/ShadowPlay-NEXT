@@ -6,7 +6,7 @@ publish.workspace = true
 
 [features]
 live-tone = ["worker", "duluka-audio/tone-fixture"]
-desktop-test = ["worker"]
+desktop-test = ["worker", "duluka-video/desktop-recovery-test"]
 worker = ["dep:duluka-video", "dep:duluka-media", "dep:duluka-session", "dep:duluka-audio"]
 
 [dependencies]

@@ -239,6 +239,20 @@ impl Desktop {
             cadence: Cadence::new(duluka_session::qpc_frequency()?),
         })
     }
+    fn mark_source_lost(&mut self)->Result<()> {
+        if self.source.take().is_none(){return Err(Error::Closed)}
+        self.recovery.lost(std::time::Instant::now()).map_err(Error::Recovery)
+    }
+    /// TEST-only fault injection: actually release and reacquire the same physical
+    /// DXGI source, without changing Windows display settings or touching encoder.
+    /// This simulates the ACCESS_LOST event, not an OS-reported error.
+    #[cfg(feature="desktop-recovery-test")]
+    pub fn exercise_recovery<R,F>(engine:&mut Engine<R>,key:&Binding,access:F)->Result<()>
+    where F:for<'a> Fn(&'a mut R)->&'a mut Self {
+        let (active,state,_)=engine.status().ok_or(Error::Closed)?;
+        if active!=key || state!=duluka_session::State::Recording {return Err(Error::Closed)}
+        access(engine.resources(key)?).mark_source_lost()
+    }
     fn copy_next(&mut self) -> Result<Option<u64>> {
         let dup = self.source.as_ref().ok_or(Error::Closed)?;
         let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
@@ -329,11 +343,7 @@ impl Desktop {
             Ok(Some(raw)) => raw,
             Ok(None) => return Ok(DesktopStep::Waiting),
             Err(Error::Windows(e)) if e.code() == DXGI_ERROR_ACCESS_LOST => {
-                desktop.source.take();
-                desktop
-                    .recovery
-                    .lost(std::time::Instant::now())
-                    .map_err(Error::Recovery)?;
+                desktop.mark_source_lost()?;
                 return Ok(DesktopStep::SourceLost);
             }
             Err(e) => return Err(e),

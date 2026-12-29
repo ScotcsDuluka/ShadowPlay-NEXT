@@ -171,6 +171,8 @@ pub struct Verification {
     pub audio_tracks: Option<u64>,
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub scene_hits: Option<[u64;2]>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub source_recreations: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

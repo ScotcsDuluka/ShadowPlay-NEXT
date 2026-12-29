@@ -51,3 +51,7 @@ Legacy NVIDIA Capture/tests comparison
 - verify-record-idle-contract.ps1 checked cross-component idle. Controller-only Idle passed. Container and UI parity pending.
 - smoke-safety-gate.ps1 checked live refusal and prepare-only behavior. Synthetic-only TEST isolation does not establish live gate parity. Legacy scripts were inspected only.
 
+
+## P13 physical source recovery fixture preparation — 29 December 2026 ICT
+
+Added an optional, bounded recreateAfterFrames field to the already one-shot Desktop TEST plan. Only the desktop-test worker feature compiles the exercise path; the ordinary worker and Product do not arm it. At the requested real frame count the fixture simulates the ACCESS_LOST event by actually releasing the selected DXGI duplication source and exercising the same bounded same-target reacquisition path. It does not fake a frame, change Windows display mode, change encoder/session, or claim Windows spontaneously reported ACCESS_LOST. Terminal receipt requires exactly one source recreation and both scene patterns on fully decoded video. Controller unit tests 37/37, desktop worker invalid-plan test 1/1, Release builds and exact target metadata/synthetic NVENC preflight passed. Actual physical reopen capture still awaits separate explicit video-only scene clearance; no live acquisition in preparation.

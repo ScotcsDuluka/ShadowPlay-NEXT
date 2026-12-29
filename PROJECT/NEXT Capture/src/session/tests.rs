@@ -618,7 +618,7 @@ fn p16_old_saved_without_identity_is_not_gallery_receipt() {
 
 fn desktop_plan()->duluka_control::DesktopTestPlan{
     duluka_control::DesktopTestPlan{monitor_id:"owned-test-monitor".into(),luid:"0000000000000001".into(),
-        output:0,width:640,height:360,rotation:1,duration_ms:3000}
+        output:0,width:640,height:360,rotation:1,duration_ms:3000,recreate_after_frames:None}
 }
 #[test]
 fn p17_desktop_arm_is_explicit_one_shot_and_does_not_survive_restart(){
@@ -674,4 +674,21 @@ fn p17_unused_desktop_clearance_expires_without_launch(){
     assert!(!f.manager.status().can_start);
     assert!(f.manager.poll().unwrap().is_none());
     assert_eq!(f.manager.dispatch(start("expired",f.manager.revision)),Err("engine_unavailable"));
+}
+
+#[test]
+fn p13_recovery_test_requires_exact_generation_proof(){
+    let mut f=Fixture::new();let mut plan=desktop_plan();plan.recreate_after_frames=Some(5);
+    assert!(plan.valid());let mut invalid=plan.clone();invalid.recreate_after_frames=Some(100);assert!(!invalid.valid());
+    f.manager.config=Some(Config{source:"Desktop".into(),desktop_test:Some(plan.clone()),..Config::default()});
+    f.manager.arm_desktop(plan.clone()).unwrap();
+    let Reply::Accepted{job_id}=f.manager.dispatch(start("recovery",f.manager.revision)).unwrap() else{panic!()};
+    let _=f.manager.poll().unwrap();
+    let b=f.manager.bind_session(&job_id,"desktop-recovery").unwrap();
+    f.manager.observe(&b,Signal::Progress).unwrap();
+    f.manager.observe(&b,Signal::ConfirmedEnded).unwrap();
+    let identity=platform::MediaIdentity{volume_serial:1,file_index:"0000000000001234".into(),last_write:"0000000000005678".into(),size_bytes:123};
+    assert_eq!(f.manager.adapter_desktop_verified(&b,&plan,20,20,8_000_000,0,400_000,0,[10,10],Some(identity.clone())),Err("invalid_media"));
+    f.manager.adapter_desktop_verified(&b,&plan,20,20,8_000_000,0,400_000,1,[10,10],Some(identity)).unwrap();
+    assert_eq!(f.manager.get_result(&job_id).unwrap().unwrap().verification.source_recreations,Some(1));
 }

@@ -108,6 +108,7 @@ impl Entry {
                 decoded_frames: None,
                 audio_tracks: None,
                 scene_hits:None,
+                source_recreations:None,
             },
         });
     }

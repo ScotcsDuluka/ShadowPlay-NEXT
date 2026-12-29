@@ -72,7 +72,7 @@ impl SessionManager {
         if !target.valid() || !(2..=duluka_control::MAX_DESKTOP_TEST_FRAMES).contains(&frames)
             || decoded!=frames || audio_tracks!=0 || end_100ns==0
             || end_100ns>target.duration_ms.saturating_mul(10_000)+2_500_000
-            || !(1..=2_500_000).contains(&max_hold) || recreated>2 || identity.is_none()
+            || !(1..=2_500_000).contains(&max_hold) || recreated>2 || (target.recreate_after_frames.is_some() && recreated != 1) || identity.is_none()
             || !scene_hits.iter().all(|n|*n>0)||scene_hits[0].checked_add(scene_hits[1])!=Some(frames) {
             return Err("invalid_media");
         }
@@ -80,7 +80,9 @@ impl SessionManager {
         if next.deadline.is_some_and(|t|now.ms>=t){return Err("verification_timeout")}
         next.row.finish(Outcome::Saved,"verified_desktop_test",&now);
         Self::attach_proof(&mut next.row,frames,decoded,end_100ns,audio_tracks)?;
-        next.row.result.as_mut().ok_or("invalid_result")?.verification.scene_hits=Some(scene_hits);
+        let verification=&mut next.row.result.as_mut().ok_or("invalid_result")?.verification;
+        verification.scene_hits=Some(scene_hits);
+        if recreated>0{verification.source_recreations=Some(recreated);}
         next.row.media_identity=identity;
         self.commit(next,&now)
     }
@@ -107,6 +109,7 @@ impl SessionManager {
             decoded_frames: Some(decoded),
             audio_tracks: Some(audio_tracks),
             scene_hits:None,
+            source_recreations:None,
         };
         Ok(())
     }

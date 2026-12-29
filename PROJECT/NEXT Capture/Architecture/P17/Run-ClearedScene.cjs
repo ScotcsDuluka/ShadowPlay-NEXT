@@ -4,7 +4,7 @@ const assert=require('assert/strict');
 const ev=process.argv[2],pkg=path.join(ev,'P17-TEST','NEXT Capture'); 
 assert.equal(process.argv[3],'--cleared-video-only','explicit user-cleared scene required');
 const sceneExe=path.join(ev,'OwnedScene.exe'),plan=path.join(ev,'desktop-plan.json');
-const scoped=JSON.parse(fs.readFileSync(plan,'utf8'));assert.equal(scoped.output,0);assert.equal(scoped.width,1680);assert.equal(scoped.height,1050);assert.equal(scoped.durationMs,3000);
+const scoped=JSON.parse(fs.readFileSync(plan,'utf8'));assert.equal(scoped.output,0);assert.equal(scoped.width,1680);assert.equal(scoped.height,1050);assert.equal(scoped.durationMs,3000);if(scoped.recreateAfterFrames!==undefined)assert.ok(Number.isInteger(scoped.recreateAfterFrames)&&scoped.recreateAfterFrames>=5&&scoped.recreateAfterFrames<=30);
 const run=fs.mkdtempSync(path.join(ev,'live-scene-'));const data=path.join(run,'data');fs.mkdirSync(data);
 const scopeEnv={...process.env,SHADOWPLAY_NEXT_DATA:data};
 delete scopeEnv.DULUKA_DESKTOP_TEST_SCOPE;
@@ -47,7 +47,7 @@ async function main(){
   assert.ok(!unsafe,'scene lost foreground');
   assert.equal(reply.data.outcome,'Saved',JSON.stringify(reply));
   assert.equal(reply.data.source,'Desktop');
-  const v=reply.data.verification;assert.equal(v.audioTracks,0);assert.equal(v.decodedFrames,v.expectedFrames);
+  const v=reply.data.verification;assert.equal(v.audioTracks,0);if(scoped.recreateAfterFrames!==undefined)assert.equal(v.sourceRecreations,1);assert.equal(v.decodedFrames,v.expectedFrames);
   assert.ok(v.sceneHits.every(n=>n>0)&&v.sceneHits[0]+v.sceneHits[1]===v.decodedFrames);
   const next=cli(['status']);assert.equal(next.data.canStart,false,'one-shot consumed');assert.equal(next.data.activeJob,null);
   const receipt=cli(['gallery-receipt',initial.runtimeId,job,reply.data.sessionId]);assert.equal(receipt.status,'Ok');assert.equal(receipt.data.result.source,'Desktop');
@@ -63,4 +63,3 @@ async function main(){
  }
 }
 main().catch(e=>{console.error(e.stack);process.exitCode=1});
-

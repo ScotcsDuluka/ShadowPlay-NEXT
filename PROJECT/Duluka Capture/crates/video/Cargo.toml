@@ -6,6 +6,7 @@ publish.workspace = true
 
 [features]
 mock-nvenc = []
+desktop-recovery-test = []
 nvenc-headers = []
 nvenc = ["nvenc-headers","dep:windows","dep:duluka-session"]
 

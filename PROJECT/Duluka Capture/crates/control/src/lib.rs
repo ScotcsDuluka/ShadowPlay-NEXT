@@ -20,6 +20,8 @@ pub struct DesktopTestPlan {
     pub height: u32,
     pub rotation: i32,
     pub duration_ms: u64,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub recreate_after_frames: Option<u64>,
 }
 impl DesktopTestPlan {
     pub fn valid(&self) -> bool {
@@ -30,6 +32,7 @@ impl DesktopTestPlan {
             && (128..=4096).contains(&self.width) && (128..=4096).contains(&self.height)
             && (self.width | self.height) & 1 == 0
             && (500..=5000).contains(&self.duration_ms)
+            && self.recreate_after_frames.is_none_or(|n|(5..=30).contains(&n)&&self.duration_ms>=2500)
     }
 }
 pub const MAX_DESKTOP_TEST_FRAMES:u64 = 151;

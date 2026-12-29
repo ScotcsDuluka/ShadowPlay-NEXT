@@ -68,7 +68,7 @@ pub(super) fn dispatch(job:Option<&str>,dir:PathBuf,plan:Option<&str>,bound:&mut
     });
     emit(Event::Bound{binding:binding.clone()})?;
     let start=Instant::now();let limit=Duration::from_millis(plan.duration_ms);
-    let mut last:Option<Instant>=None;let mut frames=0;let mut recreated=0;let mut progress=false;let mut source_lost=false;
+    let mut last:Option<Instant>=None;let mut frames=0;let mut recreated=0;let mut progress=false;let mut source_lost=false;let mut induced=false;
     // A bounded duration and count. No synthetic fallback or invented frames.
     while start.elapsed()<limit && frames<MAX_DESKTOP_TEST_FRAMES{
         if !matches!(rx.try_recv(),Err(mpsc::TryRecvError::Empty)){break}
@@ -86,6 +86,11 @@ pub(super) fn dispatch(job:Option<&str>,dir:PathBuf,plan:Option<&str>,bound:&mut
                     emit(Event::DesktopSourceRecovered{binding:binding.clone()})?;
                 }
                 source_lost=false;
+                if !induced && plan.recreate_after_frames==Some(frames){
+                    Desktop::exercise_recovery(&mut engine,&key,|r:&mut Resources|&mut r.desktop).map_err(err)?;
+                    induced=true;source_lost=true;
+                    emit(Event::DesktopSourceLost{binding:binding.clone()})?;
+                }
             }
             DesktopStep::Recreated{..}=>recreated+=1,
             DesktopStep::SourceLost=>{
@@ -102,6 +107,7 @@ pub(super) fn dispatch(job:Option<&str>,dir:PathBuf,plan:Option<&str>,bound:&mut
     let end=engine.timestamp(&key,qpc().map_err(err)?).map_err(err)?;
     engine.stop(&key).map_err(err)?;
     engine.resources(&key).map_err(err)?.desktop.close().map_err(err)?;
+    if plan.recreate_after_frames.is_some() && (!induced||recreated!=1||source_lost){return Err("real source recreation was not proven".into())}
     if frames<2||!progress{
         if frames==0{engine.quiesced(&key).map_err(err)?;return emit(Event::Cancelled{binding})}
         return Err("insufficient real frames".into())
