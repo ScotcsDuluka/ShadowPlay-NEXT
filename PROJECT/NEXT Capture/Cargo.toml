@@ -35,6 +35,7 @@ windows-sys = { version = "0.61", features = [
 tempfile = "3"
 
 [dev-dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_JobObjects"] }
 junction = "1"
 
 [dependencies.windows]

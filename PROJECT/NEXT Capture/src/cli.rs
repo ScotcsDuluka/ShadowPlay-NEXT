@@ -49,6 +49,8 @@ fn run() -> Result<ExitCode> {
             let map=settings.as_object_mut().ok_or("invalid_response")?;
             let revision=map.remove("configRevision").ok_or("invalid_response")?;
             map.remove("schemaVersion");
+            // Owner-derived read-only binding; never echo it through UpdateConfig.
+            map.remove("productionOutput");
             if args[0]=="set-output" { settings["outputFolder"]=json!(args[1]); }
             else {
                 settings["engineId"]=json!("duluka");

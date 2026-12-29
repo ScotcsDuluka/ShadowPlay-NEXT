@@ -735,3 +735,88 @@ fn p12_controller_crash_recheck() {
         drop(controller);
     }
 }
+
+/// Simultaneous real Controller + synthetic-worker crash. The Windows Job
+/// Object is created solely for the disposable owner and its future children.
+#[test]
+#[ignore = "Synthetic NVENC; kill only the isolated test job object"]
+fn p12_both_processes_lost_without_receipt_never_restart(){
+    use std::{io::{BufRead,BufReader},os::windows::io::{AsRawHandle,FromRawHandle,OwnedHandle},process::Stdio,thread,time::{Duration,Instant}};
+    use windows_sys::Win32::System::JobObjects::{CreateJobObjectW,AssignProcessToJobObject,QueryInformationJobObject,TerminateJobObject,SetInformationJobObject,JobObjectExtendedLimitInformation,JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,JOBOBJECT_EXTENDED_LIMIT_INFORMATION,JobObjectBasicProcessIdList,JobObjectBasicAccountingInformation,JOBOBJECT_BASIC_ACCOUNTING_INFORMATION};
+    let worker=PathBuf::from(env::var_os("NEXT_P12_WORKER").expect("NEXT_P12_WORKER"));
+    let t=Sandbox::new();
+    fs::copy(worker,t.exe.with_file_name("Duluka-Capture-Worker.exe")).unwrap();
+    let cli=t.exe.with_file_name("NEXT-Capture-CLI.exe");
+    fs::copy(env!("CARGO_BIN_EXE_NEXT-Capture-CLI"),&cli).unwrap();
+    let boot=||{
+        let mut child=OwnedChild(Command::new(&t.exe).arg("--synthetic-engine").env("SHADOWPLAY_NEXT_DATA",t.dir.path()).stdout(Stdio::piped()).spawn().unwrap());
+        let mut line=String::new();BufReader::new(child.0.stdout.take().unwrap()).read_line(&mut line).unwrap();
+        let initial:Value=serde_json::from_str(&line).unwrap();(child,initial)
+    };
+    let call=|args:&[&str],code:i32|{
+        let o=Command::new(&cli).args(args).output().unwrap();assert_eq!(o.status.code(),Some(code),"{args:?} {o:?}");
+        serde_json::from_slice::<Value>(&o.stdout).unwrap()
+    };
+    let (mut owner,initial)=boot();assert_eq!(initial["canStart"],true);
+    let raw=unsafe{CreateJobObjectW(std::ptr::null(),std::ptr::null())};assert!(!raw.is_null());
+    let group=unsafe{OwnedHandle::from_raw_handle(raw)};
+    let mut limits=JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    assert_ne!(unsafe{SetInformationJobObject(group.as_raw_handle(),JobObjectExtendedLimitInformation,(&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),std::mem::size_of_val(&limits) as u32)},0);
+    assert_ne!(unsafe{AssignProcessToJobObject(group.as_raw_handle(),owner.0.as_raw_handle())},0,"only owned child may be assigned");
+    let started=call(&["start"],0);let job=started["data"]["jobId"].as_str().unwrap();
+    let dir=t.data(&initial).join("Output/Synthetic").join(job);
+    let journal=t.data(&initial).join("Journal").join(format!("{job}.json"));
+    let end=Instant::now()+Duration::from_secs(10);
+    loop{assert!(Instant::now()<end,"synthetic recording not reached");let s=call(&["status"],0);
+        if s["data"]["recordingState"]=="Recording"{break}
+        thread::sleep(Duration::from_millis(15));
+    }
+    let mut accounting=JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+    let query=|stats:&mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION|unsafe{
+        QueryInformationJobObject(group.as_raw_handle(),JobObjectBasicAccountingInformation,(stats as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),std::mem::size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,std::ptr::null_mut())
+    };
+    assert_ne!(query(&mut accounting),0);
+    assert!(accounting.ActiveProcesses>=2 && accounting.ActiveProcesses<=4,"unexpected owned process-group size");
+    // List all current job members; Windows may add a job-owned console host.
+    // Validate the owner and worker by executable path before terminating only this job.
+    let mut list=[0usize;32];
+    assert_ne!(unsafe{QueryInformationJobObject(group.as_raw_handle(),JobObjectBasicProcessIdList,list.as_mut_ptr().cast(),std::mem::size_of_val(&list) as u32,std::ptr::null_mut())},0);
+    let count=unsafe{*(list.as_ptr().cast::<u32>().add(1))} as usize;
+    assert!(count>=2&&count<=4);
+    let ids=&list[1..1+count];
+    let owner_id=owner.0.id() as usize;assert!(ids.contains(&owner_id));
+    use windows_sys::Win32::System::Threading::{OpenProcess,QueryFullProcessImageNameW,PROCESS_QUERY_LIMITED_INFORMATION};
+    let mut verified_worker=false;
+    for &pid in ids{
+        let raw=unsafe{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,0,pid as u32)};
+        assert!(!raw.is_null(),"job member disappeared");let process=unsafe{OwnedHandle::from_raw_handle(raw)};
+        let mut buf=[0u16;32768];let mut len=buf.len() as u32;
+        assert_ne!(unsafe{QueryFullProcessImageNameW(process.as_raw_handle(),0,buf.as_mut_ptr(),&mut len)},0);
+        let real=PathBuf::from(String::from_utf16_lossy(&buf[..len as usize]));
+        let name=real.file_name().unwrap().to_string_lossy();
+        if pid==owner_id{assert_eq!(real,t.exe);}
+        else if real==t.exe.with_file_name("Duluka-Capture-Worker.exe"){verified_worker=true;}
+        else {
+            let windows=PathBuf::from(env::var_os("SystemRoot").unwrap());
+            assert!(name.eq_ignore_ascii_case("conhost.exe")&&real.parent().is_some_and(|p|p.to_string_lossy().eq_ignore_ascii_case(&windows.join("System32").to_string_lossy())),"unexpected private job member: {real:?}");
+        }
+        println!("owned process group member {name} {pid}");
+    }
+    assert!(verified_worker);
+    assert_ne!(unsafe{TerminateJobObject(group.as_raw_handle(),99)},0);
+    owner.0.wait().unwrap();drop(owner);
+    loop{assert_ne!(query(&mut accounting),0);if accounting.ActiveProcesses==0{break} assert!(Instant::now()<end);thread::sleep(Duration::from_millis(25));}
+    assert!(dir.join("pending.mp4").exists(),"must have actual pending synthetic output");
+    assert!(!dir.join("verified.bin").exists());assert!(!dir.join("recording.mp4").exists());
+    let original=fs::read(&journal).unwrap();
+    for _ in 0..2{
+        let (blocked,s)=boot();assert_eq!(s["recordingState"],"Unknown","{s}");assert_eq!(s["canStart"],false);
+        let rejected=call(&["start"],2);assert_eq!(rejected["status"],"Rejected");
+        assert_eq!(fs::read(&journal).unwrap(),original,"no rewrite/replay of original intent");
+        assert_eq!(fs::read_dir(dir.parent().unwrap()).unwrap().count(),1,"no duplicate job");
+        assert!(!dir.join("recording.mp4").exists());assert!(!dir.join("verified.bin").exists());
+        drop(blocked);
+    }
+    println!("P12 both owned processes terminated; two restarts Unknown, Start rejected, original journal unchanged, zero Saved files");
+}

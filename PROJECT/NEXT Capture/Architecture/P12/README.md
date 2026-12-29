@@ -37,3 +37,9 @@ Release regression passed 37 ordinary tests and both explicit NVENC tests. Full 
 
     cargo test --release --offline --locked --test standalone p12_ -- --ignored --nocapture --test-threads=1
 
+
+## P12 simultaneous crash acceptance — 29 December 2026 ICT
+
+The remaining P12 checkbox is now verified in an isolated process test with the real synthetic NVENC Worker (no screen/audio). The disposable Controller is explicitly assigned to a fresh unnamed Windows Job Object; verified job members are the exact sandbox Controller, exact Worker and its job-owned Windows console host. After the actual Recording state and pending MP4 are confirmed, the Job is terminated. On two fresh launches: Unknown, canStart=false, explicit Start rejected, byte-identical original journal, one original job output directory, no verified.bin and no recording.mp4/Saved. No unrelated processes were terminated. The test is intentionally ignored by default; the owned synthetic regression runner opts in explicitly using NEXT_P12_WORKER. No Product/installed integration is certified.
+
+CLI also strips the owner-derived productionOutput binding from a configuration echo, retaining the authority boundary for Product Gallery path selection. No production runtime changes.

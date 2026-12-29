@@ -99,7 +99,7 @@
 - [x] เชื่อม Adapter จริงกับ CLI ผ่าน worker Rust แบบ process แยก ส่งแผนที่ตรึงไว้และผูก jobId ↔ sessionId ส่งเฉพาะคำสั่ง สถานะและหลักฐานผ่าน IPC
 - [x] Start / Status / Stop / Result ผ่าน Synthetic NVENC: จบ 60/60 เฟรม, Stop 32/32 เฟรม; Start ซ้ำขณะทำงานปฏิเสธ และ Stop ซ้ำคืนผลเดิม CLI เชื่อมใหม่ได้
 - [x] TEST Synthetic NVENC เมื่อ Controller ล้มระหว่าง Recording และ Worker ปิด MP4 ได้ ตรวจไฟล์ซ้ำแล้วคืน Partial ให้ job/session เดิม เปิดใหม่ซ้ำได้ ไฟล์เสียคง Unknown และปิด Start
-- [ ] กรณี Worker ล้มพร้อม Controller หรือไม่มีหลักฐานยืนยันเซสชันยังคง Unknown ห้ามเริ่มซ้ำ
+- [x] กรณี Worker ล้มพร้อม Controller หรือไม่มีหลักฐานยืนยันเซสชันยังคง Unknown ห้ามเริ่มซ้ำ
 
 P12 ผ่านขอบเขต Synthetic แบบ TEST เท่านั้น ไม่มีการ Capture หน้าจอ/เกมหรือเสียงจริง ยังไม่เปิดใช้ใน Build-DEV/Container และไม่แทนที่ระบบเดิม
 
