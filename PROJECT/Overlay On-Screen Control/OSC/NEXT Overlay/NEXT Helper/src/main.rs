@@ -679,7 +679,7 @@ fn handle_ipc(
         );
     }
     if (module=="ShareServer" && matches!(method,"GetCaptureState"|"GetRecordEnableStatus"|"GetRecordRunningStatus"|"EnableRecord"))
-        || (module=="Duluka" && matches!(method,"GetCaptureSnapshot"|"GetCaptureResult")) {
+        || (module=="Duluka" && matches!(method,"GetCaptureSnapshot"|"GetCaptureResult"|"GetCaptureSettings")) {
         if !eyedropper_origin(request){return send_json(stream,403,json!({"error":"local_overlay_origin_required"}));}
         let token=match read_control_token(){Ok(Some(token))=>token,_=>return send_json(stream,503,json!({"error":"control_token_unavailable"}))};
         return proxy_backend_to(stream,"POST",&format!("/Backend/v.1.0/CaptureUI/{method}"),&request.body,Some(&token),false,backend_address);

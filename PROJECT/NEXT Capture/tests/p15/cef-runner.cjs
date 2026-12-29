@@ -15,7 +15,7 @@ const capturePaths = new Set([
     '/__crimson/ShareServer/GetCaptureState', '/__crimson/ShareServer/GetRecordEnableStatus',
     '/__crimson/ShareServer/GetRecordRunningStatus', '/__crimson/ShareServer/EnableRecord',
     '/__crimson/ShareServer/RegisterCaptureStateChangeNotifications', '/__crimson/ShareServer/CaptureSavedNotification',
-    '/__crimson/Duluka/GetCaptureSnapshot', '/__crimson/Duluka/GetCaptureResult', '/__crimson/Duluka/CaptureSnapshot'
+    '/__crimson/Duluka/GetCaptureSnapshot', '/__crimson/Duluka/GetCaptureResult', '/__crimson/Duluka/GetCaptureSettings', '/__crimson/Duluka/CaptureSnapshot'
 ]);
 // Fake only unrelated fixture inputs; no user account, hardware identity,
 // real Gallery, or installed Host routes are queried by this browser.
@@ -98,6 +98,7 @@ async function proxyFor(helperPort, requests) {
                 const v=JSON.parse(bytes.toString('utf8'));
                 recorded.result={runtimeId:v.runtimeId,jobId:v.jobId,sessionId:v.sessionId,verifiedSaved:v.verifiedSaved,decodedFrames:v.decodedFrames,durationMs:v.durationMs};
             }
+            if(path.endsWith('/GetCaptureSettings')&&response.status===200)recorded.settings=JSON.parse(bytes.toString('utf8'));
             res.writeHead(response.status,forwardHeaders);res.end(bytes);
         }catch(e){if(!res.headersSent)res.writeHead(502,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'fixture_proxy',message:String(e)}));}
     });
@@ -203,17 +204,22 @@ const end=Date.now()+5000;let page;
     await cdp.call('Input.dispatchMouseEvent',{type:'mousePressed',x:video.x,y:video.y,button:'left',clickCount:1});
     await cdp.call('Input.dispatchMouseEvent',{type:'mouseReleased',x:video.x,y:video.y,button:'left',clickCount:1});
     const end2=Date.now()+5000;let detail;
-    while(Date.now()<end2){detail=await snapshot();if(/bit rate|bitrate|frame rate|framerate|resolution/i.test(detail.text))break;await sleep(150);}
+    while(Date.now()<end2){detail=await snapshot();if(detail.text.includes('Engine: Duluka Capture')&&detail.text.includes('Encoder: NVIDIA NVENC')&&detail.text.includes('Codec: H.264'))break;await sleep(150);}
     fs.writeFileSync(join(root,'settings-detail.json'),JSON.stringify(detail,null,2));
     const shot=await cdp.call('Page.captureScreenshot',{format:'png',fromSurface:true});fs.writeFileSync(join(root,'settings-detail.png'),Buffer.from(shot.data,'base64'));
-    assert.ok(/bit rate|bitrate|frame rate|framerate|resolution/i.test(detail.text),'recording settings detail missing');
+    assert.ok(detail.text.includes('Engine: Duluka Capture')&&detail.text.includes('Encoder: NVIDIA NVENC'),'actual owner encoder not displayed');
+    assert.ok(detail.text.includes('Codec: H.264')&&detail.text.includes('Synthetic (TEST only)'),'owner profile/source missing');
+    assert.ok(detail.text.includes('not configurable by NEXT Capture yet')&&!detail.text.includes('No data!'),'unsupported values must not be shown as selectable legacy values');
+    const ownerRead=requests.find(r=>r.path.endsWith('/GetCaptureSettings')&&r.settings?.configKnown===true);
+    assert.ok(ownerRead,'no verified settings response delivered to CEF');
+    assert.equal(ownerRead.settings.configRevision,expectedConfig.configRevision);assert.equal(ownerRead.settings.encoder,expectedConfig.encoder);
     const read=await fetch(origin(gatewayPort)+'/v1/capture/request',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({requestId:'p15-cef-settings-readback',command:'GetConfig',body:{}})});
     assert.equal(read.status,200);const response=await read.json();assert.equal(response.status,'Ok');
     assert.deepEqual(response.data,expectedConfig,'Opening settings must not change the authoritative owner config');
-    assert.ok(!requests.some(r=>r.path.endsWith('/EnableRecord')),'Settings navigation must not issue Capture commands');
+    assert.ok(!requests.some(r=>r.path.endsWith('/EnableRecord')||r.path.endsWith('/SetRecordSettings')||r.path.endsWith('/SetInstantReplaySettings')||r.path.endsWith('/SetDesktopCaptureEnabled')),'Settings navigation must not issue Capture or unsupported settings commands');
     console.log('CEF video settings rendered',detail.text.slice(0,800));
-    return {menu:page,detail,viewport:gear.viewport,ownerConfig:response.data,settingsAuthoritative:false};
+    return {menu:page,detail,viewport:gear.viewport,ownerConfig:response.data,settingsAuthoritative:true,cefSettings:ownerRead.settings};
 }
 async function runCefUi({fixture, helperPort, gatewayPort, expectedFolder, expectedConfig, run, launch}) {
     assert.ok(isAbsolute(fixture)&&basename(fixture)==='P15-CEF-Fixture.exe'&&fs.statSync(fixture).isFile());

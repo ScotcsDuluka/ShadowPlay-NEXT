@@ -283,3 +283,12 @@ test('real OSC stops retrying unavailable snapshots after three read-only retrie
  assert.equal(h.events.length,0);
  h.ctx.cefQueryCancel(h.sub);
 });
+
+test('real capture settings use owner IPC and unsupported writes cannot succeed locally',async()=>{
+ const calls=[],expected={configKnown:true,runtimeId:'R',configRevision:2,encoder:'nvenc',profile:'h264',source:'Synthetic',systemAudio:false,microphone:false};
+ const ctx={setTimeout,clearTimeout,__CRIMSON_CONFIG__:{nativeUiPlayground:true,nativeStorageReal:true},cefQuery:o=>{calls.push(JSON.parse(o.request));o.onSuccess?.(JSON.stringify(expected));return 1;},cefQueryCancel(){}};ctx.window=ctx;vm.runInNewContext(source,ctx);
+ const call=(module,method,payload={})=>new Promise((resolve,reject)=>ctx.cefQuery({request:JSON.stringify({command:'QUERY_IPC_EXTENSION_MESSAGE',module,method,payload}),onSuccess:s=>resolve(JSON.parse(s)),onFailure:(c,m)=>reject(Error(m))}));
+ assert.deepEqual(await call('Duluka','GetCaptureSettings'),expected);
+ for(const method of ['SetRecordSettings','SetInstantReplaySettings','SetDesktopCaptureEnabled'])await assert.rejects(call('ShareServer',method,{enable:true}),/not configurable/);
+ assert.deepEqual(calls.map(c=>c.method),['GetCaptureSettings']);
+});

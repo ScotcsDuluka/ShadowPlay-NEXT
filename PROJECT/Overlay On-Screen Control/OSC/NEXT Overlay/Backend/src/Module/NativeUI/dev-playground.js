@@ -244,7 +244,8 @@ function mock(o,fn){const id=++nextId;pending.add(id);later(()=>{if(!pending.del
 global.cefQuery=function(opts){let c;try{c=JSON.parse(opts.request);}catch(e){return mock(opts,()=>{throw Error('Invalid query');});}const p=c.payload&&typeof c.payload==='object'?c.payload:{};
  // Real OSC: use the authoritative Capture Gateway. Pure playground retains its simulation.
  if(cfg.nativeStorageReal===true&&c.module==="ShareServer"&&["GetCaptureState","GetRecordEnableStatus","GetRecordRunningStatus","EnableRecord","CaptureSavedNotification"].includes(c.method))return prior(opts);
- if(cfg.nativeStorageReal===true&&c.module==="Duluka"&&["GetCaptureSnapshot","GetCaptureResult","CaptureSnapshot"].includes(c.method))return prior(opts);
+ if(cfg.nativeStorageReal===true&&c.module==="Duluka"&&["GetCaptureSnapshot","GetCaptureResult","GetCaptureSettings","CaptureSnapshot"].includes(c.method))return prior(opts);
+ if(cfg.nativeStorageReal===true&&c.module==="ShareServer"&&["SetRecordSettings","SetInstantReplaySettings","SetDesktopCaptureEnabled"].includes(c.method))return mock(opts,()=>{throw Error("Capture settings are not configurable by this provider")});
  if(cfg.nativeStorageReal===true&&c.module==="ShareServer"&&c.method==="RegisterCaptureStateChangeNotifications"&&opts.persistent){
     // The vendor's "available" event displays RecordSaving and clears MR state.
     // Only a verified terminal result for the observed job may trigger it.

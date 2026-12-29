@@ -11,4 +11,8 @@ const calls=[];const i={};for(const name of ['j41','EFF','k0s','nrm','nI1','R7$'
 const tpl=new Function('i','return '+src.slice(pos,finish))(i);tpl(1,{});tpl(2,{});assert(calls.some(x=>x[0]==='nrm'&&x[1]===4&&x[2]==='mat-slide-toggle'&&x[3]===57));assert(calls.some(x=>x[0]==='Y8G'&&x[1]==='disabled'&&x[2]===true));assert(calls.some(x=>x[0]==='Y8G'&&x[1]==='checked'&&x[2]===false));assert(calls.some(x=>x[0]==='bMT'&&x[3]==='mainMenu.NotAvailable'));
 assert(src.includes('this.appBarService.setAll({title:"GFN"===pi.branding?this.featureSupportService.showTitle()?"product.GFN":"":"NEXT",icons:'));
 assert(src.includes('const ne="GFE"===this.igoConfig.branding?"product.NVIDIA":"product.GFN"'),'Unrelated vendor notification unchanged');
+assert(src.includes('method:"GetCaptureSettings"'),'real settings routes to owner');
+assert(src.includes('Quality, resolution, frame rate and bit rate are not configurable by NEXT Capture yet.'));
+assert(src.includes('menuClosed(){if(!(window.__CRIMSON_CONFIG__?.nativeStorageReal===!0))this.updateVideoSpecs(!1,!1,!1)}'));
+assert(src.includes('this.enableDTCapture=!1;this.dtCaptureState=!1;this.disableUI=!0;this.nextCaptureDetails='));
 console.log('PASS: native Capture Mouse Cursor unavailable row, no fake toggle, original main menu NEXT heading only');

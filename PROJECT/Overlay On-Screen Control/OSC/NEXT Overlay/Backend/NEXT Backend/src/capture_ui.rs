@@ -187,6 +187,35 @@ fn result(t: Transport, s: &Value, p: &Value) -> (u16, Value) {
         "fileId":if verified{json!(job)}else{Value::Null},"relativePath":if verified{json!(expected_path)}else{Value::Null},"decodedFrames":if verified{json!(frames)}else{Value::Null},
         "durationMs":if verified{d["outputs"][0]["durationMs"].clone()}else{Value::Null}}))
 }
+// Read only the versioned Capture owner's actual config and capabilities.
+// Reject a raced runtime/config revision instead of displaying old or mock values.
+fn settings(t: Transport, s: &Value, p: &Value) -> (u16, Value) {
+    if !p.is_null() && !p.as_object().is_some_and(|object| object.is_empty()) {
+        return (400, json!({"error":"invalid_request","configKnown":false}));
+    }
+    let Some(runtime) = identity(&s["runtimeId"]) else { return fail("capture_unknown") };
+    let Some(revision) = s["configRevision"].as_u64().filter(|n| *n>0) else { return fail("capture_unknown") };
+    if !known(s) { return fail("capture_unknown") }
+    let read = |command| t("POST", "/v1/capture/request", json!({"requestId":request_id(),"command":command,"body":{}}));
+    let Ok(config) = read("GetConfig") else { return fail("capture_config_unavailable") };
+    let Ok(capabilities) = read("GetCapabilities") else { return fail("capture_capabilities_unavailable") };
+    let d=&config["data"];
+    let c=&capabilities["data"];
+    let stale= config["status"]!="Ok" || capabilities["status"]!="Ok" || config["runtimeId"]!=runtime || capabilities["runtimeId"]!=runtime
+        || d["configRevision"].as_u64()!=Some(revision) || c["selectedEngineId"]!=d["engineId"] || c["selectedEncoder"]!=d["encoder"];
+    if stale { return (409,json!({"error":"capture_config_stale","configKnown":false})); }
+    let (Some(engine),Some(source),Some(profile),Some(system_audio),Some(microphone))=(identity(&d["engineId"]),identity(&d["source"]),identity(&d["profile"]),d["systemAudio"].as_bool(),d["microphone"].as_bool()) else {
+        return (409,json!({"error":"capture_config_invalid","configKnown":false}));
+    };
+    if !(d["encoder"].is_null() || identity(&d["encoder"]).is_some()) { return (409,json!({"error":"capture_config_invalid","configKnown":false})); }
+    let Some(provider)=c["engines"].as_array().and_then(|list|list.iter().find(|v|v["engineId"]==engine)) else {
+        return (409,json!({"error":"capture_capabilities_invalid","configKnown":false}));
+    };
+    let safe_list=|value:&Value| value.as_array().map(|list|list.iter().filter_map(identity).take(32).map(str::to_owned).collect::<Vec<_>>()).unwrap_or_default();
+    (200,json!({"configKnown":true,"runtimeId":runtime,"configRevision":revision,"engineId":engine,"encoder":d["encoder"],"source":source,"profile":profile,
+        "systemAudio":system_audio,"microphone":microphone,"engineState":provider["engineState"],"available":s["commandReady"]==true,"editable":false,
+        "supportedEncoders":safe_list(&provider["encoders"]),"supportedProfiles":safe_list(&provider["profiles"]),"features":safe_list(&provider["features"])}))
+}
 fn route(t: Transport, method: &str, p: Value) -> (u16, Value) {
     let s =
         snapshot(t).unwrap_or_else(|_| json!({"recordingState":"Unknown","recordingKnown":false}));
@@ -195,6 +224,7 @@ fn route(t: Transport, method: &str, p: Value) -> (u16, Value) {
     let running = k && s["recordingState"] == "Recording";
     match method {
         "GetCaptureSnapshot" => (200, ui_snapshot(&s)),
+        "GetCaptureSettings" => settings(t, &s, &p),
         "GetCaptureResult" => result(t, &s, &p),
         "GetCaptureState" => (
             200,
@@ -258,6 +288,31 @@ mod tests {
         Ok(
             json!({"ok":true,"snapshot":{"recordingKnown":true,"recordingState":"Idle","canStart":false,"commandReady":false}}),
         )
+    }
+    fn settings_transport(method:&str,path:&str,req:Value)->Result<Value,&'static str>{
+        match (method,path,req["command"].as_str()) {
+            ("GET","/v1/capture/status",None)=>Ok(json!({"ok":true,"snapshot":{"runtimeId":"R","configRevision":2,"recordingKnown":true,"recordingState":"Idle","commandReady":true}})),
+            ("POST","/v1/capture/request",Some("GetConfig"))=>Ok(json!({"status":"Ok","runtimeId":"R","data":{"configRevision":2,"engineId":"duluka","encoder":"nvenc","source":"Synthetic","profile":"h264","systemAudio":false,"microphone":false}})),
+            ("POST","/v1/capture/request",Some("GetCapabilities"))=>Ok(json!({"status":"Ok","runtimeId":"R","data":{"selectedEngineId":"duluka","selectedEncoder":"nvenc","engines":[{"engineId":"duluka","engineState":"Ready","encoders":["nvenc"],"profiles":["h264"],"features":["ManualRecording"]}]}})),
+            _=>panic!("Unexpected capture settings command")
+        }
+    }
+    #[test]
+    fn settings_reads_owner_config_and_capabilities_without_legacy_defaults(){
+        let (code,v)=route(settings_transport,"GetCaptureSettings",Value::Null);
+        assert_eq!(code,200); assert_eq!(v["configKnown"],true);assert_eq!(v["configRevision"],2);
+        assert_eq!(v["engineId"],"duluka");assert_eq!(v["encoder"],"nvenc");assert_eq!(v["source"],"Synthetic");
+        assert_eq!(v["profile"],"h264");assert_eq!(v["systemAudio"],false);assert_eq!(v["microphone"],false);
+        assert_eq!(v["editable"],false);assert!(v.get("resolution").is_none());assert!(v.get("framerate").is_none());
+        assert_eq!(route(settings_transport,"GetCaptureSettings",json!({"encoder":"fake"})).0,400);
+        assert_eq!(route(unavailable,"GetCaptureSettings",Value::Null).0,503);
+    }
+    #[test]
+    fn settings_rejects_raced_runtime_revision_and_capability_mismatch(){
+        fn stale(method:&str,path:&str,request:Value)->Result<Value,&'static str>{let mut v=settings_transport(method,path,request.clone())?;if request["command"]=="GetConfig"{v["data"]["configRevision"]=json!(3)}Ok(v)}
+        fn restarted(method:&str,path:&str,request:Value)->Result<Value,&'static str>{let mut v=settings_transport(method,path,request.clone())?;if request["command"]=="GetCapabilities"{v["runtimeId"]=json!("New")}Ok(v)}
+        fn wrong(method:&str,path:&str,request:Value)->Result<Value,&'static str>{let mut v=settings_transport(method,path,request.clone())?;if request["command"]=="GetCapabilities"{v["data"]["selectedEncoder"]=json!("qsv")}Ok(v)}
+        for t in [stale as Transport,restarted,wrong]{let (code,v)=route(t,"GetCaptureSettings",Value::Null);assert_eq!(code,409);assert_eq!(v["configKnown"],false)}
     }
     #[test]
     fn disconnected_is_unknown_and_no_fake_start() {
