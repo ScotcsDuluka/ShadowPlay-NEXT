@@ -118,7 +118,7 @@ P12 ผ่านขอบเขต Synthetic แบบ TEST เท่านั�
 
 - [x] เชื่อม Gateway สำหรับคำสั่ง ข้อมูลและสถานะ รองรับ Snapshot และ Watch ผ่าน HTTP และ ContainerEvents ใน TEST
 - [x] รีสตาร์ตโปรเซส Gateway ในชุด TEST ตามงานเดิมได้โดยไม่หยุดหรือเริ่มงานซ้ำ
-- [ ] ตรวจรับการรีสตาร์ต NEXT Container User ทั้งชุดบนระบบติดตั้งจริง
+- [x] ตรวจรับการรีสตาร์ต NEXT Container User ทั้งชุดบนระบบติดตั้งจริง (DEV Idle, 29 Dec 15:10 ICT; runtime/PID continuity verified)
 
 ### P15 · NEXT Overlay UI และ NEXT Helper / NEXT Backend
 
@@ -141,7 +141,7 @@ P12 ผ่านขอบเขต Synthetic แบบ TEST เท่านั�
 
 - [x] Gateway process replacement, job/session continuity, duplicate request receipts, job-scoped Stop and verified synthetic MP4. A fresh fixed-layout TEST gateway observed the same Recording snapshot; saved 22/22 decoded frames and the matching Idle result.
 - [x] Watch initial Unknown, failed callback retry, unchanged-state deduplication, owner loss Unknown and new-runtime Idle. No command replay or automatic Start. The actual Watch task was exercised with owned TEST-only processes.
-- [ ] Installed Container User, CEF rendering and live recording acceptance remain open. The current OSC transport uses HTTP long polling through Helper. No deployment.
+- [x] Installed DEV Container User restart in Idle passed: exact five approved binaries SHA-verified, Container User PID 31636 -> 20788, same Capture owner PID 32476 and runtimeId 3e54c79fb8a74228a64ab87327ffe333. Both status snapshots HTTP 200, known Idle, capability unavailable/canStart=false, no job. Helper/Backend health HTTP 200. Active live recording and final Product/CEF UI acceptance remain open. The current OSC transport uses HTTP long polling through Helper. No deployment.
 - Targeted Release tests 5/5, zero failed/ignored. See [P14 details](P14/README.md) and Build/Build-Validation/NEXT-Capture-P14-Restart/watch-recovery-regression.log.
 
 ### P16-P17 update (29 December 2026 ICT)
