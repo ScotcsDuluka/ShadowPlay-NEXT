@@ -204,7 +204,7 @@ async function exercise() {
     assert.deepEqual(diskConfig, settingsProof.after, 'Persisted configuration must match the owner readback');
     settingsProof.persisted = diskConfig;
     if (cefRunner) {
-        const result = await cefRunner.runCefUi({fixture:cefFixture,helperPort:hp,gatewayPort:gp,expectedFolder:settingsProof.outputFolder,run,launch});
+        const result = await cefRunner.runCefUi({fixture:cefFixture,helperPort:hp,gatewayPort:gp,expectedFolder:settingsProof.outputFolder,expectedConfig:settingsProof.after,run,launch});
         fs.writeFileSync(join(run,'cef-proof.json'), JSON.stringify({settings:settingsProof,...result},null,2));
         return;
     }

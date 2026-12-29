@@ -184,7 +184,38 @@ async function captureControls(cdp, gatewayPort, requests, root, expectedFolder)
     console.log(`PASS: CEF Record Start/Stop UI clicks, ${v.decodedFrames}/${v.expectedFrames} decoded, ${result.data.outputs[0].durationMs} ms`);
     return {start,stop,resetButton,active,final,result,cefDelivered:delivered.result,afterText,media:expectedFile};
 }
-async function runCefUi({fixture, helperPort, gatewayPort, expectedFolder, run, launch}) {
+async function settingsProbe(cdp, root, gatewayPort, expectedConfig, requests) {
+    const snapshot=()=>cdp.js(`({text:document.body?.innerText||'',clickables:[...document.querySelectorAll('button,[role=button],[aria-label],[title],[mattooltip]')].map(e=>{const r=e.getBoundingClientRect();return {tag:e.tagName,text:(e.innerText||'').trim().slice(0,120),aria:e.getAttribute('aria-label'),title:e.title,tooltip:e.getAttribute('mattooltip'),cls:String(e.className).slice(0,100),x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height}}).filter(e=>e.w>0&&e.h>0&&e.x>0&&e.x<innerWidth&&e.y>0&&e.y<innerHeight).slice(0,160)})`);
+    await sleep(500);const first=await snapshot();fs.writeFileSync(join(root,'settings-main.json'),JSON.stringify(first,null,2));
+        const gear=await cdp.js(`(()=>{const icon=document.querySelector('mat-icon[data-mat-icon-name="settings"]');const e=icon?.closest('button');if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio}}})()`);
+    assert.ok(gear?.w>0&&gear?.h>0&&gear.x>0&&gear.y>0,'settings gear not confirmed');
+    fs.writeFileSync(join(root,'settings-hit.json'),JSON.stringify(gear,null,2));
+    await cdp.call('Input.dispatchMouseEvent',{type:'mousePressed',x:gear.x,y:gear.y,button:'left',clickCount:1});
+    await cdp.call('Input.dispatchMouseEvent',{type:'mouseReleased',x:gear.x,y:gear.y,button:'left',clickCount:1});
+const end=Date.now()+5000;let page;
+    while(Date.now()<end){page=await snapshot();if(page.clickables.some(e=>/^(Video capture|Video recording)/i.test(e.text)))break;await sleep(150);}
+    fs.writeFileSync(join(root,'settings-page.json'),JSON.stringify(page,null,2));
+    const image=await cdp.call('Page.captureScreenshot',{format:'png',fromSurface:true});fs.writeFileSync(join(root,'settings-page.png'),Buffer.from(image.data,'base64'));
+    console.log('CEF Settings menu',page.text.slice(0,600));
+    assert.ok(/Video capture|Video Capture|Video recording/i.test(page.text),'video settings entry missing');
+    const video=page.clickables.find(e=>/^(Video capture|Video recording)/i.test(e.text));
+    assert.ok(video,'clickable Video capture entry missing');
+    await cdp.call('Input.dispatchMouseEvent',{type:'mousePressed',x:video.x,y:video.y,button:'left',clickCount:1});
+    await cdp.call('Input.dispatchMouseEvent',{type:'mouseReleased',x:video.x,y:video.y,button:'left',clickCount:1});
+    const end2=Date.now()+5000;let detail;
+    while(Date.now()<end2){detail=await snapshot();if(/bit rate|bitrate|frame rate|framerate|resolution/i.test(detail.text))break;await sleep(150);}
+    fs.writeFileSync(join(root,'settings-detail.json'),JSON.stringify(detail,null,2));
+    const shot=await cdp.call('Page.captureScreenshot',{format:'png',fromSurface:true});fs.writeFileSync(join(root,'settings-detail.png'),Buffer.from(shot.data,'base64'));
+    assert.ok(/bit rate|bitrate|frame rate|framerate|resolution/i.test(detail.text),'recording settings detail missing');
+    const read=await fetch(origin(gatewayPort)+'/v1/capture/request',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({requestId:'p15-cef-settings-readback',command:'GetConfig',body:{}})});
+    assert.equal(read.status,200);const response=await read.json();assert.equal(response.status,'Ok');
+    assert.deepEqual(response.data,expectedConfig,'Opening settings must not change the authoritative owner config');
+    assert.ok(!requests.some(r=>r.path.endsWith('/EnableRecord')),'Settings navigation must not issue Capture commands');
+    console.log('CEF video settings rendered',detail.text.slice(0,800));
+    return {menu:page,detail,viewport:gear.viewport,ownerConfig:response.data,settingsAuthoritative:false};
+}
+async function runCefUi({fixture, helperPort, gatewayPort, expectedFolder, expectedConfig, run, launch}) {
     assert.ok(isAbsolute(fixture)&&basename(fixture)==='P15-CEF-Fixture.exe'&&fs.statSync(fixture).isFile());
     const requests=[];const proxy=await proxyFor(helperPort,requests);
     const reservation=http.createServer();const debug=await listen(reservation);await new Promise(r=>reservation.close(r));
@@ -215,6 +246,7 @@ async function runCefUi({fixture, helperPort, gatewayPort, expectedFolder, run, 
         console.log('CEF UI rendered',state.text.slice(0,200),JSON.stringify(state.buttons.slice(0,8)));
         assert.ok(fs.existsSync(join(root,'paint.txt')),'CEF OSR paint missing');
         const base={dom:state,paint:fs.readFileSync(join(root,'paint.txt'),'utf8')};
+        if(process.env.NEXT_P15_CEF_MODE==='settings')return {...base,settingsUi:await settingsProbe(cdp,root,gatewayPort,expectedConfig,requests)};
         if(process.env.NEXT_P15_CEF_MODE!=='controls')return {probe:true,...base};
         return {...base,controls:await captureControls(cdp,gatewayPort,requests,root,expectedFolder)};
     } finally {
