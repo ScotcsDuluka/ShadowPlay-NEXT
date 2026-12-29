@@ -1,6 +1,6 @@
 //! Real NVENC and native MP4, test-owned synthetic texture and PCM only.
 use duluka_audio::{Audio, Fault, Input, Selection, Source, Track};
-use duluka_media::{Plan, TimedMux, TimedPacket, recover};
+use duluka_media::{Plan, TimedMux, TimedPacket, recover, recover_owned_scene};
 use duluka_session::{Engine, ticks};
 use duluka_video::pipeline::{Pipeline, nvidia_luids};
 use std::{cell::Cell, path::PathBuf};
@@ -60,11 +60,14 @@ fn pts(n: u64) -> u64 {
 #[test]
 #[ignore = "Real NVENC hardware, variable synthetic texture and PCM only"]
 fn native_variable_timing_with_session_audio() -> Result<(), Box<dyn std::error::Error>> {
-    scenario(0)?;
-    scenario(1_200_000)?;
-    scenario(1_200_123)
+    scenario(0,false)?;
+    scenario(1_200_000,false)?;
+    scenario(1_200_123,false)
 }
-fn scenario(offset: u64) -> Result<(), Box<dyn std::error::Error>> {
+#[test]
+#[ignore = "Owned synthetic scene markers and generated mic PCM; no actual microphone"]
+fn native_owned_scene_and_mic_pcm()->Result<(),Box<dyn std::error::Error>>{scenario(2_000_000,true)}
+fn scenario(offset: u64, owned_mic:bool) -> Result<(), Box<dyn std::error::Error>> {
     let base = std::env::var_os("NEXT_P13_PROOF_DIR")
         .map(PathBuf::from)
         .unwrap_or(std::env::current_dir()?.join("../../target"));
@@ -73,7 +76,7 @@ fn scenario(offset: u64) -> Result<(), Box<dyn std::error::Error>> {
     let plan = Plan {
         width: 640,
         height: 360,
-        system: true,
+        system: !owned_mic,
         mic: true,
     };
     let gpu = Pipeline::new(nvidia_luids().unwrap()[0], 640, 360).unwrap();
@@ -93,7 +96,7 @@ fn scenario(offset: u64) -> Result<(), Box<dyn std::error::Error>> {
         &engine,
         &key,
         Selection {
-            system: Some("synthetic-system".into()),
+            system: (!owned_mic).then(||"synthetic-system".into()),
             mic: Some("synthetic-mic".into()),
         },
     )
@@ -102,7 +105,7 @@ fn scenario(offset: u64) -> Result<(), Box<dyn std::error::Error>> {
     for n in 0..60 {
         let stamp = engine.synthetic_frame_at(&key, n, offset + pts(n)).unwrap();
         let resource = engine.resources(&key).unwrap();
-        let packet = resource.gpu.synthetic_at(n as u32, stamp).unwrap();
+        let marker=if owned_mic{if n%2==0{0x55}else{0xaa}}else{n as u32};let packet = resource.gpu.synthetic_at(marker, stamp).unwrap();
         resource
             .mux
             .as_mut()
@@ -115,6 +118,7 @@ fn scenario(offset: u64) -> Result<(), Box<dyn std::error::Error>> {
         // Feed both lanes ahead by 20ms, exercising bounded queue and final trim.
         while audio_count * 100_000 < offset + pts(n + 1) + 200_000 {
             for track in [Track::System, Track::Mic] {
+                if owned_mic&&track==Track::System{continue}
                 let block = audio.poll(&mut engine, track).unwrap().unwrap();
                 engine
                     .resources(&key)
@@ -128,9 +132,7 @@ fn scenario(offset: u64) -> Result<(), Box<dyn std::error::Error>> {
             audio_count += 1;
         }
     }
-    let report_system = audio.report(Track::System).unwrap();
-    let report_mic = audio.report(Track::Mic).unwrap();
-    assert!(report_system.acceptable() && report_mic.acceptable());
+    let report_mic=audio.report(Track::Mic).unwrap();assert!(report_mic.acceptable());if !owned_mic{assert!(audio.report(Track::System).unwrap().acceptable())}
     audio.stop().unwrap();
     engine.stop(&key).unwrap();
     engine.resources(&key).unwrap().gpu.close().unwrap();
@@ -141,21 +143,17 @@ fn scenario(offset: u64) -> Result<(), Box<dyn std::error::Error>> {
         .mux
         .take()
         .unwrap()
-        .finish(offset + pts(60), true)
+        .finish(offset + pts(60), !owned_mic)
         .unwrap();
     engine.quiesced(&key).unwrap();
     assert_eq!(result.expected.frames, 60);
     assert_eq!(result.expected.end_100ns, 20_000_000);
     assert_eq!(result.timing.media_origin_100ns, offset);
-    assert_eq!(
-        result.timing.audio_preroll_trimmed_frames,
-        [((offset as u128 * 48_000).div_ceil(10_000_000)) as u64; 2]
-    );
+    if !owned_mic{assert_eq!(result.timing.audio_preroll_trimmed_frames,[((offset as u128*48_000).div_ceil(10_000_000)) as u64;2]);}
     assert!(result.timing.max_frame_duration_100ns >= 499_999);
-    assert!(result.timing.audio_trimmed_frames.iter().all(|x| *x > 0));
-    let proof = recover(&dir, result.expected).unwrap();
-    assert_eq!(proof.video_frames, 60);
-    assert_eq!(proof.audio_frames.len(), 2);
+    if !owned_mic{assert!(result.timing.audio_trimmed_frames.iter().all(|x| *x > 0));}
+    let proof=if owned_mic{recover_owned_scene(&dir,result.expected)}else{recover(&dir,result.expected)}.unwrap();
+    assert_eq!(proof.video_frames,60);assert_eq!(proof.audio_frames.len(),if owned_mic{1}else{2});if owned_mic{assert_eq!(proof.scene_hits,[30,30]);}
     assert!(
         proof
             .audio_end

@@ -1,7 +1,7 @@
 //! Isolated P13 harness. Default/list/preflight NEVER acquire pixels or PCM.
 //! Actual run requires an explicit privacy-cleared scene argument and exact target.
 use duluka_audio::{Audio, Selection, Track, Wasapi};
-use duluka_media::{Plan, TimedMux, TimedPacket, recover};
+use duluka_media::{Plan, TimedMux, TimedPacket, recover, recover_owned_scene};
 use duluka_session::{Binding, Engine, qpc};
 use duluka_video::pipeline::{Desktop, DesktopStep, Target, displays};
 use serde::Deserialize;
@@ -36,6 +36,10 @@ struct TestPlan {
     output: PathBuf,
     system_endpoint: Option<String>,
     mic_endpoint: Option<String>,
+    #[serde(default)]
+    owned_scene: bool,
+    #[serde(default)]
+    mic_fault_after_ms: Option<u64>,
 }
 impl TestPlan {
     fn read(path: &Path) -> Result<Self> {
@@ -75,6 +79,8 @@ impl TestPlan {
                 return Err("output reparse/non-directory".into());
             }
         }
+        if self.owned_scene && self.system_endpoint.is_some(){return Err("owned scene test is video or explicitly cleared mic-only".into())}
+        if self.mic_fault_after_ms.is_some_and(|n|!self.owned_scene||self.mic_endpoint.is_none()||self.system_endpoint.is_some()||!(500..=1500).contains(&n)||self.duration_ms!=3000){return Err("invalid mic test fault plan".into())}
         let target = self.target()?;
         target.validate().map_err(err)?;
         if let Some(id) = &self.system_endpoint {
@@ -180,6 +186,20 @@ fn run(plan: TestPlan, audio_cleared: bool, owned_tone: bool) -> Result<()> {
             t.pump().map_err(err)?;
         }
         pump(&mut audio, &mut engine, &key, system, mic)?;
+        if plan.mic_fault_after_ms.is_some_and(|ms|start.elapsed()>=Duration::from_millis(ms)){
+            let report=audio.report(Track::Mic).ok_or("mic not opened")?;
+            if !report.acceptable() || frames==0{return Err("no actual mic/video evidence before fault".into())}
+            // Deliberate test-only endpoint stop, not a physical driver failure:
+            // follow fail-closed behavior, do not finish or publish this pending MP4.
+            audio.stop().map_err(err)?;
+            if !matches!(audio.poll(&mut engine,Track::Mic),Err(duluka_audio::Fault::Stopped)){return Err("mic lane did not fail closed".into())}
+            engine.stop(&key).map_err(err)?;engine.resources(&key).map_err(err)?.desktop.close().map_err(err)?;
+            engine.drained(&key).map_err(err)?;engine.quiesced(&key).map_err(err)?;
+            if plan.output.join("recording.mp4").exists(){return Err("unexpected final media".into())}
+            println!("{}",json!({"outcome":"Failed","reason":"test_mic_endpoint_stopped","recordingPublished":false,
+                "micValidPackets":report.valid,"realFrames":frames,"sessionId":key.session_id,"captureElapsedMs":start.elapsed().as_millis()}));
+            return Ok(())
+        }
         match Desktop::step(&mut engine, &key, |r: &mut Resources| &mut r.desktop).map_err(err)? {
             DesktopStep::Frame(packet) => {
                 last_frame = Some(Instant::now());
@@ -244,10 +264,10 @@ fn run(plan: TestPlan, audio_cleared: bool, owned_tone: bool) -> Result<()> {
         "finalized candidate: expected {:?}, timing {:?}",
         result.expected, result.timing
     );
-    let proof = recover(&plan.output, result.expected).map_err(err)?;
+    let proof = if plan.owned_scene { recover_owned_scene(&plan.output,result.expected) } else { recover(&plan.output,result.expected) }.map_err(err)?;
     println!(
         "{}",
-        json!({"source":"Desktop","jobId":key.job_id,"sessionId":key.session_id,"mediaVerified":true,"sceneVerified":false,"realFrames":frames,"decodedFrames":proof.video_frames,"videoEnd100ns":proof.video_end,"audioEnds100ns":proof.audio_end,"sourceRecreations":recreated,"maxFrameHold100ns":result.timing.max_frame_duration_100ns,"output":plan.output.join("recording.mp4")})
+        json!({"source":"Desktop","jobId":key.job_id,"sessionId":key.session_id,"mediaVerified":true,"sceneVerified":plan.owned_scene,"sceneHits":proof.scene_hits,"realFrames":frames,"decodedFrames":proof.video_frames,"videoEnd100ns":proof.video_end,"audioEnds100ns":proof.audio_end,"sourceRecreations":recreated,"maxFrameHold100ns":result.timing.max_frame_duration_100ns,"output":plan.output.join("recording.mp4")})
     );
     Ok(())
 }

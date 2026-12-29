@@ -13,7 +13,7 @@ pub fn verify(path: &Path, expected: Expected) -> Result<Evidence> {
     verify_inner(path,expected,false)
 }
 pub fn verify_owned_scene(path:&Path,expected:Expected)->Result<Evidence>{
-    require(!expected.markers&&!expected.plan.system&&!expected.plan.mic,"owned scene video-only")?;
+    require(!expected.markers&&!expected.plan.system,"owned scene video with optional explicit mic")?;
     verify_inner(path,expected,true)
 }
 fn verify_inner(path: &Path, expected: Expected, owned_scene:bool) -> Result<Evidence> {
