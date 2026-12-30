@@ -142,7 +142,16 @@ impl Slot {
                     return Err("invalid_size");
                 }
                 c.expected = 4 + len;
-                return Ok(());
+                // Consume a complete frame in one tick, without blocking on partial input.
+                if available < 4-old+len {return Ok(())}
+                c.input.resize(c.expected,0);
+                self.file.read_exact(&mut c.input[4..]).map_err(|_|"disconnected")?;
+            }
+            if serde_json::from_slice::<Value>(&c.input[4..]).ok().is_some_and(|v|v["command"]=="ShutdownIdle"){
+                let exe=std::env::current_exe().map_err(|_|"identity_unavailable")?;
+                let root=exe.parent().and_then(std::path::Path::parent).ok_or("identity_mismatch")?;
+                let owner=root.join("NEXT Container").join("NEXT Container User.exe");
+                id.verify_client_path(&self.file,&owner)?;
             }
             let (response, subscribe) = protocol::handle(rt, &c.input[4..]);
             c.answered = true;
@@ -235,6 +244,7 @@ impl GatewayClient {
                     | "UpdateConfig"
                     | "Start"
                     | "Stop"
+                    | "ShutdownIdle"
                     | "GetResult"
                     | "GetGalleryReceipt"
                     | "ListGalleryReceipts"

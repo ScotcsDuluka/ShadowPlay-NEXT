@@ -5,14 +5,17 @@ let src=fs.readFileSync(path.join(root,'Frontend/osc/main.497d57969ef1c036.js'),
 const edits=[];require(path.join(root,'Backend/src/Module/NativeUI/native-video-cursor.cjs'))((n,f,t)=>edits.push({n,f,t}));
 for(const e of edits){assert.equal(src.split(e.f).length-1,1,e.n);src=src.replace(e.f,()=>e.t)}
 const vm=src.indexOf('selectors:[["igo-video"]]'),start=src.indexOf('consts:',vm)+7,end=src.indexOf(',template:function',start);
-const c=JSON.parse(src.slice(start,end));assert.equal(c.length,59);assert(c[57].includes('Capture Mouse Cursor'));assert(c[57].includes('disabled'));assert(c[57].includes('checked'));assert(c[58].includes('ngIf'));assert(src.includes('i.DNE(2,Xs,12,11,"div",2)'));
+const c=JSON.parse(src.slice(start,end));assert.equal(c.length,64);assert(c[57].includes('Capture Mouse Cursor'));assert(c[57].includes('disabled'));assert(c[57].includes('checked'));assert(c[58].includes('ngIf'));assert(src.includes('i.DNE(2,nextCaptureEngine,4,4,"div",6)(3,Xs,12,11,"div",2)'));
 const pos=src.indexOf('function nextCaptureCursor('),finish=src.indexOf('function Xs(rn,Di)',pos);assert(pos>=0&&finish>pos);
-const calls=[];const i={};for(const name of ['j41','EFF','k0s','nrm','nI1','R7$','Y8G','SpI'])i[name]=(...args)=>{calls.push([name,...args]);return i[name]};i.bMT=(...args)=>{calls.push(['bMT',...args]);return 'Not available'};
-const tpl=new Function('i','return '+src.slice(pos,finish))(i);tpl(1,{});tpl(2,{});assert(calls.some(x=>x[0]==='nrm'&&x[1]===4&&x[2]==='mat-slide-toggle'&&x[3]===57));assert(calls.some(x=>x[0]==='Y8G'&&x[1]==='disabled'&&x[2]===true));assert(calls.some(x=>x[0]==='Y8G'&&x[1]==='checked'&&x[2]===false));assert(calls.some(x=>x[0]==='bMT'&&x[3]==='mainMenu.NotAvailable'));
+const calls=[];const i={};for(const name of ['j41','EFF','k0s','nrm','nI1','R7$','Y8G','SpI','bIt','eBV','Njj'])i[name]=(...args)=>{calls.push([name,...args]);return i[name]};let ctx={nextVideoEditable:false,nextCursorKnown:false,nextCursor:false};i.RV6=()=>({});i.XpG=()=>ctx;i.bMT=(...args)=>{calls.push(['bMT',...args]);return 'Not available'};
+const tpl=new Function('i','return '+src.slice(pos,finish))(i);tpl(1,{});tpl(2,{});assert(calls.some(x=>x[0]==='j41'&&x[1]===4&&x[2]==='mat-slide-toggle'&&x[3]===57));assert(calls.some(x=>x[0]==='Y8G'&&x[1]==='disabled'&&x[2]===true));assert(calls.some(x=>x[0]==='Y8G'&&x[1]==='checked'&&!x[2]));assert(calls.some(x=>x[0]==='bMT'&&x[3]==='mainMenu.NotAvailable'));ctx={nextVideoEditable:true,nextCursorKnown:true,nextCursor:true};calls.length=0;tpl(2,{});assert(calls.some(x=>x[0]==='Y8G'&&x[1]==='disabled'&&x[2]===false));assert(calls.some(x=>x[0]==='Y8G'&&x[1]==='checked'&&x[2]===true));
 assert(src.includes('this.appBarService.setAll({title:"GFN"===pi.branding?this.featureSupportService.showTitle()?"product.GFN":"":"NEXT",icons:'));
 assert(src.includes('const ne="GFE"===this.igoConfig.branding?"product.NVIDIA":"product.GFN"'),'Unrelated vendor notification unchanged');
 assert(src.includes('method:"GetCaptureSettings"'),'real settings routes to owner');
-assert(src.includes('Quality, resolution, frame rate and bit rate are not configurable by NEXT Capture yet.'));
-assert(src.includes('menuClosed(){if(!(window.__CRIMSON_CONFIG__?.nativeStorageReal===!0))this.updateVideoSpecs(!1,!1,!1)}'));
-assert(src.includes('this.enableDTCapture=!1;this.dtCaptureState=!1;this.disableUI=!0;this.nextCaptureDetails='));
-console.log('PASS: native Capture Mouse Cursor unavailable row, no fake toggle, original main menu NEXT heading only');
+assert(src.includes('i.nrm(18,"next-capture-folder")') && src.includes('i.Y8G("settings",Te.nextCaptureSettings)'));
+assert(src.includes('this.nextCaptureSettings=d;'),'editor bound to the owner reply');
+assert(src.includes('i.nrm(1,"nv-rotary",62),i.nrm(2,"nv-rotary",63),i.nrm(3,"nv-rotary",49)'));assert(src.includes('capture.BitRateMbps'));assert(src.includes('this.dtCaptureState=known&&d.source==="Desktop"'));
+assert(src.includes('menuClosed(){if(window.__CRIMSON_CONFIG__?.nativeStorageReal===!0){this.nextVideoClosed=!0;clearTimeout(this.nextVideoTimer);this.nextVideoSave();return}this.updateVideoSpecs(!1,!1,!1)}'));
+assert(src.includes('this.enableDTCapture=!1;this.dtCaptureState=!1;this.disableUI=!0;this.nextEngineOptions='));
+assert(src.includes('i.nrm(3,"nv-dropdown",61)'));assert(src.includes('method:"SetCaptureVideoSettings"'));assert(src.includes('("max",120)("step",5)'));assert(src.includes('("max",120)("step",1)'));assert(!src.includes('this.nextCaptureDetails'));
+console.log('PASS: native Capture Mouse Cursor reflects known owner and fails closed, original main menu NEXT heading only');

@@ -12,6 +12,10 @@ path = "src/main.rs"
 name = "NEXT-Capture-CLI"
 path = "src/cli.rs"
 
+[features]
+dev-synthetic-smoke = []
+dev-manual = ["duluka-control/endpoint-list"]
+
 [dependencies]
 duluka-control = { path = "../Duluka Capture/crates/control" }
 serde = { version = "1", features = ["derive"] }

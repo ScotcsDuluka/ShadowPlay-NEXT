@@ -4,7 +4,9 @@ use std::{collections::{BTreeMap,hash_map::DefaultHasher},fs,hash::{Hash,Hasher}
 #[path="gallery_thumbnail.rs"] mod thumb;
 #[path="gallery_media.rs"] mod media;
 #[path="gallery_recycle.rs"] mod recycle;
+#[path="gallery_location.rs"] mod location;
 #[path="gallery_watch.rs"] mod watch;
+#[path="gallery_manual.rs"] pub(crate) mod manual;
 #[derive(Clone)] struct Media {path:PathBuf,group:String,kind:&'static str,size:u64,modified:u64,owned:bool}
 fn media_type(path:&Path)->Option<&'static str>{match path.extension()?.to_str()?.to_ascii_lowercase().as_str(){
  "png"|"jpg"|"jpeg"|"bmp"|"gif"|"webp"=>Some("image"),"mp4"|"mkv"|"mov"|"webm"|"avi"|"m4v"=>Some("video"),_=>None}}
@@ -52,13 +54,15 @@ fn capture_parent_guards(path:&Path)->Option<Vec<fs::File>>{
 fn capture_parent_guards(_: &Path)->Option<Vec<fs::File>>{None}
 struct CaptureMediaGuard{_dirs:Vec<fs::File>,_file:fs::File}
 #[cfg(windows)]
-fn capture_file_identity(path:&Path)->Option<(fs::File,Value)> {
+fn capture_file_identity(path:&Path)->Option<(fs::File,Value)> {capture_file_identity_for(path,1)}
+#[cfg(windows)]
+fn capture_file_identity_for(path:&Path,share:u32)->Option<(fs::File,Value)> {
     use std::os::windows::{fs::OpenOptionsExt,io::AsRawHandle};
     #[repr(C)] struct FileTime{low:u32,high:u32}
     #[repr(C)] struct Info{attr:u32,creation:FileTime,access:FileTime,write:FileTime,volume:u32,size_high:u32,size_low:u32,links:u32,index_high:u32,index_low:u32}
     #[link(name="kernel32")] extern "system" {fn GetFileInformationByHandle(handle:*mut std::ffi::c_void,info:*mut Info)->i32;}
     // Do not follow the final reparse point; deny writer/delete sharing.
-    let f=fs::OpenOptions::new().read(true).share_mode(1).custom_flags(0x00200000).open(path).ok()?;
+    let f=fs::OpenOptions::new().read(true).share_mode(share).custom_flags(0x00200000).open(path).ok()?;
     let mut info:Info=unsafe{std::mem::zeroed()};
     if unsafe{GetFileInformationByHandle(f.as_raw_handle(),&mut info)}==0 || info.links!=1 || info.attr&(0x400|0x10)!=0{return None}
     let join=|h:u32,l:u32| ((h as u64)<<32)|l as u64;
@@ -70,6 +74,8 @@ fn capture_file_identity(path:&Path)->Option<(fs::File,Value)> {
 }
 #[cfg(not(windows))]
 fn capture_file_identity(_: &Path)->Option<(fs::File,Value)>{None}
+#[cfg(not(windows))]
+fn capture_file_identity_for(_: &Path,_:u32)->Option<(fs::File,Value)>{None}
 fn capture_registered(path:&Path)->Option<Value>{
     let data=CAPTURE_FILES.get()?.lock().ok()?.get(path)?.clone();
     let _dirs=capture_parent_guards(path)?;let (_,observed)=capture_file_identity(path)?;
@@ -203,8 +209,9 @@ fn date(ms:u64)->String{
 fn entry(m:&Media)->Value{
  let mut h=DefaultHasher::new();m.path.hash(&mut h);
  let bound=if m.owned{capture_registered(&m.path)}else{None};
- let subtype=if m.owned{"Manual"}else{"Normal"};
- let duration=bound.as_ref().and_then(|v|v["duration"].as_str()).unwrap_or("");
+ let manual_duration=manual::recent_duration(m);
+ let subtype=if m.owned||manual_duration.is_some(){"Manual"}else{"Normal"};
+ let duration=bound.as_ref().and_then(|v|v["duration"].as_str()).or(manual_duration.as_deref()).unwrap_or("");
  json!({"id":format!("{:x}",h.finish()),"DRSProfileName":m.group,"path":m.path.to_string_lossy(),"fileType":m.kind,"fileSubType":subtype,"fileSource":"Undefined","date":date(m.modified),"fileSizeKB":m.size.div_ceil(1024),"audiotype":"Unknown","duration":duration,"modifiedMs":m.modified})
 }
 fn validated_file(root:&Path,raw:&str)->Option<Media>{
@@ -216,6 +223,7 @@ fn validated_file(root:&Path,raw:&str)->Option<Media>{
 pub(super) fn serve_media(stream:&mut std::net::TcpStream,root_raw:&str,body:&Value)->std::io::Result<()>{match local_dir(root_raw){Some(root)=>media::serve(stream,&root,body),None=>super::super::send_json(stream,409,json!({"error":"gallery_directory_unavailable"}))}}
 pub(super) fn handle(root_raw:&str,method:&str,body:&Value)->Result<Value,(u16,&'static str)>{
  let root=local_dir(root_raw).ok_or((409,"gallery_directory_unavailable"))?;
+ if method=="OpenFileLocation" { return location::reveal(&root,body); }
  if matches!(method,"GetFileMetadata"|"GetThumbnail"|"GetImageFileDimensions"){
   let raw=body["file"].as_str().ok_or((400,"file_required"))?;
   let m=validated_file(&root,raw).ok_or((403,"file_outside_gallery_or_unavailable"))?;

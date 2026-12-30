@@ -116,23 +116,25 @@ impl ControlPipe {
         allowed_user: &str,
         paths: &super::paths::Paths,
         power: Arc<AtomicBool>,
+        gate: Arc<super::build_gate::ServiceGate>,
     ) -> io::Result<Self> {
         Self::bind_with(
             PIPE,
             allowed_user,
             super::overlay_control::BackendControl::from_paths(paths),
-            power,
+            power,Some(gate),
         )
     }
     #[cfg(test)]
     fn bind(name: &str, sid: &str, power: bool) -> io::Result<Self> {
-        Self::bind_with(name, sid, None, Arc::new(AtomicBool::new(power)))
+        Self::bind_with(name, sid, None, Arc::new(AtomicBool::new(power)),None)
     }
     fn bind_with(
         name: &str,
         sid: &str,
         backend: Option<super::overlay_control::BackendControl>,
         power: Arc<AtomicBool>,
+        gate: Option<Arc<super::build_gate::ServiceGate>>,
     ) -> io::Result<Self> {
         if !principal(sid) {
             return Err(invalid());
@@ -203,10 +205,11 @@ impl ControlPipe {
             let stop = server.stop.clone();
             let ready = event()?;
             let power = power.clone();
+            let gate=gate.clone();let sid=sid.to_owned();
             server.workers.push(
                 thread::Builder::new()
                     .name("spn-control".into())
-                    .spawn(move || serve(pipe, ready, stop, backend, power))?,
+                    .spawn(move || serve(pipe, ready, stop, backend, power,gate,sid))?,
             );
         }
         Ok(server)
@@ -313,6 +316,8 @@ fn serve(
     stop: Arc<Handle>,
     backend: Option<Arc<super::overlay_control::BackendControl>>,
     power: Arc<AtomicBool>,
+    gate: Option<Arc<super::build_gate::ServiceGate>>,
+    sid:String,
 ) {
     loop {
         if unsafe { WaitForMultipleObjects(1, [stop.0].as_ptr(), 0, 0) } == 0 {
@@ -337,6 +342,19 @@ fn serve(
                 break;
             }
             let request = &buf[..n as usize];
+            if let Some(gate)=&gate {
+                let parsed=serde_json::from_slice::<Value>(request).ok();
+                let build=parsed.as_ref().and_then(|v|v["command"].as_str()).is_some_and(|c|c.starts_with("build."));
+                let response=if build{parsed.as_ref().and_then(|v|gate.request(gate.peer(pipe.0,&sid),v))}
+                    else if !gate.allowed() && !parsed.as_ref().is_some_and(|v|v["command"]=="core.ping"&&v["v"]==1&&v.as_object().is_some_and(|o|o.len()==2)){
+                        Some(serde_json::json!({"v":1,"ok":false,"error":"build_access_denied"}))
+                    }else{None};
+                if let Some(response)=response{
+                    let msg=serde_json::to_vec(&response).unwrap_or_default();
+                    if msg.is_empty()||msg.len()>=MAX||io_op(pipe.0,ev.0,stop.0,2000,false,|ov,n|unsafe{WriteFile(pipe.0,msg.as_ptr(),msg.len()as u32,n,ov)}).ok()!=Some(msg.len()as u32){break}
+                    continue;
+                }
+            }
             let config = serde_json::from_slice::<Value>(request).ok().and_then(|v| {
                 let o = v.as_object()?;
                 if o.get("v")?.as_u64() != Some(1)
@@ -375,14 +393,14 @@ fn serve(
             // Backend. Production always needs the existing power/provider gate.
             let test_only = cfg!(test) && backend.is_none();
             let failed = open_share_intent.is_some_and(|mode| {
-                !power.load(Ordering::Relaxed)
+                !power.load(Ordering::Relaxed)||gate.as_ref().is_some_and(|g|!g.allowed())
                     || (!test_only && backend.as_ref().map_or(true, |b| !b.apply(mode)))
             });
             // A production hotkey must carry the exact registration snapshot
             // cursor. Backend validates it atomically with its runtime gate,
             // preventing stale in-flight requests from firing after resume.
             let hotkey_failed = hotkey_command(request).is_some_and(|(action,cursor)| {
-                !power.load(Ordering::Relaxed)
+                !power.load(Ordering::Relaxed)||gate.as_ref().is_some_and(|g|!g.allowed())
                     || (!test_only && cursor.as_deref().map_or(true, |cursor|
                         backend.as_ref().map_or(true, |b| !b.hotkey(&action,cursor))))
             });
@@ -534,4 +552,30 @@ mod tests {
         drop(client);
         drop(server);
     }
+}
+
+#[link(name="kernel32")]extern "system"{
+ fn CreateFileW(path:*const u16,access:u32,share:u32,security:*const c_void,creation:u32,flags:u32,template:H)->H;
+ fn WaitNamedPipeW(name:*const u16,timeout:u32)->i32;
+ fn GetNamedPipeServerProcessId(pipe:H,pid:*mut u32)->i32;
+}
+/// User-side service request. Do not accept replies from a pipe squatter.
+/// Service endpoint PID must match the SCM's exact LocalService image/root.
+pub(super) fn build_request(root:&std::path::Path,request:&Value)->io::Result<Value>{
+    let expected=super::install::build_service_pid(root)?;
+    let name=wide(PIPE);
+    if unsafe{WaitNamedPipeW(name.as_ptr(),250)}==0{return Err(io::Error::last_os_error())}
+    let raw=unsafe{CreateFileW(name.as_ptr(),0x12019B,0,ptr::null(),3,0x40000000,0)};
+    if raw==-1{return Err(io::Error::last_os_error())}let pipe=Handle(raw);
+    let mut pid=0;if unsafe{GetNamedPipeServerProcessId(pipe.0,&mut pid)}==0||pid!=expected||super::install::build_service_pid(root).ok()!=Some(pid){
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied,"build gate service PID mismatch"))
+    }
+    let ready=event()?;let stop=event()?;
+    let bytes=serde_json::to_vec(request).map_err(io::Error::other)?;
+    if bytes.is_empty()||bytes.len()>=MAX{return Err(io::Error::new(io::ErrorKind::InvalidData,"build request size"))}
+    let n=io_op(pipe.0,ready.0,stop.0,1000,false,|ov,n|unsafe{WriteFile(pipe.0,bytes.as_ptr(),bytes.len()as u32,n,ov)})?;
+    if n as usize!=bytes.len(){return Err(io::Error::new(io::ErrorKind::InvalidData,"short build request"))}
+    let mut reply=[0u8;MAX];let n=io_op(pipe.0,ready.0,stop.0,1000,false,|ov,n|unsafe{ReadFile(pipe.0,reply.as_mut_ptr(),MAX as u32,n,ov)})?;
+    if n==0||n as usize>=MAX||super::install::build_service_pid(root).ok()!=Some(pid){return Err(io::Error::new(io::ErrorKind::PermissionDenied,"build response unavailable"))}
+    serde_json::from_slice(&reply[..n as usize]).map_err(io::Error::other)
 }

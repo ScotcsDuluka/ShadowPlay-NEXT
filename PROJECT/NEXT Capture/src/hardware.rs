@@ -74,6 +74,18 @@ unsafe fn graphics() -> Result<(Vec<Value>, Vec<Display>)> {
     }
     Ok((adapters, screens))
 }
+/// Bind the runtime label to the same DXGI LUID checked by the worker.
+/// A descriptor identifies the vendor only. Readiness still requires preflight.
+pub(crate) fn desktop_encoder(luid: &str) -> crate::Result<&'static str> {
+    let (adapters, _) = unsafe { graphics() }.map_err(|_| "graphics_unavailable")?;
+    let d = adapters.iter().find(|a| a["luid"].as_str().is_some_and(|id|id.eq_ignore_ascii_case(luid))
+        && a["software"]==false).ok_or("adapter_changed")?;
+    match d["vendorId"].as_u64() {
+        Some(0x10de) => Ok("nvenc"),
+        Some(0x8086) => Ok("qsv"),
+        _ => Err("unsupported_adapter"),
+    }
+}
 unsafe fn endpoints(flow: EDataFlow) -> Result<Vec<String>> {
     let e: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_INPROC_SERVER)?;
     let devices = e.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;

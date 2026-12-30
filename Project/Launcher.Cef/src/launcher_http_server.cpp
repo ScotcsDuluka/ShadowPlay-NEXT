@@ -11,6 +11,7 @@
 #include "launcher_util.h"
 #include "launcher_http_policy.h"
 #include "launcher_game_profile_policy.h"
+#include "launcher_ontology_artwork.h"
 
 namespace {
 
@@ -99,7 +100,8 @@ void SendAll(SOCKET s, const char* data, int len) {
 }
 
 void SendResponse(SOCKET s, int code, const std::string& content_type,
-                  const std::string* body_text, const wchar_t* file_path, bool no_store = false) {
+                  const std::string* body_text, const wchar_t* file_path, bool no_store = false,
+                  bool feedback_same_origin = false) {
   std::string reason;
   StatusReason(code, &reason);
   std::ostringstream head;
@@ -108,7 +110,9 @@ void SendResponse(SOCKET s, int code, const std::string& content_type,
        << "Connection: close\r\n"
        << (no_store ? "Cache-Control: no-store\r\n" : "Cache-Control: no-cache\r\n")
        << "X-Content-Type-Options: nosniff\r\n"
-       << "X-Frame-Options: DENY\r\n";
+       << (feedback_same_origin && code == 200 && !body_text && file_path
+              ? "X-Frame-Options: SAMEORIGIN\r\nContent-Security-Policy: frame-ancestors 'self'\r\n"
+              : "X-Frame-Options: DENY\r\n");
   if (body_text) {
     head << "Content-Length: " << body_text->size() << "\r\n\r\n";
     std::string h = head.str();
@@ -225,6 +229,7 @@ void SendGameProfileResponse(SOCKET client, const launcher_game_profile::Request
     reply=status==504?"{\"error\":\"game_profile_service_timeout\"}":
                       "{\"error\":\"game_profile_service_unavailable\"}";
   }
+  if(ok&&status==200&&incoming.route=="/v1/ontology/history"&&!stopping.load())reply=launcher_ontology_artwork::EnrichHistory(reply);
   SendResponse(client,status,"application/json; charset=utf-8",&reply,nullptr,true);
 }
 
@@ -412,7 +417,8 @@ void LauncherHttpServer::HandleConnection(SOCKET s) {
     std::wstring wide = launcherutil::Utf8ToWide(full);
     DWORD attr = GetFileAttributesW(wide.c_str());
     if (attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY)) {
-      SendResponse(s, 200, MimeFor(full_lower), NULL, wide.c_str());
+      SendResponse(s, 200, MimeFor(full_lower), NULL, wide.c_str(), false,
+                   launcher_http_policy::AllowSameOriginFeedbackFrame(target));
       closesocket(s);
       return;
     }

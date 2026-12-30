@@ -1,0 +1,355 @@
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\src\\capture_ui.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\src\\capture_ui.rs"
+index 8ecca7a..862b840 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\src\\capture_ui.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\src\\capture_ui.rs"	
+@@ -266,7 +266,7 @@ fn settings(t: Transport, s: &Value, p: &Value) -> (u16, Value) {
+     let endpoints:Vec<Value>=if preferences_known {c["micEndpoints"].as_array().map(|a|a.iter().filter(|e|e["id"].as_str().is_some_and(|id|!id.is_empty()&&id.len()<=512&&!id.chars().any(char::is_control))&&e["name"].as_str().is_some_and(|n|!n.is_empty()&&n.len()<=512&&!n.chars().any(char::is_control))&&e["isDefault"].is_boolean()).take(64).map(|e|json!({"id":e["id"],"name":e["name"],"isDefault":e["isDefault"]})).collect()).unwrap_or_default()}else{vec![]};
+     let video_editable=video_known && s["recordingState"]=="Idle" && s["activeJob"].is_null()
+         && s["commandReady"]==true && s["canStart"]==true;
+-    (200,json!({"configKnown":true,"runtimeId":runtime,"configRevision":revision,"engineId":engine,"encoder":d["encoder"],"source":source,"profile":profile,
++    (200,json!({"configKnown":true,"runtimeId":runtime,"configRevision":revision,"channel":s["channel"],"engineId":engine,"encoder":d["encoder"],"source":source,"profile":profile,
+         "systemAudio":system_audio,"microphone":microphone,"engineState":provider["engineState"],"available":s["commandReady"]==true,"editable":editable,
+         "videoKnown":video_known,"videoEditable":video_editable,"videoRevision":if video_known {video["revision"].clone()}else{Value::Null},
+         "fps":if video_known{video["fps"].clone()}else{Value::Null},"bitrateMbps":if video_known{video["bitrateMbps"].clone()}else{Value::Null},
+@@ -276,6 +276,79 @@ fn settings(t: Transport, s: &Value, p: &Value) -> (u16, Value) {
+         "outputFolder":if test_folder { d["outputFolder"].clone() } else { Value::Null },
+         "supportedEncoders":safe_list(&provider["encoders"]),"supportedProfiles":safe_list(&provider["profiles"]),"features":safe_list(&provider["features"])}))
+ }
++// Product-only display selection. The renderer cannot supply an output path or
++// arbitrary config. A fresh authoritative display catalog and runtime CAS is
++// required. The controller itself resolves and pins Gallery storage.
++fn product_display(v:&Value)->Option<Value>{
++    let id=v["monitorId"].as_str().filter(|s|!s.is_empty()&&s.len()<=256&&!s.chars().any(char::is_control))?;
++    let luid=v["luid"].as_str().filter(|s|s.len()==16&&s.bytes().all(|c|c.is_ascii_hexdigit()))?;
++    let n=|k:&str|v[k].as_u64().filter(|n|*n<=u32::MAX as u64);
++    let (output,width,height,rotation)=(n("output")?,n("width")?,n("height")?,n("rotation")?);
++    if width==0||height==0||rotation!=1{return None}
++    Some(json!({"monitorId":id,"luid":luid,"output":output,"width":width,"height":height,"rotation":rotation}))
++}
++fn read_product(t:Transport,s:&Value)->Result<(Value,Value,Vec<Value>),(&'static str,u16)>{
++    if s["channel"]!="Product" {return Err(("product_capture_only",409))}
++    if !known(s){return Err(("capture_unknown",503))}
++    let runtime=identity(&s["runtimeId"]).ok_or(("capture_unknown",503))?;
++    let rev=s["configRevision"].as_u64().filter(|n|(1..(1u64<<53)-1).contains(n)).ok_or(("capture_unknown",503))?;
++    let read=|command|t("POST","/v1/capture/request",json!({"requestId":request_id(),"command":command,"body":{}})).map_err(|_|("capture_config_unavailable",503));
++    let cfg=read("GetConfig")?; let cap=read("GetCapabilities")?;
++    if cfg["status"]!="Ok"||cap["status"]!="Ok"||cfg["runtimeId"]!=runtime||cap["runtimeId"]!=runtime||cfg["data"]["configRevision"].as_u64()!=Some(rev){return Err(("capture_config_stale",409))}
++    let d=cfg["data"].clone(); let c=cap["data"]["productCapture"].clone();
++    if c["featureEnabled"]!=true||c["videoOnly"]!=true||c["systemAudioSupported"]!=false||c["microphoneSupported"]!=false||!c["displaySelectionRequired"].is_boolean(){return Err(("product_capture_unavailable",409))}
++    let entries=c["displays"].as_array().ok_or(("product_displays_unavailable",503))?;
++    if entries.len()>64{return Err(("product_displays_unavailable",503))}
++    let mut displays=Vec::new();
++    for e in entries {if e["candidateEncoder"]!="nvenc"||e["verified"]!=false{continue} if let Some(display)=product_display(&e["display"]){if !displays.contains(&display){displays.push(display);}}}
++    Ok((d,cap["data"].clone(),displays))
++}
++fn product_settings(t:Transport,s:&Value,p:&Value)->(u16,Value){
++    if !p.is_null()&&!p.as_object().is_some_and(|v|v.is_empty()){return (400,json!({"error":"invalid_request"}))}
++    let (d,c,displays)=match read_product(t,s){Ok(v)=>v,Err((e,status))=>return (status,json!({"error":e}))};
++    let selected=product_display(&d["desktopTest"]).filter(|v|displays.contains(v));
++    let gallery=c["productionOutput"]["configured"]==true&&c["productionOutput"]["available"]==true;
++    let product=&c["productCapture"];
++    // This read-only command is signed-lease gated in Product, unlike Status/GetConfig.
++    let access=t("POST","/v1/capture/request",json!({"requestId":request_id(),"command":"ListGalleryReceipts","body":{}})).is_ok_and(|r|r["status"]=="Ok"&&r["runtimeId"]==s["runtimeId"]&&r["data"]["receipts"].is_array());
++    (200,json!({"productKnown":true,"runtimeId":s["runtimeId"],"configRevision":s["configRevision"],"displays":displays,"selectedDisplay":selected,
++        "galleryConfigured":gallery,"galleryBound":gallery&&c["productionOutput"]["bound"]==true,"accessVerified":access,
++        "displaySelectionRequired":product["displaySelectionRequired"],"videoOnly":true,"systemAudioSupported":false,"microphoneSupported":false,
++        "editable":s["recordingState"]=="Idle"&&s["activeJob"].is_null()&&gallery&&access,
++        "ready":access&&s["productManualVideo"]==true&&s["commandReady"]==true&&s["canStart"]==true&&gallery&&c["productionOutput"]["bound"]==true}))
++}
++fn set_product_display(t:Transport,s:&Value,p:&Value)->(u16,Value){
++    let Some(display)=product_display(&p["display"])else{return (400,json!({"error":"invalid_display"}))};
++    if !p.as_object().is_some_and(|v|v.len()==3)||p["display"]!=display||identity(&p["runtimeId"]).is_none()||p["expectedConfigRevision"].as_u64().is_none(){return (400,json!({"error":"invalid_request"}))}
++    if p["runtimeId"]!=s["runtimeId"]||p["expectedConfigRevision"]!=s["configRevision"]||s["recordingState"]!="Idle"||!s["activeJob"].is_null(){return (409,json!({"error":"capture_config_locked_or_stale"}))}
++    let (cfg,cap,displays)=match read_product(t,s){Ok(v)=>v,Err((e,status))=>return (status,json!({"error":e}))};
++    if !displays.contains(&display){return (409,json!({"error":"product_display_unavailable"}))}
++    if cap["productionOutput"]["configured"]!=true||cap["productionOutput"]["available"]!=true{return (409,json!({"error":"gallery_not_configured"}))}
++    // Reconfirming a selected display is a no-op only when the actual Gallery
++    // binding is still current. Otherwise the owner must re-pin the selected root.
++    if product_display(&cfg["desktopTest"])==Some(display.clone())&&cap["productionOutput"]["bound"]==true&&cap["productCapture"]["displaySelectionRequired"]==false{return product_settings(t,s,&Value::Null)}
++    if !t("POST","/v1/capture/request",json!({"requestId":request_id(),"command":"ListGalleryReceipts","body":{}})).is_ok_and(|r|r["status"]=="Ok"&&r["runtimeId"]==s["runtimeId"]&&r["data"]["receipts"].is_array()){return (403,json!({"error":"product_access_unverified"}))}
++    let mut plan=display.clone();
++    let video=if cfg["desktopTest"].is_null(){json!({"revision":1,"fps":30,"bitrateMbps":20,"captureCursor":false,"audio":{"systemVolume":100,"micEnabled":false,"micEndpointId":null,"micVolume":100,"micBoostDb":0,"tracks":"Single"}})}else{
++        // Keep existing video preferences when choosing another monitor. Reject
++        // unknown plans rather than silently replace previously selected values.
++        let v=&cfg["desktopTest"]["video"];
++        if cfg["source"]!="Desktop"||cfg["engineId"]!="duluka"||cfg["encoder"]!="nvenc"||cfg["profile"]!="h264"||cfg["systemAudio"]!=false||cfg["microphone"]!=false||v["audio"]["micEnabled"]!=false||!valid_audio(&v["audio"])||!v["captureCursor"].is_boolean()||!v["revision"].as_u64().is_some_and(|x|x>0&&x<(1u64<<53)-1)||!v["fps"].as_u64().is_some_and(|x|(30..=120).contains(&x))||!v["bitrateMbps"].as_u64().is_some_and(|x|(1..=120).contains(&x)){return (409,json!({"error":"capture_config_not_supported"}))}v.clone()
++    };
++    plan["durationMs"]=json!(3000); plan["video"]=video;
++    let settings=json!({"engineId":"duluka","encoder":"nvenc","source":"Desktop","profile":"h264","systemAudio":false,"microphone":false,"outputFolder":"Desktop","desktopTest":plan});
++    let req=json!({"requestId":request_id(),"command":"UpdateConfig","body":{"runtimeId":s["runtimeId"],"expectedConfigRevision":s["configRevision"],"settings":settings}});
++    let reply=match t("POST","/v1/capture/request",req){Ok(v)=>v,Err(_)=>return (503,json!({"error":"capture_config_unconfirmed"}))};
++    let revision=s["configRevision"].as_u64().unwrap()+1;
++    let d=&reply["data"];
++    if reply["status"]!="Ok" {return (409,json!({"error":"product_config_rejected","detail":reply["error"]}))}
++    if reply["runtimeId"]!=s["runtimeId"]||d["configRevision"]!=revision||d["desktopTest"]!=plan||d["source"]!="Desktop"||d["engineId"]!="duluka"||d["encoder"]!="nvenc"||d["profile"]!="h264"||d["systemAudio"]!=false||d["microphone"]!=false{return (503,json!({"error":"capture_config_unconfirmed"}))}
++    let Ok(fresh)=snapshot(t)else{return (503,json!({"error":"capture_config_unconfirmed"}))};
++    if fresh["runtimeId"]!=s["runtimeId"]||fresh["configRevision"]!=revision{return (503,json!({"error":"capture_config_unconfirmed"}))}
++    let (status,data)=product_settings(t,&fresh,&Value::Null);
++    if status!=200||data["selectedDisplay"]!=display||data["galleryBound"]!=true{return (503,json!({"error":"capture_config_unconfirmed"}))}
++    (status,data)
++}
+ // Only offer a single TEST subfolder. Product destinations belong to Gallery.
+ // The owner enforces Windows device names, directory pinning and the revision CAS.
+ fn folder_name(name: &str) -> bool {
+@@ -416,6 +489,8 @@ fn route(t: Transport, method: &str, p: Value) -> (u16, Value) {
+     match method {
+         "GetCaptureSnapshot" => (200, ui_snapshot(&s)),
+         "GetCaptureSettings" => settings(t, &s, &p),
++        "GetProductCaptureDisplays" => product_settings(t,&s,&p),
++        "SetProductCaptureDisplay" => set_product_display(t,&s,&p),
+         "SetCaptureOutputFolder" => set_output_folder(t, &s, &p),
+         "SetCaptureVideoSettings" => set_video_settings(t,&s,&p),
+         "SetCapturePreferences" => set_capture_preferences(t,&s,&p),
+@@ -712,3 +787,33 @@ mod tests {
+         assert_eq!(mutation(panic_transport,json!({"recordingKnown":true,"recordingState":"Stopping","activeJob":{"jobId":"J","stopRequested":true}}),None).0,200);
+     }
+ }
++#[cfg(test)]
++mod product_settings_tests {
++    use super::*;
++    use std::cell::RefCell;
++    fn display(n:u64)->Value{json!({"monitorId":format!("Monitor {n}"),"luid":"00000000000000ff","output":n,"width":1920,"height":1080,"rotation":1})}
++    thread_local! {static STATE:RefCell<(Value,bool,u64,bool)>=RefCell::new((Value::Null,true,1,false));}
++    fn reset(gallery:bool){STATE.with(|x|*x.borrow_mut()=(Value::Null,gallery,1,false));}
++    fn transport(method:&str,path:&str,req:Value)->Result<Value,&'static str>{STATE.with(|state|{let mut x=state.borrow_mut();match(method,path,req["command"].as_str()){
++        ("GET","/v1/capture/status",None)=>Ok(json!({"ok":true,"snapshot":{"channel":"Product","runtimeId":"P","configRevision":x.2,"recordingKnown":true,"recordingState":"Idle","activeJob":null,"canStart":false,"commandReady":false}})),
++        ("POST","/v1/capture/request",Some("GetConfig"))=>{let mut d=if x.0.is_null(){json!({"source":"Synthetic","engineId":"duluka","encoder":"nvenc","profile":"h264","systemAudio":false,"microphone":false})}else{x.0.clone()};d["configRevision"]=json!(x.2);Ok(json!({"status":"Ok","runtimeId":"P","data":d}))},
++        ("POST","/v1/capture/request",Some("GetCapabilities"))=>Ok(json!({"status":"Ok","runtimeId":"P","data":{"productionOutput":{"configured":x.1,"available":x.1,"bound":!x.0.is_null()&&x.1},"productCapture":{"featureEnabled":true,"videoOnly":true,"systemAudioSupported":false,"microphoneSupported":false,"displaySelectionRequired":x.0.is_null(),"displays":[{"candidateEncoder":"nvenc","verified":false,"display":display(0)},{"candidateEncoder":"nvenc","verified":false,"display":display(1)}]}}})),
++        ("POST","/v1/capture/request",Some("ListGalleryReceipts"))=>Ok(json!({"status":"Ok","runtimeId":"P","data":{"receipts":[]}})),
++        ("POST","/v1/capture/request",Some("UpdateConfig"))=>{assert_eq!(req["body"]["runtimeId"],"P");assert_eq!(req["body"]["expectedConfigRevision"],x.2);assert!(req["body"]["settings"].get("productionOutput").is_none());assert!(req["body"]["settings"]["desktopTest"].get("recreateAfterFrames").is_none());assert_eq!(req["body"]["settings"]["microphone"],false);assert_eq!(req["body"]["settings"]["systemAudio"],false);assert_eq!(req["body"]["settings"]["outputFolder"],"Desktop");x.0=req["body"]["settings"].clone();x.2+=1;x.3=true;let mut d=x.0.clone();d["configRevision"]=json!(x.2);Ok(json!({"status":"Ok","runtimeId":"P","data":d}))},
++        _=>panic!("unexpected Product command")
++    }})}
++    #[test] fn product_display_requires_explicit_readback_and_gallery(){
++        reset(true);let (code,r)=route(transport,"GetProductCaptureDisplays",Value::Null);assert_eq!(code,200);assert_eq!(r["editable"],true);assert_eq!(r["selectedDisplay"],Value::Null);assert_eq!(r["ready"],false);assert_eq!(r["displays"].as_array().unwrap().len(),2);assert!(!STATE.with(|x|x.borrow().3));
++        let mut payload=json!({"runtimeId":"P","expectedConfigRevision":1,"display":display(1)});
++        let (code,r)=route(transport,"SetProductCaptureDisplay",payload.clone());assert_eq!(code,200);assert_eq!(r["selectedDisplay"],display(1));assert_eq!(r["configRevision"],2);assert_eq!(r["galleryBound"],true);assert_eq!(r["ready"],false);assert!(STATE.with(|x|x.borrow().3));
++        assert_eq!(route(transport,"SetProductCaptureDisplay",payload.clone()).0,409);
++        payload["expectedConfigRevision"]=json!(2);assert_eq!(route(transport,"SetProductCaptureDisplay",payload.clone()).0,200);assert_eq!(STATE.with(|x|x.borrow().2),2);
++        payload["display"]=display(0);assert_eq!(route(transport,"SetProductCaptureDisplay",payload.clone()).0,200);assert_eq!(STATE.with(|x|x.borrow().2),3);
++        reset(false);assert_eq!(route(transport,"GetProductCaptureDisplays",Value::Null).1["editable"],false);payload["expectedConfigRevision"]=json!(1);assert_eq!(route(transport,"SetProductCaptureDisplay",payload.clone()).0,409);assert!(!STATE.with(|x|x.borrow().3));
++    }
++    #[test] fn product_display_rejects_forged_catalog_wrong_lane_active_and_extra_fields(){
++        reset(true);let mut payload=json!({"runtimeId":"P","expectedConfigRevision":1,"display":display(9)});assert_eq!(route(transport,"SetProductCaptureDisplay",payload.clone()).0,409);
++        payload["display"]=display(0);payload["display"]["path"]=json!("malicious");assert_eq!(route(transport,"SetProductCaptureDisplay",payload.clone()).0,400);payload["display"]=display(0);
++        let mut s=snapshot(transport).unwrap();s["channel"]=json!("DEV");assert_eq!(set_product_display(transport,&s,&payload).0,409);s["channel"]=json!("Product");s["recordingState"]=json!("Recording");assert_eq!(set_product_display(transport,&s,&payload).0,409);assert!(!STATE.with(|x|x.borrow().3));
++    }
++}
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\src\\gallery_capture.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\src\\gallery_capture.rs"
+index 1ca3066..86341ed 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\src\\gallery_capture.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\src\\gallery_capture.rs"	
+@@ -15,11 +15,11 @@ fn key(value: &Value) -> Option<String> {
+ 
+ // Admission and delivery are separate: a verified card can be restored from
+ // the owner's receipt after backend restart, without replaying its toast.
+-fn apply(state: &SharedState, root: &str, receipt: &Value) -> bool {
++fn apply(state: &SharedState, root: &str, receipt: &Value,product:bool) -> bool {
+     let Some(identity) = key(receipt) else { return false };
+     let Ok(mut rt) = state.runtime.lock() else { return false };
+     let doc = rt.store.snapshot();
+-    if prefs(&doc)["path"].as_str() != Some(root) || super::approved_test_root(root).is_none() {
++    if prefs(&doc)["path"].as_str() != Some(root) || if product {receipt["channel"]!="Product"||doc["values"]["galleryStorage"]["path"].as_str()!=Some(root)}else{receipt["channel"]!="TEST"||super::approved_test_root(root).is_none()} {
+         return false; // no registration or publication for an obsolete root
+     }
+     let Ok(event) = gallery_inventory::register_capture_receipt(root, receipt) else { return false };
+@@ -41,21 +41,22 @@ fn apply(state: &SharedState, root: &str, receipt: &Value) -> bool {
+ }
+ 
+ pub(super) fn watch(state: Arc<SharedState>) {
+-    // Only the current isolated synthetic engine is authorized to issue receipts.
+-    // The native production source remains a separate acceptance gate.
+-    if std::env::var_os("SHADOWPLAY_NEXT_DATA").is_none()
+-        || std::env::var("NEXT_CAPTURE_GALLERY_TEST").as_deref() != Ok("1")
+-    { return; }
++    let test=super::capture_test_enabled();
++    // Extra local path/lane guard. This is not authorization: Product receipt
++    // commands are independently denied by the Container without a signed permit.
++    let product=!test&&std::env::var_os("SHADOWPLAY_NEXT_DATA").is_none()&&std::env::var_os("NEXT_OVERLAY_DATA_FILE").is_none()
++        &&std::env::var_os("ProgramFiles").is_some_and(|pf|std::env::current_exe().is_ok_and(|exe|exe.as_os_str().eq_ignore_ascii_case(std::path::PathBuf::from(pf).join("Duluka Studios\u{2122}").join("ShadowPlay NEXT").join("Overlay On-Screen Control").join("OSC").join("NEXT Overlay").join("Backend").join("NEXT Backend").join("NEXT Backend.exe").as_os_str())));
++    if !test&&!product{return}
+     std::thread::spawn(move || {
+         let mut processed = HashSet::new();
+         let mut retry_after = HashMap::<String,Instant>::new();
+         let mut previous_root = String::new();
+         loop {
+             let root = state.runtime.lock().ok().and_then(|rt| {
+-                prefs(&rt.store.snapshot())["path"].as_str().map(str::to_owned)
++                let doc=rt.store.snapshot(); if product {doc["values"]["galleryStorage"]["path"].as_str().map(str::to_owned)}else{prefs(&doc)["path"].as_str().map(str::to_owned)}
+             }).unwrap_or_default();
+             if previous_root != root { processed.clear(); retry_after.clear(); previous_root = root.clone(); }
+-            if super::approved_test_root(&root).is_some() {
++            if if product {super::local_dir(&root).is_some()}else{super::approved_test_root(&root).is_some()} {
+                 if let Ok(keys) = super::super::capture_ui::gallery_keys() {
+                     let current=keys.iter().filter_map(key).collect::<HashSet<_>>();
+                     processed.retain(|id|current.contains(id));
+@@ -65,7 +66,7 @@ pub(super) fn watch(state: Arc<SharedState>) {
+                         .filter(|(id,_)| !processed.contains(id) && retry_after.get(id).is_none_or(|at| *at<=now))
+                         .take(4).collect::<Vec<_>>() {
+                         let admitted=super::super::capture_ui::gallery_receipt(k).ok()
+-                            .is_some_and(|receipt| key(&receipt).as_deref()==Some(&id) && apply(&state,&root,&receipt));
++                            .is_some_and(|receipt| key(&receipt).as_deref()==Some(&id) && apply(&state,&root,&receipt,product));
+                         if admitted { retry_after.remove(&id); processed.insert(id); }
+                         else { retry_after.insert(id,Instant::now()+Duration::from_secs(15)); }
+                     }
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\src\\gallery_inventory.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\src\\gallery_inventory.rs"
+index 52f69d3..bb45414 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\src\\gallery_inventory.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\src\\gallery_inventory.rs"	
+@@ -89,6 +89,29 @@ fn held_capture_guard(root:&Path,path:&Path)->Result<Option<CaptureMediaGuard>,(
+     if identity!=data["identity"]{return Err((403,"capture_media_changed"))}
+     Ok(Some(CaptureMediaGuard{_dirs:dirs,_file:guard}))
+ }
++// Product binding is issued by the exact signed-gateway Capture owner. Recheck
++// its fixed Gallery directory identity against an already pinned parent handle.
++#[cfg(windows)]
++fn product_root_identity(root:&Path,guards:&[fs::File])->Option<(u32,String)>{
++    use std::os::windows::io::AsRawHandle;
++    #[repr(C)] struct FileTime{low:u32,high:u32}
++    #[repr(C)] struct Info{attr:u32,creation:FileTime,access:FileTime,write:FileTime,volume:u32,size_high:u32,size_low:u32,links:u32,index_high:u32,index_low:u32}
++    #[link(name="kernel32")] extern "system" {fn GetFileInformationByHandle(handle:*mut std::ffi::c_void,info:*mut Info)->i32;}
++    let handle=guards.get(root.ancestors().count().checked_sub(1)?)?;
++    let mut info:Info=unsafe{std::mem::zeroed()};
++    if unsafe{GetFileInformationByHandle(handle.as_raw_handle(),&mut info)}==0||info.attr&0x10==0||info.attr&0x400!=0{return None}
++    let index=((info.index_high as u64)<<32)|info.index_low as u64;
++    (index!=0).then_some((info.volume,format!("{index:016x}")))
++}
++#[cfg(not(windows))]
++fn product_root_identity(_: &Path,_:&[fs::File])->Option<(u32,String)>{None}
++#[cfg(windows)]
++fn current_windows_session()->Option<u32>{
++    #[link(name="kernel32")] extern "system"{fn ProcessIdToSessionId(pid:u32,session:*mut u32)->i32;}
++    let mut session=0;if unsafe{ProcessIdToSessionId(std::process::id(),&mut session)}==0{return None}Some(session)
++}
++#[cfg(not(windows))]
++fn current_windows_session()->Option<u32>{None}
+ pub(super) fn register_capture_receipt(root_raw:&str,r:&Value)->Result<Value,&'static str>{
+     let root=local_dir(root_raw).ok_or("gallery_binding_unavailable")?;
+     let path=r["path"].as_str().ok_or("gallery_binding_unavailable")?;
+@@ -102,25 +125,37 @@ pub(super) fn register_capture_receipt(root_raw:&str,r:&Value)->Result<Value,&'s
+         && proof["decodedFrames"].as_u64().is_some_and(|n|(2..=151).contains(&n)
+             && proof["sceneHits"].as_array().is_some_and(|a|a.len()==2&&a.iter().all(|v|v.as_u64().is_some_and(|x|x>0))
+                 && a[0].as_u64().and_then(|x|x.checked_add(a[1].as_u64().unwrap_or(0)))==Some(n)));
+-    if r["channel"]!="TEST" || r["profile"]!="h264" || result["engineId"]!="duluka"
+-        || !(result["source"]=="Synthetic"||desktop_allowed) || result["encoder"]!="nvenc" || result["outcome"]!="Saved"
++    let product=r["channel"]=="Product";
++    let id=|name:&str|r[name].as_str().is_some_and(|v|(1..=64).contains(&v.len())&&v.bytes().all(|c|c.is_ascii_alphanumeric()||matches!(c,b'-'|b'_')));
++    let product_allowed=product&&result["source"]=="Desktop"&&result["reason"]=="verified_product_video"
++        && id("runtimeId")&&id("sessionId")&&job.len()==32&&job.bytes().all(|c|c.is_ascii_hexdigit())
++        && r["outputFolder"]=="Desktop"&&current_windows_session().is_some_and(|n|r["windowsSessionId"].as_u64()==Some(u64::from(n)))
++        && r["configRevision"].as_u64().is_some_and(|v|v>0)&&r["productionOutput"]["storageRevision"].as_u64().is_some_and(|v|v>0)
++        && r["desktopTest"]["video"]["audio"]["micEnabled"]==false;
++    if !(r["channel"]=="TEST"||product_allowed) || r["profile"]!="h264" || result["engineId"]!="duluka"
++        || !(product_allowed||result["source"]=="Synthetic"||desktop_allowed) || result["encoder"]!="nvenc" || result["outcome"]!="Saved"
+         || r["fileId"]!=job || result["jobId"]!=job || result["sessionId"]!=r["sessionId"]
+         || output["fileId"]!=job || output["relativePath"]!=format!("{job}/recording.mp4")
+         || !output["durationMs"].as_u64().is_some_and(|v|v>0)
+         || proof["level"]!="FullDecode" || proof["passed"]!=true || proof["expectedFrames"]!=proof["decodedFrames"]
+         || !proof["decodedFrames"].as_u64().is_some_and(|v|v>0) || proof["audioTracks"]!=0
+-        || !capture_test_path(&candidate) || candidate.file_name().and_then(|n|n.to_str())!=Some("recording.mp4")
++        || (!product&&!capture_test_path(&candidate)) || candidate.file_name().and_then(|n|n.to_str())!=Some("recording.mp4")
+     {return Err("invalid_receipt")}
+     let parent=candidate.parent().ok_or("gallery_binding_unavailable")?;
++    let owned_parent=root.join("ShadowPlay NEXT Capture Outputs");
+     if parent.file_name().and_then(|n|n.to_str())!=Some(job)
+-        || parent.parent().and_then(Path::file_name).and_then(|n|n.to_str())!=r["outputFolder"].as_str()
+         || local_dir(&parent.to_string_lossy()).as_deref()!=Some(parent)
+-        || parent.parent()!=Some(root.as_path())
++        || (product&&(candidate!=owned_parent.join(job).join("recording.mp4")||r["productionOutput"]["galleryRoot"].as_str()!=root.to_str()))
++        || (!product&&(parent.parent().and_then(Path::file_name).and_then(|n|n.to_str())!=r["outputFolder"].as_str()||parent.parent()!=Some(root.as_path())))
+         || (super::capture_test_enabled() && super::approved_test_root(root_raw).as_ref()!=Some(&root))
+         || (super::capture_test_enabled() && root.parent().and_then(Path::parent).and_then(Path::file_name)
+             .and_then(|n|n.to_str()).and_then(|n|n.parse::<u64>().ok())!=r["windowsSessionId"].as_u64())
+     {return Err("gallery_binding_unavailable")}
+     let _dirs=capture_parent_guards(&candidate).ok_or("gallery_media_unavailable")?;
++    if product {
++        let (volume,index)=product_root_identity(&root,&_dirs).ok_or("gallery_binding_unavailable")?;
++        if r["productionOutput"]["volumeSerial"]!=volume||r["productionOutput"]["fileIndex"]!=index{return Err("gallery_root_changed")}
++    }
+     let (_guard,identity)=capture_file_identity(&candidate).ok_or("gallery_media_unavailable")?;
+     if identity!=r["mediaIdentity"]{return Err("gallery_media_changed")}
+     let meta=fs::symlink_metadata(&candidate).map_err(|_|"gallery_media_unavailable")?;
+@@ -316,4 +351,20 @@ mod production_output_tests {
+         assert_eq!(held_capture_guard(&base,&renamed).err(),Some((403,"capture_receipt_missing")));
+         fs::remove_dir_all(&base).unwrap();
+     }
+-}
+\ No newline at end of file
++}#[cfg(all(test,windows))]
++mod product_verified_receipt_tests{
++ use super::*;
++ #[test]fn product_receipt_exact_bound_directory_readback_and_tamper(){
++  // Synthetic bytes test registration mechanics, not an actual decoded recording.
++  let base=std::env::temp_dir().join(format!("NEXT-product-receipt-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
++  let job="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";let dir=base.join("ShadowPlay NEXT Capture Outputs").join(job);fs::create_dir_all(&dir).unwrap();
++  let root=local_dir(&base.to_string_lossy()).unwrap();let path=root.join("ShadowPlay NEXT Capture Outputs").join(job).join("recording.mp4");fs::write(&path,b"synthetic fixture bytes").unwrap();
++  let guards=capture_parent_guards(&path).unwrap();let (volume,index)=product_root_identity(&root,&guards).unwrap();let (_,identity)=capture_file_identity(&path).unwrap();drop(guards);
++  let receipt=json!({"channel":"Product","runtimeId":"R","jobId":job,"sessionId":"S","windowsSessionId":current_windows_session().unwrap(),"configRevision":2,"profile":"h264","outputFolder":"Desktop","path":path,"fileId":job,"mediaIdentity":identity,"productionOutput":{"galleryRoot":root,"volumeSerial":volume,"fileIndex":index,"storageRevision":1},"desktopTest":{"video":{"audio":{"micEnabled":false}}},"result":{"engineId":"duluka","encoder":"nvenc","source":"Desktop","reason":"verified_product_video","outcome":"Saved","jobId":job,"sessionId":"S","outputs":[{"fileId":job,"relativePath":format!("{job}/recording.mp4"),"durationMs":1000}],"verification":{"level":"FullDecode","passed":true,"expectedFrames":30,"decodedFrames":30,"audioTracks":0}}});
++  assert!(inventory(&root).0.is_empty());
++  for(field,value)in [("fileIndex",json!("0000000000000001")),("volumeSerial",json!(0)),("galleryRoot",json!("V:\\Other"))]{let mut forged=receipt.clone();forged["productionOutput"][field]=value;assert!(register_capture_receipt(&root.to_string_lossy(),&forged).is_err());}
++  let mut forged=receipt.clone();forged["result"]["verification"]["decodedFrames"]=json!(29);assert!(register_capture_receipt(&root.to_string_lossy(),&forged).is_err());let mut forged=receipt.clone();forged["result"]["reason"]=json!("verified_dev_video");assert!(register_capture_receipt(&root.to_string_lossy(),&forged).is_err());let mut forged=receipt.clone();forged["windowsSessionId"]=Value::Null;assert!(register_capture_receipt(&root.to_string_lossy(),&forged).is_err());
++  let event=register_capture_receipt(&root.to_string_lossy(),&receipt).unwrap();assert_eq!(event,register_capture_receipt(&root.to_string_lossy(),&receipt).unwrap());assert_eq!(inventory(&root).0.len(),1);assert_eq!(event["captureSaved"]["ugc"]["fileSubType"],"Manual");
++  fs::write(&path,b"changed fixture").unwrap();assert!(inventory(&root).0.is_empty());assert!(register_capture_receipt(&root.to_string_lossy(),&receipt).is_err());fs::remove_dir_all(&base).unwrap();
++ }
++}
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\NEXT Helper\\src\\main.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\NEXT Helper\\src\\main.rs"
+index b537ac1..cf73209 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\NEXT Helper\\src\\main.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\NEXT Helper\\src\\main.rs"	
+@@ -682,7 +682,7 @@ fn handle_ipc(
+         );
+     }
+     if (module=="ShareServer" && matches!(method,"GetCaptureState"|"GetRecordEnableStatus"|"GetRecordRunningStatus"|"EnableRecord"))
+-        || (module=="Duluka" && matches!(method,"GetCaptureSnapshot"|"GetCaptureResult"|"GetCaptureSettings"|"SetCaptureOutputFolder"|"SetCaptureVideoSettings"|"SetCapturePreferences")) {
++        || (module=="Duluka" && matches!(method,"GetCaptureSnapshot"|"GetCaptureResult"|"GetCaptureSettings"|"SetCaptureOutputFolder"|"SetCaptureVideoSettings"|"SetCapturePreferences"|"GetProductCaptureDisplays"|"SetProductCaptureDisplay")) {
+         if !eyedropper_origin(request){return send_json(stream,403,json!({"error":"local_overlay_origin_required"}));}
+         let token=match read_control_token(){Ok(Some(token))=>token,_=>return send_json(stream,503,json!({"error":"control_token_unavailable"}))};
+         return proxy_backend_to(stream,"POST",&format!("/Backend/v.1.0/CaptureUI/{method}"),&request.body,Some(&token),false,backend_address);
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\src\\Module\\NativeUI\\build-manifest.cjs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\src\\Module\\NativeUI\\build-manifest.cjs"
+index ac0eb0e..6ae4216 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\src\\Module\\NativeUI\\build-manifest.cjs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\src\\Module\\NativeUI\\build-manifest.cjs"	
+@@ -223,6 +223,7 @@ add('native main menu vertical scroll with fixed app bar',
+ require('./native-sdk-statistics.cjs').main(add,output);
+ require('./native-video-cursor.cjs')(add);
+ require('./native-audio-settings.cjs')(add);
++require('./native-product-display.cjs').install(add);
+ require('./native-screenshot-mode.cjs')(add,output);
+ // Ensure both the generated and the Rust-applied bytes are deterministic.
+ // The native Instant Replay page is a lazy chunk; pin and transform only its actual unsupported toggle.
+diff --git "a/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\empty-source-for-diff.txt" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\src\\Module\\NativeUI\\native-product-display.cjs"
+index e69de29..a9f4e45 100644
+--- "a/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\empty-source-for-diff.txt"
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\src\\Module\\NativeUI\\native-product-display.cjs"	
+@@ -0,0 +1,19 @@
++'use strict';
++// Product-only settings: reuse vendor native dropdown and verify explicit Apply
++// against backend readback. Never change vendor files or save on initialization.
++const methods = `nextProductRead(){if(this.nextVideoClosed)return;this.nextProductVisible=this.nextCaptureSettings?.channel==="Product";if(!this.nextProductVisible)return;this.nextProductBusy=!0;this.nextProductStatus="Loading capture displays...";this.nextProductChoices=[];this.nextProductLabels=["Select display"];this.nextProductIndex=0;this.nextProductDraft=0;this.nextProductEditable=!1;this.nextPrefsQuery("GetProductCaptureDisplays",{},raw=>{if(this.nextVideoClosed)return;try{this.nextProductApply(JSON.parse(raw))}catch(_){this.nextProductUnavailable()}},()=>this.nextProductUnavailable())}nextProductUnavailable(){if(this.nextVideoClosed)return;this.nextProductBusy=!1;this.nextProductEditable=!1;this.nextProductStatus="Product capture settings unavailable. Reopen Video capture."}nextProductIdentity(d){return !!d&&typeof d.monitorId==="string"&&d.monitorId.length>0&&d.monitorId.length<=256&&typeof d.luid==="string"&&/^[0-9a-fA-F]{16}$/.test(d.luid)&&[d.output,d.width,d.height,d.rotation].every(n=>Number.isSafeInteger(n)&&n>=0)&&d.width>0&&d.height>0&&d.rotation===1}nextProductEqual(a,b){return this.nextProductIdentity(a)&&this.nextProductIdentity(b)&&["monitorId","luid","output","width","height","rotation"].every(k=>a[k]===b[k])}nextProductApply(d){if(!d||d.productKnown!==!0||d.videoOnly!==!0||d.systemAudioSupported!==!1||d.microphoneSupported!==!1||typeof d.runtimeId!=="string"||!Number.isSafeInteger(d.configRevision)||d.configRevision<1||!Array.isArray(d.displays)||d.displays.length>64||!d.displays.every(x=>this.nextProductIdentity(x)))return this.nextProductUnavailable();this.nextProductData=d;this.nextProductChoices=d.displays;this.nextProductLabels=["Select display",...d.displays.map(x=>x.monitorId+" ("+x.width+" ├ù "+x.height+", output "+x.output+")")];const idx=d.displays.findIndex(x=>this.nextProductEqual(x,d.selectedDisplay));this.nextProductIndex=idx>=0?idx+1:0;this.nextProductDraft=this.nextProductIndex;this.nextProductEditable=d.editable===!0&&d.accessVerified===!0&&d.galleryConfigured===!0&&d.displays.length>0;this.nextProductBusy=!1;this.nextProductStatus=d.accessVerified!==!0?"Product access could not be verified. Sign in to an entitled account.":d.galleryConfigured!==!0?"Choose a writable location in Gallery settings first, then reopen Video capture.":!d.displays.length?"No compatible attached NVENC display is available.":d.ready===!0?"Video only (NVENC). Audio and microphone unavailable.":d.galleryBound===!0&&idx>=0?"Display configured. Capture readiness not yet verified; reopen to check.":"Select a display and Apply. Video only (NVENC). Audio unavailable."}nextProductSelect(idx){if(this.nextVideoClosed||this.nextProductBusy||!this.nextProductEditable||!Number.isSafeInteger(idx)||idx<0||idx>this.nextProductChoices.length)return;this.nextProductDraft=idx;this.nextProductIndex=idx}nextProductSave(){if(this.nextVideoClosed||this.nextProductBusy||!this.nextProductEditable||!Number.isSafeInteger(this.nextProductDraft)||this.nextProductDraft<1)return;const selected=this.nextProductChoices[this.nextProductDraft-1],current=this.nextProductData;if(!this.nextProductIdentity(selected)||!current)return;this.nextProductBusy=!0;this.nextProductStatus="Confirming display...";const verify=d=>d?.productKnown===!0&&d.runtimeId===current.runtimeId&&(d.configRevision===current.configRevision+1||d.configRevision===current.configRevision&&this.nextProductEqual(current.selectedDisplay,selected)&&current.galleryBound===!0)&&d.galleryBound===!0&&this.nextProductEqual(d.selectedDisplay,selected);const read=()=>this.nextPrefsQuery("GetProductCaptureDisplays",{},raw=>{if(this.nextVideoClosed)return;try{const d=JSON.parse(raw);if(!verify(d))return this.nextProductUnavailable();this.nextProductApply(d)}catch(_){this.nextProductUnavailable()}},()=>this.nextProductUnavailable());this.nextPrefsQuery("SetProductCaptureDisplay",{runtimeId:current.runtimeId,expectedConfigRevision:current.configRevision,display:selected},raw=>{if(this.nextVideoClosed)return;try{const d=JSON.parse(raw);if(!verify(d))return read();this.nextProductApply(d);if(d.ready!==!0)read()}catch(_){read()}},read)}`;
++function install(add){
++  add('Product capture native display selection row','function nextCaptureEngine(rn,Di){if(1&rn){i.j41(0,"div",59)(1,"div",60),i.EFF(2,"Engine"),i.k0s(),i.nrm(3,"nv-dropdown",61),i.k0s()}if(2&rn){const Te=i.XpG();i.R7$(3),i.Y8G("maxHeight",300)("selection",0)("input",Te.nextEngineOptions)("disabled",!0)}}',
++    'function nextProductDisplay(rn,Di){if(1&rn){const Te=i.RV6();i.j41(0,"div",59)(1,"div",60),i.EFF(2,"Capture display"),i.k0s(),i.j41(3,"nv-dropdown",64),i.bIt("selectionChanged",function(Rt){i.eBV(Te);return i.Njj(i.XpG(2).nextProductSelect(Rt))}),i.k0s(),i.j41(4,"button",65),i.bIt("click",function(){i.eBV(Te);return i.Njj(i.XpG(2).nextProductSave())}),i.EFF(5,"Apply"),i.k0s(),i.j41(6,"span",38),i.EFF(7),i.k0s()()}if(2&rn){const Te=i.XpG(2);i.R7$(3),i.Y8G("maxHeight",300)("selection",Te.nextProductIndex)("input",Te.nextProductLabels)("disabled",!Te.nextProductEditable||Te.nextProductBusy),i.R7$(),i.Y8G("disabled",!Te.nextProductEditable||Te.nextProductBusy||!(Te.nextProductDraft>0)),i.R7$(3),i.JRh(Te.nextProductStatus)}}function nextCaptureEngine(rn,Di){if(1&rn){i.j41(0,"div",59)(1,"div",60),i.EFF(2,"Engine"),i.k0s(),i.nrm(3,"nv-dropdown",61),i.DNE(4,nextProductDisplay,8,6,"div",6),i.k0s()}if(2&rn){const Te=i.XpG();i.R7$(3),i.Y8G("maxHeight",300)("selection",0)("input",Te.nextEngineOptions)("disabled",!0),i.R7$(),i.Y8G("ngIf",Te.nextProductVisible===!0)}}');
++  add('Product capture actual component node count','i.DNE(2,nextCaptureEngine,4,4,"div",6)','i.DNE(2,nextCaptureEngine,5,5,"div",6)');
++  add('Product dropdown and explicit apply metadata','["title","Output Scale",1,"rotary-side-padding",3,"selectionChanged","input","initialState","disabled"]],template:function(Jt,Rt)','["title","Output Scale",1,"rotary-side-padding",3,"selectionChanged","input","initialState","disabled"],[3,"maxHeight","selection","input","disabled","selectionChanged"],["type","button",1,"font-button1","font-color-primary",3,"disabled","click"]],template:function(Jt,Rt)');
++  // Product settings deliberately omit DEV sliders/cursor panel: product is video-only
++  // and does not expose writable numeric preferences or microphone support in this candidate.
++  add('Product hides DEV-only Video specs and cursor controls','i.Y8G("ngIf",Rt.showDTCapture),i.R7$(2),i.Y8G("ngIf",!Rt.gfeMode)','i.Y8G("ngIf",Rt.showDTCapture&&Rt.nextCaptureSettings?.channel!=="Product"),i.R7$(2),i.Y8G("ngIf",!Rt.gfeMode)');
++  add('Product hides DEV-only Video specs and fake slider defaults','i.Y8G("ngIf",Rt.showVideoSpecs))},dependencies:[n.YU,n.bT,a.$,rt.X,Pe.I,m.DJ,m.sA,m.G2,m.UI,Qe.PW,se.BC,se.vS,ie.An,Ve.P2,St.t,Se.tG,Be.D9,s(83486).T]','i.Y8G("ngIf",Rt.showVideoSpecs&&Rt.nextCaptureSettings?.channel!=="Product"))},dependencies:[n.YU,n.bT,a.$,rt.X,Pe.I,m.DJ,m.sA,m.G2,m.UI,Qe.PW,se.BC,se.vS,ie.An,Ve.P2,St.t,Se.tG,Be.D9,s(83486).T]');
++  add('Product queries only when actual owner reports Product lane','nextCaptureApply(d){this.nextCaptureSettings=d;','nextCaptureApply(d){this.nextCaptureSettings=d;if(d?.channel==="Product")this.nextProductRead();');
++  add('Product display controller methods','nextVideoChanged(kind,v){',methods+'nextVideoChanged(kind,v){');
++}
++// Separate export to test real UI callbacks independent of Angular boot.
++exports.methods=methods;
++exports.install=install;
+diff --git "a/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\empty-source-for-diff.txt" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\src\\tests\\native-product-display.test.cjs"
+index e69de29..fd4e384 100644
+--- "a/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\empty-source-for-diff.txt"
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Settings-079\\PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\src\\tests\\native-product-display.test.cjs"	
+@@ -0,0 +1,8 @@
++'use strict';
++const {test}=require('node:test');const assert=require('node:assert/strict');const {methods}=require('../Module/NativeUI/native-product-display.cjs');
++const display=n=>({monitorId:'Monitor '+n,luid:'00000000000000ff',output:n,width:1920,height:1080,rotation:1});
++const response=(overrides={})=>({productKnown:true,runtimeId:'P',configRevision:1,displays:[display(0),display(1)],selectedDisplay:null,galleryConfigured:true,galleryBound:false,accessVerified:true,displaySelectionRequired:true,videoOnly:true,systemAudioSupported:false,microphoneSupported:false,editable:true,ready:false,...overrides});
++function fixture(reply=response()){const calls=[];let current=reply;const U=Function('return class { '+methods+' }')();const u=new U;u.nextCaptureSettings={channel:'Product'};u.nextPrefsQuery=(method,p,done,fail)=>{calls.push({method,p});if(method==='GetProductCaptureDisplays')done(JSON.stringify(current));else if(method==='SetProductCaptureDisplay'){current=response({configRevision:2,selectedDisplay:p.display,galleryBound:true,displaySelectionRequired:false,ready:false});done(JSON.stringify(current));}};return {u,calls};}
++test('native widget requires explicit select and Apply; exact display, revision, no path; readback unavailable not claimed ready',()=>{const {u,calls}=fixture();u.nextProductRead();assert.equal(u.nextProductIndex,0);assert.equal(calls.length,1);u.nextProductSave();assert.equal(calls.length,1);u.nextProductSelect(2);assert.equal(calls.length,1);u.nextProductSave();assert.deepEqual(calls[1],{method:'SetProductCaptureDisplay',p:{runtimeId:'P',expectedConfigRevision:1,display:display(1)}});assert.equal(u.nextProductData.selectedDisplay.output,1);assert.equal(u.nextProductData.ready,false);assert.match(u.nextProductStatus,/readiness not yet verified/);});
++test('Gallery missing, malformed monitor data or unauthorized lanes cannot mutate',()=>{const a=fixture(response({galleryConfigured:false,editable:false}));a.u.nextProductRead();a.u.nextProductSelect(1);a.u.nextProductSave();assert.equal(a.calls.length,1);assert.match(a.u.nextProductStatus,/Gallery settings/);const b=fixture(response({displays:[{...display(0),luid:'bad'}]}));b.u.nextProductRead();b.u.nextProductSelect(1);b.u.nextProductSave();assert.equal(b.calls.length,1);const c=fixture();c.u.nextCaptureSettings={channel:'DEV'};c.u.nextProductRead();assert.equal(c.calls.length,0);});
++test('unverified signed Product access disables Apply',()=>{const a=fixture(response({accessVerified:false}));a.u.nextProductRead();a.u.nextProductSelect(1);a.u.nextProductSave();assert.equal(a.calls.length,1);assert.match(a.u.nextProductStatus,/access could not be verified/);});

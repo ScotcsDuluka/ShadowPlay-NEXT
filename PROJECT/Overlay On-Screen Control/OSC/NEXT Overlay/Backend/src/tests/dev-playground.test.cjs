@@ -290,5 +290,8 @@ test('real capture settings use owner IPC and unsupported writes cannot succeed 
  const call=(module,method,payload={})=>new Promise((resolve,reject)=>ctx.cefQuery({request:JSON.stringify({command:'QUERY_IPC_EXTENSION_MESSAGE',module,method,payload}),onSuccess:s=>resolve(JSON.parse(s)),onFailure:(c,m)=>reject(Error(m))}));
  assert.deepEqual(await call('Duluka','GetCaptureSettings'),expected);
  for(const method of ['SetRecordSettings','SetInstantReplaySettings','SetDesktopCaptureEnabled'])await assert.rejects(call('ShareServer',method,{enable:true}),/not configurable/);
- assert.deepEqual(calls.map(c=>c.method),['GetCaptureSettings']);
+ const payload={runtimeId:'R',expectedConfigRevision:2,outputFolder:'Test'};
+ assert.deepEqual(await call('Duluka','SetCaptureOutputFolder',payload),expected);
+ assert.deepEqual(calls.map(c=>c.method),['GetCaptureSettings','SetCaptureOutputFolder']);
+ assert.deepEqual(calls[1].payload,payload);
 });

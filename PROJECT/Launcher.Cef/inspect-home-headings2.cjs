@@ -1,0 +1,3 @@
+const fs=require('fs'),p=process.argv[2],s=fs.readFileSync(p+'/www/588.30ba9be69043751f.js','utf8'),loc=JSON.parse(fs.readFileSync(p+'/www/assets/i18n/en_US.json','utf8').replace(/^\uFEFF/,''));
+function walk(o,k=''){for(const [a,b] of Object.entries(o)){const n=k?k+'.'+a:a;if(typeof b==='object'&&b)walk(b,n);else if(typeof b==='string'&&/recently played|recently used|library|games and apps|nvidia apps/i.test(b)&&b.length<100)console.log(n,b)}}walk(loc);
+for(const k of ['this.sectionTitle','this.appsTitle','this.sectionItems','programs-section-title-row']){let i=-1,n=0;while((i=s.indexOf(k,i+1))>=0&&n++<5)console.log(k,s.slice(Math.max(0,i-90),i+250))}

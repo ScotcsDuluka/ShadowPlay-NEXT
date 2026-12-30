@@ -22,5 +22,19 @@ fn main() {
     if cfg!(feature = "nvenc") {
         build.file(native.join("nvidia/encoder.cpp"));
     }
+    if cfg!(feature = "qsv") {
+        for key in ["DULUKA_VPL_INCLUDE", "DULUKA_VPL_LIB"] {
+            println!("cargo:rerun-if-env-changed={key}");
+        }
+        let include = env::var_os("DULUKA_VPL_INCLUDE").expect("oneVPL api directory");
+        let lib = PathBuf::from(env::var_os("DULUKA_VPL_LIB").expect("oneVPL static lib directory"));
+        build.include(include).file(native.join("intel/encoder.cpp")).flag_if_supported("/EHsc");
+        println!("cargo:rerun-if-changed={}", lib.join("vpl.lib").display());
+        println!("cargo:rustc-link-search=native={}", lib.display());
+        println!("cargo:rustc-link-lib=static=vpl");
+        for lib in ["dxgi", "d3d11", "advapi32", "cfgmgr32", "ole32", "setupapi"] {
+            println!("cargo:rustc-link-lib={lib}");
+        }
+    }
     build.compile("duluka_nvenc");
 }

@@ -18,6 +18,7 @@ typedef struct {
 int32_t dl_nvenc_version(uint32_t max_api, uint32_t *api);
 typedef struct dl_encoder dl_encoder;
 int32_t dl_open(uint32_t abi, void *texture, uint64_t luid, dl_encoder **out);
+int32_t dl_open_configured(uint32_t abi, void *texture, uint64_t luid, uint32_t fps, uint32_t bitrate_mbps, dl_encoder **out);
 int32_t dl_encode(dl_encoder *e, uint64_t pts, uint8_t *dst, uint32_t capacity, uint32_t *length, uint64_t *timestamp);
 int32_t dl_close(dl_encoder **slot);
 /* Linked only by the mock-nvenc feature. No GPU resources are allocated. */

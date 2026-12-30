@@ -157,7 +157,7 @@ impl Journal {
                 || entry.job_id != name
                 || entry.owner.channel != owner.channel
                 || entry.owner.windows_session_id != owner.windows_session_id
-                || entry.config.validate().is_err()
+                || entry.config.validate_for_session(owner.channel=="DEV").is_err()
                 || entry
                     .session_id
                     .as_deref()
@@ -251,11 +251,15 @@ impl Journal {
                 && owner.channel == "TEST";
             if result.outcome == Outcome::Saved || interrupted {
                 let proof = &result.verification;
-                let desktop = result.source=="Desktop" && owner.channel=="TEST" && !interrupted
-                    && result.reason.as_deref()==Some("verified_desktop_test") && r.media_identity.is_some()
+                let manual = owner.channel=="DEV" && result.reason.as_deref()==Some("verified_dev_video")
+                    && r.config.microphone==r.config.desktop_test.as_ref().and_then(|p|p.video.as_ref()).is_some_and(|v|v.audio.mic_enabled) && proof.scene_hits.is_none()
+                    && r.config.desktop_test.as_ref().is_some_and(|p|p.recreate_after_frames.is_none());
+                let desktop = result.source=="Desktop" && !interrupted
+                    && (manual || (owner.channel=="TEST" && result.reason.as_deref()==Some("verified_desktop_test")))
+                    && r.media_identity.is_some()
                     && r.config.desktop_test.as_ref().is_some_and(|p|
                         p.valid() && result.outputs.first().and_then(|o|o.duration_ms)
-                        .is_some_and(|ms|ms>0 && ms<=p.duration_ms+250));
+                        .is_some_and(|ms|ms>0 && (manual || ms<=p.duration_ms+250)));
                 let synthetic = result.source=="Synthetic"
                     && (interrupted || result.reason.as_deref()==Some("verified_synthetic"));
                 if !(desktop||synthetic)
@@ -265,9 +269,9 @@ impl Journal {
                     || proof.expected_frames != proof.decoded_frames
                     || !proof
                         .expected_frames
-                        .is_some_and(|n| if desktop {(2..=duluka_control::MAX_DESKTOP_TEST_FRAMES).contains(&n)}else{n>0 && n<=duluka_control::FRAMES})
-                    || proof.audio_tracks != Some(0)
-                    || (desktop && !proof.scene_hits.is_some_and(|hits| hits.iter().all(|n|*n>0) && hits[0].checked_add(hits[1])==proof.decoded_frames))
+                        .is_some_and(|n| if desktop {n>=2 && (manual || n<=duluka_control::MAX_DESKTOP_TEST_FRAMES)}else{n>0 && n<=duluka_control::FRAMES})
+                    || proof.audio_tracks != Some(if manual {r.config.manual_audio_tracks()} else {0})
+                    || (desktop && !manual && !proof.scene_hits.is_some_and(|hits| hits.iter().all(|n|*n>0) && hits[0].checked_add(hits[1])==proof.decoded_frames))
                     || (synthetic && proof.scene_hits.is_some())
                     || result.outputs.len() != 1
                     || result.outputs[0].relative_path != format!("{}/recording.mp4", r.job_id)

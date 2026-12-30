@@ -1,5 +1,5 @@
-//! Owned P12 child. Only an explicitly opted-in TEST runtime can enable it.
-//! IPC is inherited stdin/stdout, one worker per job; no network, device capture or FFmpeg.
+//! One child per job on inherited stdin/stdout. Desktop acquisition requires
+//! an explicit TEST arm or a configured Build-DEV manual recording.
 use crate::{
     paths,
     session::{Action, Binding, RecordingState, Signal},
@@ -24,7 +24,7 @@ struct Active {
     dir: PathBuf,
     _folder: Vec<fs::File>,
     job_guard: Option<fs::File>,
-    deadline: Instant,
+    deadline: Option<Instant>,
 }
 impl Drop for Active {
     fn drop(&mut self) {
@@ -34,7 +34,38 @@ impl Drop for Active {
         let _ = self.child.wait();
     }
 }
+struct Standby {
+    child: Child,
+    ready: Receiver<(bool,std::process::ChildStdout)>,
+}
+impl Standby {
+    fn spawn(worker:&PathBuf, plan:&duluka_control::DesktopTestPlan, system:bool)->Option<Self>{
+        let mut child=launch(worker).arg("--dev-warm").arg(serde_json::to_string(plan).ok()?)
+            .env("DULUKA_DEV_MANUAL",if system {"system"} else {"video-only"}).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().ok()?;
+        let mut out=child.stdout.take()?;
+        let (tx,rx)=mpsc::channel();
+        thread::spawn(move||{
+            let ready=matches!(duluka_control::read::<Event>(&mut out),Ok(Event::Ready));
+            let _=tx.send((ready,out));
+        });
+        // Deliver the original pipe back once the worker acknowledges prewarming.
+        Some(Self{child,ready:rx})
+    }
+    fn shutdown(mut self){let _=self.child.kill();let _=self.child.wait();}
+    fn begin(mut self,job:&str,dir:&PathBuf)->Option<Child>{
+        if let Ok((true,out))=self.ready.try_recv(){
+            self.child.stdout=Some(out);
+            if let Some(input)=self.child.stdin.as_mut(){
+                if duluka_control::write(input,(job,dir)).is_ok(){return Some(self.child)}
+            }
+        }
+        let _=self.child.kill();
+        let _=self.child.wait();
+        None
+    }
+}
 pub struct Adapter {
+    standby: Option<Standby>,
     worker: PathBuf,
     active: Option<Active>,
     desktop_test: Option<duluka_control::DesktopTestPlan>,
@@ -51,6 +82,87 @@ fn wire(binding: &Binding) -> Option<WireBinding> {
     })
 }
 impl Adapter {
+    /// Compile-time opt-in for one manual synthetic recording in Build-DEV.
+    /// Never reuse installed settings, arm desktop capture or start recording here.
+    #[cfg(feature = "dev-synthetic-smoke")]
+    pub fn dev_smoke() -> Result<(Runtime, Self)> {
+        let exe = env::current_exe().map_err(|_| "identity_unavailable")?;
+        if !Self::dev_layout(&exe) {
+            return Err("dev_smoke_layout");
+        }
+        let root = std::path::PathBuf::from(
+            env::var_os("SHADOWPLAY_NEXT_DATA").ok_or("dev_smoke_data_required")?
+        );
+        paths::validate_absolute(&root)?;
+        // Create, never reuse, a private session tree before opening any config.
+        std::fs::create_dir(&root).map_err(|_| "dev_smoke_requires_new_directory")?;
+        let _guard = paths::pin_dir(&root)?;
+        let mut rt = Runtime::start()?;
+        let worker = exe.with_file_name("Duluka-Capture-Worker.exe");
+        if !paths::check_file(&worker)? {
+            return Err("worker_missing");
+        }
+        if !matches!(Self::one(launch(&worker).arg("--probe"))?, Event::Ready) {
+            return Err("worker_probe_failed");
+        }
+        rt.sessions().arm_dev_smoke()?;
+        Ok((rt, Self { standby:None, worker, active: None, desktop_test: None }))
+    }
+
+    #[cfg(feature = "dev-synthetic-smoke")]
+    fn dev_layout(exe: &std::path::Path) -> bool {
+        exe.is_absolute() && exe.ends_with("Build-DEV/NEXT Capture/NEXT Capture.exe")
+            && paths::channel(exe) == "DEV"
+    }
+
+    #[cfg(feature="dev-manual")]
+    pub fn installed_manual(rt: &mut Runtime) -> Result<Option<Self>> {
+        let exe = env::current_exe().map_err(|_| "identity_unavailable")?;
+        if !exe.ends_with("Build-DEV/NEXT Capture/NEXT Capture.exe")
+            || rt.status().channel != "DEV" || env::var_os("SHADOWPLAY_NEXT_DATA").is_some()
+            || rt.sessions().fault.is_some() || rt.config()!=Some(&crate::Config::default()) {
+            return Ok(None);
+        }
+        let target = exe.with_file_name("manual-display.json");
+        if !paths::check_file(&target)? {return Ok(None);}
+        use std::io::Read;
+        let mut bytes=Vec::new();
+        fs::File::open(target).and_then(|f|f.take(8193).read_to_end(&mut bytes)).map_err(|_|"display_unreadable")?;
+        if bytes.len()>8192{return Err("invalid_display")}
+        let mut plan:duluka_control::DesktopTestPlan=serde_json::from_slice(&bytes).map_err(|_|"invalid_display")?;
+        if !plan.valid() || plan.recreate_after_frames.is_some(){return Err("invalid_display")}
+        let owner_root=&rt.resources.as_ref().ok_or("runtime_unavailable")?.dirs.root;
+        plan.video=Some(crate::config::load_manual_video(owner_root)?.unwrap_or_default());
+        let worker=exe.with_file_name("Duluka-Capture-Manual.exe");
+        if !paths::check_file(&worker)? {return Err("worker_missing")}
+        let json=serde_json::to_string(&plan).map_err(|_|"invalid_display")?;
+        if !matches!(Self::one(launch(&worker).arg("--desktop-preflight").arg(json))?,Event::Ready) {
+            return Err("desktop_preflight_failed");
+        }
+        // Runtime-only selection. Keep persisted user settings untouched.
+        let audio_path=exe.with_file_name("manual-audio.json");
+        let system=if paths::check_file(&audio_path)? {
+            let mut data=Vec::new();
+            fs::File::open(audio_path).and_then(|f|f.take(1025).read_to_end(&mut data)).map_err(|_|"audio_unreadable")?;
+            if data.len()>1024{return Err("invalid_audio")}
+            #[derive(serde::Deserialize)]
+            #[serde(deny_unknown_fields,rename_all="camelCase")]
+            struct ManualAudio {system_audio:bool}
+            serde_json::from_slice::<ManualAudio>(&data).map_err(|_|"invalid_audio")?.system_audio
+        } else {false};
+        let encoder=crate::hardware::desktop_encoder(&plan.luid)?;
+        let config=crate::Config {config_revision:2,encoder:Some(encoder.into()),system_audio:system,microphone:plan.video.as_ref().is_some_and(|v|v.audio.mic_enabled),source:"Desktop".into(),
+            desktop_test:Some(plan.clone()),output_folder:"Desktop".into(),..Default::default()};
+        config.validate_for_session(true)?;
+        let dirs=&mut rt.resources.as_mut().ok_or("runtime_unavailable")?.dirs;
+        dirs.output_guard=Some(dirs.pin_output(&config.output_folder)?);
+        let sessions=rt.sessions();
+        sessions.config=Some(config);
+        sessions.manual_target=Some(plan.clone());
+        sessions.set_nvenc_ready(true);
+        Ok(Some(Self{standby:Standby::spawn(&worker,&plan,system),worker,active:None,desktop_test:Some(plan)}))
+    }
+
     pub fn enable(rt: &mut Runtime) -> Result<Self> {
         if rt.status().channel != "TEST" || env::var_os("SHADOWPLAY_NEXT_DATA").is_none() {
             return Err("synthetic_test_only");
@@ -72,6 +184,7 @@ impl Adapter {
             rt.sessions().set_nvenc_ready(true);
         }
         Ok(Self {
+            standby:None,
             worker,
             active: None,
             desktop_test: None,
@@ -92,13 +205,13 @@ impl Adapter {
             return Err("desktop_test_preflight_failed")
         }
         let mut config=rt.config().cloned().ok_or("config_invalid")?;
-        config.engine_id="duluka".into();config.encoder=Some("nvenc".into());
+        config.engine_id="duluka".into();config.encoder=Some(crate::hardware::desktop_encoder(&plan.luid)?.into());
         config.source="Desktop".into();config.profile="h264".into();
         config.system_audio=false;config.microphone=false;config.output_folder="DesktopTest".into();
         config.desktop_test=Some(plan.clone());
         rt.update_config(config)?;
         rt.sessions().arm_desktop(plan.clone())?;
-        Ok(Self{worker,active:None,desktop_test:Some(plan)})
+        Ok(Self{standby:None,worker,active:None,desktop_test:Some(plan)})
     }
 
     fn recover(
@@ -168,10 +281,13 @@ impl Adapter {
             None=>config.source=="Synthetic" && config.desktop_test.is_none(),
         };
         if !valid_source
-            || config.system_audio
-            || config.microphone
+            || (config.system_audio && !rt.sessions().manual_video())
+            || (config.microphone && !rt.sessions().manual_video())
             || config.engine_id != "duluka"
-            || config.encoder.as_deref() != Some("nvenc")
+            || config.encoder.as_deref() != Some(match desktop {
+                Some(plan) => crate::hardware::desktop_encoder(&plan.luid)?,
+                None => "nvenc",
+            })
         {
             return Err("unsupported_plan");
         }
@@ -182,16 +298,25 @@ impl Adapter {
         let mut command=launch(&self.worker);
         if let Some(plan)=desktop {
             let json=serde_json::to_string(plan).map_err(|_|"invalid_desktop_plan")?;
-            command.args(["--desktop-test-job",&binding.job_id]).arg(&dir).arg(json)
-                .env("DULUKA_DESKTOP_TEST_SCOPE","cleared-video-only");
+            if rt.sessions().manual_video() {
+                command.args(["--dev-manual-job",&binding.job_id]).arg(&dir).arg(json)
+                    .env("DULUKA_DEV_MANUAL",if config.system_audio {"system"}else{"video-only"});
+            } else {
+                command.args(["--desktop-test-job",&binding.job_id]).arg(&dir).arg(json)
+                    .env("DULUKA_DESKTOP_TEST_SCOPE","cleared-video-only");
+            }
         }else{
             command.args(["--synthetic-job",&binding.job_id]).arg(&dir);
         }
-        let mut child = command
+        let warmed = self.standby.take().and_then(|s|s.begin(&binding.job_id,&dir));
+        let mut child = match warmed {
+            Some(child)=>child,
+            None=>command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
-            .map_err(|_| "worker_start_failed")?;
+            .map_err(|_| "worker_start_failed")?,
+        };
         let mut output = child.stdout.take().expect("piped stdout");
         let input = child.stdin.take().expect("piped stdin");
         let (tx, events) = mpsc::sync_channel(16);
@@ -210,11 +335,13 @@ impl Adapter {
             dir,
             _folder: folder,
             job_guard: None,
-            deadline: Instant::now() + Duration::from_secs(20),
+            deadline: Some(Instant::now() + Duration::from_secs(20)),
         });
         Ok(())
     }
     pub fn tick(&mut self, rt: &mut Runtime) -> Result<()> {
+        #[cfg(feature = "dev-synthetic-smoke")]
+        rt.sessions().expire_dev_smoke();
         // Pull worker events before dispatching Stop/preparing a new job.
         let mut terminal = false;
         if let Some(active) = self.active.as_mut() {
@@ -245,8 +372,8 @@ impl Adapter {
                 }
                 Err(TryRecvError::Empty) => {}
             }
-            if !terminal && Instant::now() >= active.deadline {
-                // Only terminate the owned synthetic child, preserve its staging file.
+            if !terminal && active.deadline.is_some_and(|d| Instant::now() >= d) {
+                // A manual recording has no wall-clock deadline while running.
                 rt.sessions()
                     .adapter_terminal(&active.binding, false, "worker_timeout")?;
                 rt.sessions().set_nvenc_ready(false);
@@ -262,6 +389,19 @@ impl Adapter {
                 }
             }
             self.active = None;
+            if rt.sessions().manual_video() {
+                self.standby=self.desktop_test.as_ref().and_then(|p|Standby::spawn(&self.worker,p,rt.config().is_some_and(|c|c.system_audio)));
+            }
+        }
+        // Rewarm only the owned standby, never the active recording. A setting change is
+        // serialized by the owner and the frozen job plan is used for the next Start.
+        if self.active.is_none() && rt.sessions().manual_video(){
+            let next=rt.config().and_then(|c|c.desktop_test.clone());
+            if next!=self.desktop_test {
+                if let Some(old)=self.standby.take(){old.shutdown();}
+                self.desktop_test=next;
+                self.standby=self.desktop_test.as_ref().and_then(|p|Standby::spawn(&self.worker,p,rt.config().is_some_and(|c|c.system_audio)));
+            }
         }
         if let Some(action) = rt.sessions().poll()? {
             match action {
@@ -279,6 +419,9 @@ impl Adapter {
                     {
                         // A Stop before Bound will be reissued by bind_session.
                         if let Some(key) = wire(&binding) {
+                            if rt.sessions().manual_video() {
+                                active.deadline = Some(Instant::now() + Duration::from_secs(20));
+                            }
                             if duluka_control::write(
                                 &mut active.input,
                                 Control::Stop { binding: key },
@@ -313,6 +456,9 @@ impl Adapter {
             }
             Event::Progress { binding, frames: 1 } if matches(&binding) => {
                 a.job_guard = Some(paths::pin_dir(&a.dir)?);
+                if rt.sessions().manual_video() && rt.status().recording_state != RecordingState::Stopping {
+                    a.deadline = None;
+                }
                 if rt.status().recording_state != RecordingState::Stopping {
                     rt.sessions().observe(&a.binding, Signal::Progress)?;
                 }
@@ -325,6 +471,10 @@ impl Adapter {
             }
             Event::Finalized { binding } if matches(&binding) => {
                 rt.sessions().observe(&a.binding, Signal::ConfirmedEnded)?;
+                if rt.sessions().manual_video() {
+                    let elapsed = rt.status().active_job.and_then(|j|j.elapsed_ms).unwrap_or(0);
+                    a.deadline = Instant::now().checked_add(Duration::from_millis(elapsed.saturating_add(35_000)));
+                }
             }
             Event::Verified {
                 binding,
@@ -393,6 +543,11 @@ impl Adapter {
             }
         }
         Ok(false)
+    }
+    pub fn retire_idle(&mut self)->bool{
+        if self.active.is_some(){return false}
+        if let Some(standby)=self.standby.take(){standby.shutdown()}
+        true
     }
     pub fn busy(&self) -> bool {
         self.active.is_some()

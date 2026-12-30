@@ -23,6 +23,12 @@ struct Job {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct IdleShutdown {
+    runtime_id:String,
+    expected_revision:u64,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct GalleryJob {
     runtime_id: String,
     job_id: String,
@@ -71,17 +77,28 @@ fn dispatch(rt: &mut Runtime, r: &Envelope) -> Result<(&'static str, Value)> {
                     }
                     "GetConfig" => json!(rt.config().ok_or("config_invalid")?),
                     "GetCapabilities" => {
-                        let state = rt.sessions().adapter_state("duluka", Some("nvenc"));
+                        let encoder = s.encoder.as_deref().filter(|e|matches!(*e,"nvenc"|"qsv")).unwrap_or("nvenc");
+                        let state = rt.sessions().adapter_state("duluka", Some(encoder));
                         let ready = state == crate::session::EngineState::Ready;
                         let source=rt.config().map(|c|c.source.clone()).unwrap_or_default();
-                        json!({"selectedEngineId":s.engine_id,"selectedEncoder":s.encoder,"productionOutput":rt.production_output_status(),
-                        "engines":[{"engineId":"duluka","encoders":["nvenc"],"profiles":["h264"],"engineState":state,"features":if ready {vec!["ManualRecording"]}else{vec![]},"source":source,"reason":(!ready).then_some("engine_unavailable")},
+                        #[cfg(feature="dev-manual")]
+                        let microphones=if rt.sessions().manual_video(){duluka_control::capture_endpoints_json()}else{Value::Null};
+                        #[cfg(not(feature="dev-manual"))]
+                        let microphones=Value::Null;
+                        json!({"selectedEngineId":s.engine_id,"selectedEncoder":s.encoder,"productionOutput":rt.production_output_status(),"micEndpoints":microphones,
+                        "engines":[{"engineId":"duluka","encoders":[encoder],"profiles":["h264"],"engineState":state,"features":if ready {vec!["ManualRecording"]}else{vec![]},"source":source,"reason":(!ready).then_some("engine_unavailable")},
                         {"engineId":"ffmpeg","legacy":true,"engineState":"Unavailable","features":[],"reason":"engine_unavailable"}]})
+                    }
+                    _ if rt.sessions().manual_video() => {
+                        let mut value = json!(s);
+                        value["devManualVideo"] = json!(true);
+                        value
                     }
                     _ => json!(s),
                 },
             ))
         }
+        "ShutdownIdle" => {let a=body::<IdleShutdown>(r)?;rt.request_idle_shutdown(&a.runtime_id,a.expected_revision)?;Ok(("Ok",json!(rt.status())))},
         "PreviewPlan" => Ok(("Ok", rt.preview(body(r)?)?)),
         "UpdateConfig" => {
             let u = body::<Update>(r)?;

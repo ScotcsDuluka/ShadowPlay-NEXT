@@ -2,7 +2,7 @@
 //! One video packet lookahead derives duration from the next PTS; it never
 //! invents new captured frames or resets the shared audio clock.
 use crate::{Error, Expected, Mux, Plan, Result, require};
-use duluka_audio::{Block, RATE, Track};
+use duluka_audio::{Block, MixSettings, RATE, StereoMixer, Track, apply_gain};
 use duluka_session::ticks;
 use std::{collections::VecDeque, path::PathBuf};
 
@@ -30,6 +30,9 @@ pub struct TimedResult {
 pub struct TimedMux {
     dir: PathBuf,
     plan: Plan,
+    source_plan: Plan,
+    mix_settings: Option<MixSettings>,
+    mixer: Option<StereoMixer>,
     reserve: u64,
     mux: Option<Mux>,
     pending: Option<TimedPacket>,
@@ -39,6 +42,9 @@ pub struct TimedMux {
     last_audio: [u64; 2],
     timing: TimingEvidence,
     failed: bool,
+    manual_video: bool,
+    fps:u32,
+    bitrate:u32,
 }
 fn duration(pts: u64, next: u64) -> Result<u64> {
     let d = next
@@ -111,6 +117,9 @@ impl TimedMux {
         Ok(Self {
             dir,
             plan,
+            source_plan:plan,
+            mix_settings:None,
+            mixer:None,
             reserve,
             mux: None,
             pending: None,
@@ -120,7 +129,43 @@ impl TimedMux {
             last_audio: [0; 2],
             timing: TimingEvidence::default(),
             failed: false,
+            manual_video: false,
+            fps:30,
+            bitrate:2_000_000,
         })
+    }
+    /// DXGI may report no changes for a stationary desktop. Use the next
+    /// actual timestamp, without generating duplicate packets or frame counts.
+    pub fn manual_desktop(dir: PathBuf, plan: Plan, reserve: u64) -> Result<Self> {
+        require(!plan.mic, "manual microphone disabled")?;
+        let mut mux = Self::new(dir, plan, reserve)?;
+        mux.manual_video = true;
+        Ok(mux)
+    }
+    pub fn manual_desktop_configured(dir:PathBuf,plan:Plan,reserve:u64,fps:u32,bitrate_mbps:u32)->Result<Self>{
+        require((30..=120).contains(&fps)&&(1..=120).contains(&bitrate_mbps),"video settings")?;
+        let mut mux=Self::manual_desktop(dir,plan,reserve)?;
+        mux.fps=fps; mux.bitrate=bitrate_mbps*1_000_000;
+        Ok(mux)
+    }
+    /// Actual enabled source lanes are immutable for this session. Single-mode
+    /// combination changes only the mux output layout, not the audio devices.
+    pub fn manual_desktop_audio_configured(dir:PathBuf,source_plan:Plan,reserve:u64,fps:u32,bitrate_mbps:u32,settings:MixSettings)->Result<Self>{
+        require((30..=120).contains(&fps)&&(1..=120).contains(&bitrate_mbps),"video settings")?;
+        require(settings.valid(),"audio settings")?;
+        let combine=source_plan.system&&source_plan.mic&&!settings.separate;
+        let plan=Plan{mic:source_plan.mic&&!combine,..source_plan};
+        let mut mux=Self::new(dir,plan,reserve)?;
+        mux.source_plan=source_plan;
+        mux.manual_video=true;
+        mux.fps=fps; mux.bitrate=bitrate_mbps*1_000_000;
+        mux.mix_settings=Some(settings);
+        if combine {mux.mixer=Some(StereoMixer::new(settings).map_err(|_|Error::Invalid("audio mix settings"))?);}
+        Ok(mux)
+    }
+    fn sample_duration(&self, pts:u64, next:u64) -> Result<u64> {
+        if !self.manual_video {return duration(pts,next)}
+        next.checked_sub(pts).filter(|d| *d>0).ok_or(Error::Invalid("video timestamp order"))
     }
     fn guard(&self) -> Result<()> {
         require(!self.failed, "timeline failed")
@@ -134,7 +179,7 @@ impl TimedMux {
     fn push_video_inner(&mut self, packet: TimedPacket) -> Result<()> {
         require(!packet.bytes.is_empty(), "empty video")?;
         if let Some(previous) = self.pending.take() {
-            let d = duration(previous.pts, packet.pts)?;
+            let d = self.sample_duration(previous.pts, packet.pts)?;
             self.submit(previous, d)?;
         } else {
             require(packet.pts <= duluka_session::SECOND, "first video too late")?;
@@ -153,14 +198,9 @@ impl TimedMux {
         if let Some(mux) = self.mux.as_mut() {
             mux.video(&packet.bytes, pts, d)?;
         } else {
-            self.mux = Some(Mux::start(
-                &self.dir,
-                self.plan,
-                &packet.bytes,
-                pts,
-                d,
-                self.reserve,
-            )?);
+            let mut mux=Mux::prepare(&self.dir,self.plan,&packet.bytes,self.reserve,self.manual_video&&(self.plan.system||self.plan.mic),self.fps,self.bitrate)?;
+            mux.video(&packet.bytes,pts,d)?;
+            self.mux=Some(mux);
         }
         self.timing.submitted_frames += 1;
         self.timing.video_end_100ns = pts.checked_add(d).ok_or(Error::Invalid("video end"))?;
@@ -173,7 +213,18 @@ impl TimedMux {
         self.failed = result.is_err();
         result
     }
-    fn push_audio_inner(&mut self, block: Block) -> Result<()> {
+    fn push_audio_inner(&mut self,mut block:Block)->Result<()> {
+        require(if block.track==Track::System {self.source_plan.system}else{self.source_plan.mic},"disabled source audio")?;
+        if let Some(mixer)=self.mixer.as_mut(){
+            let mixed=mixer.push(block).map_err(|_|Error::Invalid("audio mix timeline"))?;
+            for b in mixed {self.queue_audio(b)?;}
+        }else{
+            if let Some(settings)=self.mix_settings {apply_gain(&mut block,settings).map_err(|_|Error::Invalid("audio gain"))?;}
+            self.queue_audio(block)?;
+        }
+        Ok(())
+    }
+    fn queue_audio(&mut self, block: Block) -> Result<()> {
         let i = block.track as usize;
         require(
             if i == 0 {
@@ -196,6 +247,14 @@ impl TimedMux {
         self.drain(false)
     }
     fn drain(&mut self, finalizing: bool) -> Result<()> {
+        // An unchanged desktop can hold one packet for many seconds.
+        // Open the writer from its header, without fabricating a video frame.
+        if self.manual_video && (self.plan.system || self.plan.mic) && self.mux.is_none()
+            && self.samples_queued.iter().any(|n|*n>=RATE as usize) {
+            if let Some(first) = self.pending.as_ref() {
+                self.mux = Some(Mux::prepare(&self.dir,self.plan,&first.bytes,self.reserve,true,self.fps,self.bitrate)?);
+            }
+        }
         let Some(mux) = self.mux.as_mut() else {
             return Ok(());
         };
@@ -203,6 +262,15 @@ impl TimedMux {
         let horizon = origin
             .checked_add(self.timing.video_end_100ns)
             .ok_or(Error::Invalid("horizon"))?;
+        // In manual mode the session clock continues across DXGI idle periods.
+        // Retain the last 100 ms for sample-aligned trimming on Stop.
+        let horizon = if self.manual_video && !finalizing {
+            // Advance only with the common enabled-track watermark. Preserve
+            // a 100ms tail for Stop clipping; no mux-ahead of an absent lane.
+            let watermark=[(self.plan.system,self.last_audio[0]),(self.plan.mic,self.last_audio[1])]
+                .into_iter().filter_map(|(enabled,end)|enabled.then_some(end)).min().unwrap_or(0);
+            horizon.max(watermark.saturating_sub(1_000_000))
+        } else {horizon};
         for i in 0..2 {
             while self.queued[i]
                 .front()
@@ -243,8 +311,12 @@ impl TimedMux {
     }
     pub fn finish(mut self, end_100ns: u64, markers: bool) -> Result<TimedResult> {
         self.guard()?;
+        if let Some(mixer)=self.mixer.as_mut(){
+            let tail=mixer.finish().map_err(|_|Error::Invalid("audio mix final tail"))?;
+            for b in tail {self.queue_audio(b)?;}
+        }
         let last = self.pending.take().ok_or(Error::Invalid("no video"))?;
-        let d = duration(last.pts, end_100ns)?;
+        let d = self.sample_duration(last.pts, end_100ns)?;
         self.submit(last, d)?;
         self.drain(true)?;
         let stage = self.mux.take().ok_or(Error::Invalid("mux"))?.finalize()?;
@@ -269,6 +341,12 @@ mod tests {
         assert!(duration(100, 100).is_err());
         assert!(duration(100, 99).is_err());
         assert!(duration(0, MAX_HOLD + 1).is_err());
+        let manual = TimedMux::manual_desktop(PathBuf::new(), Plan {
+            width:640,height:360,system:false,mic:false
+        },0).unwrap();
+        assert_eq!(manual.sample_duration(100,600_000_100).unwrap(),600_000_000);
+        assert!(manual.sample_duration(100,100).is_err());
+        assert!(manual.sample_duration(100,99).is_err());
     }
     #[test]
     fn trim_is_sample_aligned_and_disabled_tracks_fail() {

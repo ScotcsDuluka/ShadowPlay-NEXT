@@ -73,6 +73,9 @@ pub struct SessionManager {
     pub(crate) fault: Option<&'static str>,
     pub(crate) revision: u64,
     nvenc_state: EngineState,
+    #[cfg(feature = "dev-synthetic-smoke")]
+    dev_smoke_until: Option<u64>,
+    pub(crate) manual_target: Option<duluka_control::DesktopTestPlan>,
     desktop_arm: Option<(duluka_control::DesktopTestPlan,u64)>,
     active: Option<Live>,
     history: VecDeque<Entry>,
@@ -103,6 +106,9 @@ impl SessionManager {
             fault,
             revision: 1,
             nvenc_state: EngineState::Unavailable,
+            #[cfg(feature = "dev-synthetic-smoke")]
+            dev_smoke_until: None,
+            manual_target: None,
             desktop_arm: None,
             active: None,
             history: VecDeque::new(),
@@ -132,10 +138,44 @@ impl SessionManager {
             .collect();
         Ok(())
     }
+    #[cfg(feature = "dev-synthetic-smoke")]
+    pub(crate) fn arm_dev_smoke(&mut self) -> Result<()> {
+        if self.owner.channel != "DEV" || self.dev_smoke_until.is_some()
+            || self.active.is_some() || self.fault.is_some() || self.pending.is_some()
+            || !self.history.is_empty() || self.config.as_ref() != Some(&Config::default())
+        {
+            return Err("dev_smoke_not_armable");
+        }
+        self.dev_smoke_until = Some(self.clock.now().ms.saturating_add(60_000));
+        self.set_nvenc_ready(true);
+        Ok(())
+    }
+
+    #[cfg(feature = "dev-synthetic-smoke")]
+    pub(crate) fn dev_smoke(&self) -> bool {
+        self.dev_smoke_until.is_some()
+    }
+
+    #[cfg(feature = "dev-synthetic-smoke")]
+    pub(crate) fn expire_dev_smoke(&mut self) {
+        if self.dev_smoke_until.is_some_and(|until| until != 0 && self.clock.now().ms >= until) {
+            self.dev_smoke_until = Some(0);
+            self.set_nvenc_ready(false);
+        }
+    }
+
     pub(crate) fn adapter_state(&self, engine: &str, encoder: Option<&str>) -> EngineState {
+        #[cfg(feature = "dev-synthetic-smoke")]
+        if self.dev_smoke_until.is_some_and(|until| self.clock.now().ms >= until) {
+            return EngineState::Unavailable;
+        }
         match (engine, encoder) {
-            ("duluka", Some("nvenc")) => {
+            ("duluka", Some("nvenc" | "qsv")) => {
+                if self.config.as_ref().and_then(|c| c.encoder.as_deref()) != encoder {
+                    return EngineState::Unavailable;
+                }
                 if self.config.as_ref().is_some_and(|c|c.source=="Desktop") {
+                    if self.manual_video() {return self.nvenc_state;}
                     if self.owner.channel=="TEST" && self.desktop_arm.as_ref().is_some_and(|(p,until)|
                         self.clock.now().ms<*until && self.config.as_ref().and_then(|c|c.desktop_test.as_ref())==Some(p)) {
                         EngineState::Ready
@@ -144,6 +184,13 @@ impl SessionManager {
             },
             _ => EngineState::Unavailable,
         }
+    }
+
+    pub(crate) fn manual_video(&self) -> bool {
+        cfg!(feature="dev-manual") && self.owner.channel=="DEV"
+            && self.manual_target.as_ref().is_some_and(|target| self.config.as_ref().is_some_and(|c|
+                c.source=="Desktop" && c.desktop_test.as_ref()==Some(target)
+                && c.microphone==target.video.as_ref().is_some_and(|v|v.audio.mic_enabled) && target.recreate_after_frames.is_none()))
     }
 
     pub(crate) fn desktop_armed(&self)->bool {
@@ -390,7 +437,7 @@ impl SessionManager {
         if start.expected_config_revision != config.config_revision {
             return Err("config_conflict");
         }
-        config.validate()?;
+        config.validate_for_session(self.manual_video())?;
         if self.adapter_state(&config.engine_id, config.encoder.as_deref()) != EngineState::Ready {
             return Err("engine_unavailable");
         }
@@ -415,6 +462,10 @@ impl SessionManager {
         // Each explicit privacy clearance is consumed by exactly one accepted job.
         // Replayed request receipts never arm another live acquisition.
         if desktop { self.desktop_arm.take(); }
+        #[cfg(feature = "dev-synthetic-smoke")]
+        if self.dev_smoke() {
+            self.dev_smoke_until = Some(0);
+        }
         Ok(Reply::Accepted { job_id })
     }
 

@@ -1,0 +1,5 @@
+const fs=require('fs'),p=process.argv[2];let s=fs.readFileSync(p,'utf8');
+const marker="raw=raw.replace('t.bMT(7,11,\"common.library\")','t.bMT(7,11,\"nextLauncher.gameProfile\")');";
+if(!s.includes(marker))throw Error('Native Home marker missing');
+const extra="const start=raw.indexOf('function Se(n,o)'),end=raw.indexOf('function Ie(n,o)',start);if(start<0||end<start)throw Error('Native controls not found');raw=raw.slice(0,start)+'function Se(n,o){if(1&n){const ctx=t.RV6();t.j41(0,\"div\",21)(1,\"div\")(2,\"button\",24);t.bIt(\"click\",function(){t.eBV(ctx);const tile=t.XpG(2);return t.Njj(tile.goToGraphicsSettings())});t.EFF(3);t.k0s()();t.j41(4,\"div\");t.DNE(5,ye,6,7,\"button\",23);t.k0s()()}if(2&n){const e=t.XpG(2),label=document.documentElement.lang.toLowerCase().startsWith(\"th\")?\"ตั้งค่า\":\"Settings\";t.R7$(2);t.BMQ(\"aria-label\",label);t.R7$();t.JRh(label);t.R7$(2);t.Y8G(\"ngIf\",e.hovered&&!(null!=e.tile.type&&e.tile.type.isManualAddition))}}'+raw.slice(end);raw=raw.replace('t.DNE(1,Se,5,2,\"div\",20)','t.DNE(1,Se,6,3,\"div\",20)');";
+s=s.replace(marker,marker+extra);fs.writeFileSync(p,s,'utf8');

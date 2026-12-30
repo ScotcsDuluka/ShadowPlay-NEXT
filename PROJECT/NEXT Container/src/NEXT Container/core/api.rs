@@ -52,25 +52,54 @@ pub(super) type EventPublisher = Arc<dyn Fn(Value) -> io::Result<()> + Send + Sy
 pub(super) fn start_gpu_notifier(log: Log) -> io::Result<impl Drop> {
     gpu_foreground::GpuForegroundWatcher::start(log, Arc::new(publish_overlay_events))
 }
+// Sleep until a connection arrives, retaining a bounded shutdown check.
+#[cfg(windows)]
+fn wait_for_request(listener:&TcpListener) {
+    use std::os::windows::io::AsRawSocket;
+    #[repr(C)]
+    struct PollFd { fd:usize, events:i16, revents:i16 }
+    #[link(name="ws2_32")]
+    extern "system" { fn WSAPoll(fds:*mut PollFd,count:u32,timeout:i32)->i32; }
+    const POLLRDNORM:i16=0x0100;
+    let mut fd=PollFd{fd:listener.as_raw_socket() as usize,events:POLLRDNORM,revents:0};
+    // The listener outlives the call and fd holds exactly one WSAPOLLFD.
+    if unsafe { WSAPoll(&mut fd,1,200) } < 0 {
+        thread::park_timeout(Duration::from_millis(5));
+    }
+}
+#[cfg(not(windows))]
+fn wait_for_request(_: &TcpListener) {thread::park_timeout(Duration::from_millis(5));}
+
 pub(super) struct ControlApi {
     stop: Arc<AtomicBool>,
     worker: Option<thread::JoinHandle<()>>,
     _obs: Arc<obs::ObsRuntime>,
     _capture_watch: Option<capture_gateway::Watch>,
+    _account_pipe: Option<account_runtime::account_privileged_pipe::AccountPipe>,
+    account:Arc<account_runtime::AccountRuntime>,
 }
 impl ControlApi {
     // The per-user process serves it: the GPU preference registry, file dialogs
     // and the running games all belong to the desktop user, never to LocalService.
-    pub(super) fn start(
+    #[cfg(test)]
+    pub(super) fn start(listener:TcpListener,log:Log,publish:EventPublisher,obs_config_path:PathBuf)->io::Result<Self>{
+        Self::start_gated(listener,log,publish,obs_config_path,super::build_gate::Permit::test_open())
+    }
+    pub(super) fn start_gated(
         listener: TcpListener,
         log: Log,
         publish: EventPublisher,
         obs_config_path: PathBuf,
+        permit:super::build_gate::Permit,
     ) -> io::Result<Self> {
         listener.set_nonblocking(true)?;
         ontology::initialize(obs_config_path.parent().unwrap_or(std::path::Path::new(".")).join("NEXT-ApplicationOntology.cache.json"));
         let account = Arc::new(account_runtime::AccountRuntime::start(obs_config_path.parent().unwrap_or(std::path::Path::new(".")).to_path_buf()));
-        let obs = obs::ObsRuntime::start(obs_config_path, log.clone(), publish.clone())?;
+        let account_pipe=account_runtime::account_privileged_pipe::AccountPipe::start(account.clone()).ok();
+        let gated=permit.clone();
+        let publish:EventPublisher=Arc::new(move|event|if gated.allowed(){publish(event)}else{Ok(())});
+        let obs = obs::ObsRuntime::start_gated(obs_config_path, log.clone(), publish.clone(),permit.clone())?;
+        let owner_account=account.clone();
         let stop = Arc::new(AtomicBool::new(false));
         let clients = Arc::new(AtomicUsize::new(0));
         let mods = Arc::new(AtomicBool::new(true));
@@ -95,13 +124,14 @@ impl ControlApi {
                                 worker_obs.clone(),
                                 account.clone(),
                             );
+                            let permit=permit.clone();
                             // The release profile aborts on a panic, so nothing below
                             // may panic on request data; the guard serves test builds.
                             let _ = thread::Builder::new()
                                 .name("spn-control-api-request".into())
                                 .spawn(move || {
                                     match catch_unwind(AssertUnwindSafe(|| {
-                                        serve(stream, &mods, &publish, &log, &obs, &account)
+                                        serve(stream, &mods, &publish, &log, &obs, &account,&permit)
                                     })) {
                                         Ok(Ok(())) => {}
                                         Ok(Err(message)) => log(message),
@@ -111,7 +141,7 @@ impl ControlApi {
                                 });
                         }
                         Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                            thread::park_timeout(Duration::from_millis(200));
+                            wait_for_request(&listener);
                         }
                         Err(_) => break,
                     }
@@ -122,7 +152,61 @@ impl ControlApi {
             worker: Some(worker),
             _obs: obs,
             _capture_watch: capture_watch,
+            _account_pipe: account_pipe,
+            account:owner_account,
         })
+    }
+    pub(super) fn start_build_watch(&self,root:PathBuf,permit:super::build_gate::Permit)->io::Result<()>{
+        if permit.dev(){return Ok(())}
+        let account=self.account.clone();let stop=self.stop.clone();let root_poll=root.clone();let poll_permit=permit.clone();
+        let poll_account=account.clone();let poll_stop=stop.clone();
+        // Lease acquisition can block on HTTPS; independent SCM polling
+        // never extends the permit while the network worker is blocked.
+        thread::Builder::new().name("next-build-status".into()).spawn(move||{
+            while !poll_stop.load(Ordering::Acquire){
+                if !poll_account.build_signed_in(){
+                    poll_permit.observe(None);
+                    let _=super::control_pipe::build_request(&root_poll,&json!({"v":1,"command":"build.deny"}));
+                }else{
+                    let status=super::control_pipe::build_request(&root_poll,&json!({"v":1,"command":"build.status"})).ok();
+                    if status.as_ref().and_then(|s|s["accountId"].as_str()).is_some_and(|id|poll_account.build_account_id().as_deref()==Some(id)){poll_permit.observe(status.as_ref());}else{poll_permit.observe(None);if status.as_ref().is_some_and(|s|s["allowed"]==true){let _=super::control_pipe::build_request(&root_poll,&json!({"v":1,"command":"build.deny"}));}}
+                }
+                thread::sleep(Duration::from_millis(750));
+            }
+            poll_permit.observe(None);
+        })?;
+        thread::Builder::new().name("next-build-lease".into()).spawn(move||{
+            use std::time::Instant;
+            let mut renew=Instant::now();let mut had_lease=false;
+            let request=|v:Value|super::control_pipe::build_request(&root,&v).ok();
+            while !stop.load(Ordering::Acquire){
+                if !account.build_signed_in(){
+                    permit.observe(None);
+                    if had_lease{let _=request(json!({"v":1,"command":"build.deny"}));had_lease=false;}
+                    renew=Instant::now();
+                }else{
+                    if Instant::now()>=renew{
+                        let challenge=request(json!({"v":1,"command":"build.challenge"}))
+                           .filter(|v|v["v"]==1&&v["ok"]==true)
+                           .and_then(|v|v.get("challenge").cloned());
+                        let proof=challenge.as_ref().and_then(|v|account.build_lease(v));
+                        let granted=proof.filter(|_|account.build_signed_in())
+                           .and_then(|p|request(json!({"v":1,"command":"build.prove","proof":p})))
+                           .is_some_and(|v|v["v"]==1&&v["ok"]==true&&v["allowed"]==true);
+                        if !granted{
+                            permit.observe(None);
+                            let _=request(json!({"v":1,"command":"build.deny"}));
+                        }
+                        had_lease=granted;
+                        renew=Instant::now()+Duration::from_secs(if granted{15}else{5});
+                    }
+
+                }
+                thread::sleep(Duration::from_millis(750));
+            }
+            permit.observe(None);let _=request(json!({"v":1,"command":"build.deny"}));
+        })?;
+        Ok(())
     }
 }
 impl Drop for ControlApi {
@@ -476,6 +560,7 @@ fn serve(
     log: &Log,
     obs: &obs::ObsRuntime,
     account: &account_runtime::AccountRuntime,
+    permit:&super::build_gate::Permit,
 ) -> Result<(), String> {
     let _ = (
         stream.set_nodelay(true),
@@ -492,6 +577,8 @@ fn serve(
     };
     let (status, body) = match validate(&request.method, &request) {
         Err((status, message)) => (status, json!({ "error": message })),
+        Ok(()) if !permit.allowed()&&!request.path.starts_with("/v1/account/")&&request.path!="/v1/status"&&!super::build_gate::drain_request(&request.method,&request.path,&request.body)=>(403,json!({"ok":false,"error":"build_access_denied"})),
+        Ok(()) if !permit.allowed()&&request.path=="/v1/status"=>(200,json!({"ok":true,"testMode":false,"obsEnabled":false,"obs":obs_status(),"buildAuthorized":false,"state":"locked","reason":"build_access_denied"})),
         Ok(()) if matches!(request.path.as_str(),"/v1/capture/status"|"/v1/capture/capabilities"|"/v1/capture/request")=>{
             capture_gateway::route_fixed(&request.method,&request.path,&request.body,request.header("origin").is_none()&&request.header("sec-fetch-site").is_none())
                 .unwrap_or((404,json!({"error":"not found"})))
@@ -1220,3 +1307,4 @@ mod tests {
         );
     }
 }
+

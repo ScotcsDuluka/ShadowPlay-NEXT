@@ -1,0 +1,3 @@
+const fs=require('fs'),p=process.argv[2],s=fs.readFileSync(p+'/www/588.30ba9be69043751f.js','utf8');
+const keys=['recentlyPlayed','recently played','recentGames','recently','gameTiles','programTiles','HomeModule','const Ye','let Ye','nv-app-program-tile','nv-hig-marquee'];for(const k of keys){let i=-1,count=0;while((i=s.toLowerCase().indexOf(k.toLowerCase(),i+1))>=0&&count++<3)console.log(k,s.slice(Math.max(0,i-150),i+500))}
+console.log('TAIL',s.slice(-2300));

@@ -213,8 +213,41 @@ async function exercise() {
         'NEXT Capture', 'Sessions', String(initial.windowsSessionId), 'config.json'), 'utf8'));
     assert.deepEqual(diskConfig, settingsProof.after, 'Persisted configuration must match the owner readback');
     settingsProof.persisted = diskConfig;
+    // Gallery owns an independent destination. In the optional combined TEST,
+    // point the disposable Gallery at the folder the operator will type in CEF.
+    const editFolder=cefRunner && process.env.NEXT_P15_CEF_MODE==='settings-controls';
     const galleryRoot = join(data, 'Local', 'ShadowPlay NEXT TEST', 'NEXT Capture', 'Sessions',
-        String(initial.windowsSessionId), 'Output', settingsProof.outputFolder);
+        String(initial.windowsSessionId), 'Output', editFolder?cefRunner.settingsOutputFolder:settingsProof.outputFolder);
+    if(galleryTest && editFolder)fs.mkdirSync(galleryRoot,{recursive:true});
+    // The TEST Backend owns both actions. Keep fixture credentials and the
+    // command path in the coordinator, outside the CEF proxy and renderer.
+    const hotkey={
+        async state(){
+            const r=await fetch(origin(bp)+'/Backend/v.1.0/OpenShare',{redirect:'error',signal:AbortSignal.timeout(1500)});
+            assert.equal(r.status,200);
+            const state=await r.text();
+            assert.ok(['open','closed'].includes(state));
+            return state;
+        },
+        async fire(action){
+            assert.ok(['RecordToggle','OpenShare'].includes(action));
+            const config=await fetch(origin(bp)+'/Backend/v.1.0/HotkeyConfig',{redirect:'error',signal:AbortSignal.timeout(1500)});
+            assert.equal(config.status,200);
+            const {enabled,cursor}=await config.json();
+            assert.equal(enabled,true);
+            assert.match(cursor,/^[a-f0-9]{16}-[0-9]{1,15}$/);
+            const r=await fetch(origin(bp)+'/?hk='+action+'&cursor='+cursor,{method:'POST',redirect:'error',
+                headers:{'X-SPN-Overlay-Control':'a'.repeat(64)},signal:AbortSignal.timeout(3500)});
+            const text=await r.text();
+            if(action==='RecordToggle'){
+                assert.equal(r.status,200,text);
+                assert.equal(JSON.parse(text),true);
+            }else{
+                assert.equal(r.status,202,text);
+                assert.deepEqual(JSON.parse(text),{ok:true,queued:true,action});
+            }
+        }
+    };
     const gallery = async (method, body) => {
         const res = await fetch(origin(bp)+'/v1/internal/gallery/'+method,{method:'POST',
             headers:{'Content-Type':'application/json','X-SPN-Overlay-Control':'a'.repeat(64)},body:JSON.stringify(body)});
@@ -228,7 +261,7 @@ async function exercise() {
         assert.deepEqual((await gallery('GetRecentUGC',{count:10})).recents,[]);
     }
     if (cefRunner) {
-        const result = await cefRunner.runCefUi({fixture:cefFixture,helperPort:hp,gatewayPort:gp,expectedFolder:settingsProof.outputFolder,expectedConfig:settingsProof.after,run,launch,galleryRoot:galleryTest?galleryRoot:null});
+        const result = await cefRunner.runCefUi({fixture:cefFixture,helperPort:hp,hotkey,gatewayPort:gp,expectedFolder:settingsProof.outputFolder,expectedConfig:settingsProof.after,run,launch,galleryRoot:galleryTest?galleryRoot:null});
         fs.writeFileSync(join(run,'cef-proof.json'), JSON.stringify({settings:settingsProof,...result},null,2));
         return;
     }
@@ -265,12 +298,7 @@ async function exercise() {
     if(galleryTest)assert.deepEqual((await gallery('GetRecentUGC',{count:10})).recents,[],'Unverified in-progress clip cannot appear');
 
     // Enter through the independent Backend hotkey handler. No OS keystroke.
-    const stop = await fetch(origin(bp) + '/?hk=RecordToggle', {
-        method: 'POST', headers: {'X-SPN-Overlay-Control': 'a'.repeat(64)}, redirect: 'error'
-    });
-    const stopped = await stop.text();
-    assert.equal(stop.status, 200, stopped);
-    assert.equal(JSON.parse(stopped), true);
+    await hotkey.fire('RecordToggle');
     const saved = await until(() => second.events[1], 'verified terminal event', 15000);
     assert.equal(saved.recordingState, 'available');
     assert.equal(saved.verifiedSaved, true);

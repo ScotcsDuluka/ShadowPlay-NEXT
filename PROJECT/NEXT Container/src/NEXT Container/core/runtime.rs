@@ -13,6 +13,7 @@ pub(crate) struct ServiceRuntime {
     overlay: super::overlay::OverlayPower,
     // Live OSC.Enabled verdict shared with the control pipe; off wins for every overlay command.
     power: Arc<AtomicBool>,
+    gate: Arc<super::build_gate::ServiceGate>,
     _control: Option<super::control_pipe::ControlPipe>,
 }
 
@@ -25,7 +26,8 @@ impl ServiceRuntime {
         let paths = paths()?;
         let config = Config::load(&paths)?;
         let overlay = super::overlay::OverlayPower::read(&paths);
-        let power = Arc::new(AtomicBool::new(matches!(
+        let gate=Arc::new(super::build_gate::ServiceGate::new(&paths.root));
+        let power = Arc::new(AtomicBool::new(gate.allowed()&&matches!(
             overlay,
             super::overlay::OverlayPower::On
         )));
@@ -33,13 +35,14 @@ impl ServiceRuntime {
         let control = config
             .control_client_sid
             .as_deref()
-            .map(|sid| super::control_pipe::ControlPipe::start(sid, &paths, power.clone()))
+            .map(|sid| super::control_pipe::ControlPipe::start(sid, &paths, power.clone(), gate.clone()))
             .transpose()?;
         let runtime = Self {
             paths,
             config,
             overlay,
             power,
+            gate,
             _control: control,
         };
         runtime.log(&format!(
@@ -64,13 +67,12 @@ impl ServiceRuntime {
     }
 
     pub(crate) fn refresh_overlay(&mut self) {
+        self.gate.refresh();
         let next = super::overlay::OverlayPower::read(&self.paths);
+        self.power.store(self.gate.allowed()&&next==super::overlay::OverlayPower::On,Ordering::Release);
         if next != self.overlay {
             self.overlay = next;
-            self.power.store(
-                matches!(next, super::overlay::OverlayPower::On),
-                Ordering::Relaxed,
-            );
+
             self.log_overlay();
         }
     }

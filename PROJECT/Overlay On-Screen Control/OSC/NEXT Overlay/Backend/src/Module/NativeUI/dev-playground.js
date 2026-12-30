@@ -5,6 +5,70 @@ const isPlayground=global.__CRIMSON_CONFIG__?.nativeUiPlayground===true;
 if ((!isPlayground&&!global.__CRIMSON_CONFIG__?.nativeSdkStatistics)||global.__nextStatsUi) return;
 const prior = global.cefQuery, priorCancel = global.cefQueryCancel;
 const cfg = global.__CRIMSON_CONFIG__;
+// The Angular video page passes only the verified owner response. Never use
+// simulator state or send the whole config back through the renderer.
+if(cfg.nativeStorageReal===true && global.customElements && !global.customElements.get('next-capture-folder')){
+ global.customElements.define('next-capture-folder',class extends global.HTMLElement {
+  set settings(owner){
+   this.replaceChildren();
+   if(!owner?.configKnown || owner.editable!==true || !Number.isSafeInteger(owner.configRevision)
+      || typeof owner.outputFolder!=='string' || !owner.runtimeId)return;
+   this.style.cssText='display:block;width:100%;box-sizing:border-box;padding:0 16px 16px;margin-top:16px';
+   const create=(tag,parent,css,text)=>{
+    const el=this.ownerDocument.createElement(tag);
+    el.style.cssText=css;
+    if(text)el.textContent=text;
+    parent.appendChild(el);
+    return el;
+   };
+   const label=create('label',this,'display:block;font-size:14px;color:#eee','Test output folder');
+   const row=create('div',this,'display:flex;gap:12px;margin:8px 0;align-items:center');
+   const input=create('input',row,'flex:1;min-width:0;height:36px;box-sizing:border-box;background:#181818;border:1px solid #888;color:white;padding:0 10px;font:inherit;user-select:text');
+   input.type='text';input.id='next-capture-output-folder';label.htmlFor=input.id;
+   input.maxLength=255;input.autocomplete='off';input.spellcheck=false;
+   input.value=owner.outputFolder;
+   const button=create('button',row,'height:36px;min-width:86px;border:none;background:#76b900;color:#101010;font:inherit;font-weight:600','Save');
+   button.type='button';
+   const status=create('div',this,'font-size:13px;line-height:18px;color:#bbb');
+   status.setAttribute('role','status');
+   let current=owner;
+   const refresh=()=>{
+    const name=input.value;
+    const reserved=/^(con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9\u00b9\u00b2\u00b3])$/i.test(name.split('.')[0].trimEnd());
+    const valid=!reserved && name && name.trim()===name && !/[\\/:*?"<>|\x00-\x1f]|[.]$/.test(name);
+    button.disabled=input.disabled || !valid || current.outputFolder===name;
+    button.style.opacity=button.disabled?'.55':'1';
+    button.style.cursor=button.disabled?'default':'pointer';
+    status.textContent=valid?'One folder name inside TEST output.':'Enter one folder name without a path.';
+   };
+   input.addEventListener('input',refresh);
+   input.addEventListener('keydown',event=>{
+    event.stopPropagation();
+    if(event.key==='Enter' && !event.isComposing){event.preventDefault();button.click();}
+   });
+   refresh();
+   button.addEventListener('click',()=>{
+    if(button.disabled || input.disabled)return;
+    const outputFolder=input.value;
+    const {runtimeId,configRevision:expectedConfigRevision}=current;
+    const payload={runtimeId,expectedConfigRevision,outputFolder};
+    input.disabled=true;refresh();status.textContent='Saving...';
+    const failed=()=>{status.textContent='Save not confirmed. Reopen Video capture to check.';};
+    try {
+     global.cefQuery({request:JSON.stringify({command:'QUERY_IPC_EXTENSION_MESSAGE',system:'CrimsonNative',module:'Duluka',method:'SetCaptureOutputFolder',payload}),
+      onSuccess:raw=>{
+       let saved;
+       try{saved=JSON.parse(raw);}catch(_){return failed();}
+       if(saved?.configKnown!==true || saved.runtimeId!==runtimeId || saved.outputFolder!==outputFolder
+          || saved.configRevision!==expectedConfigRevision+1)return failed();
+       current=saved;input.disabled=saved.editable!==true;refresh();status.textContent='Saved';
+      },onFailure:failed});
+    }catch(_){failed();}
+   });
+  }
+ });
+}
+
 const copy = v => v == null ? v : JSON.parse(JSON.stringify(v));
 const state = {record:false,replay:false,mic:'off',webcam:false,webcamPreview:false,desktop:true,fps:120,
     video:{quality:'VeryGood',resolution:'1080p HD',framerate:60,bitrateBps:20000000,replayLengthSeconds:300,codec:'H264'},
@@ -36,8 +100,8 @@ function storeOption(key,value){
 }
 const ids=['fps','fps1pc','fpsMin','fpsMax','frameTime','renderLatency',
     'gpuUtil','gpuTemp','gpuClock','gpuPower','fanPercent','vramClock','vramUsedMiB',
-    'cpuUtil','cpuClock','cpuTemp','cpuPower','cpuVoltage','cpuFanRpm','ramUsedGiB'];
-let style,requestSerial=0,pluginSerial=0;
+    'cpuUtil','cpuClock','cpuTemp','cpuPower','cpuVoltage','cpuFanRpm','ramUsedGiB','cpuBaseClock','cpuEffectiveMHz','cpuCores','cpuThreads','cpuSockets','cpuL2KiB','cpuL3KiB','ramTotalGiB','ramAvailableGiB','vramTotalMiB','sharedUsedMiB','sharedTotalMiB'];
+let style,requestSerial=0;
 async function postSetting(name,body){
     const res=await global.fetch('/__crimson/sdk-'+name,{method:'POST',mode:'same-origin',cache:'no-store',body});
     if(!res.ok)throw Error('SDK setting unavailable');
@@ -54,15 +118,7 @@ const ui=global.__nextStatsUi={
     restoreVisible(){visibilityReady=true;return this.savedVisible();},
     saveVisible(value){if(visibilityReady&&typeof value==="boolean")storeOption("visible",value);},
     ids,fonts,rates:rates.map(n=>n+' ms'),
-    rate:1,font:0,status:'',plugin:'Checking…',expanded:false,
-    get details(){return this.expanded?'CPU temperature, voltage and fan speed depend on hardware support. Driver installation is disabled.':'';},
-    async check(){
-        const serial=++pluginSerial;
-        const state=await postSetting('plugins').catch(()=>null);
-        if(serial===pluginSerial)this.plugin=({running:'Driver running',installed:'Installed · stopped',absent:'Not installed'})[state?.pawnio]||'Status unavailable';
-    },
-    togglePlugin(){this.expanded=!this.expanded;if(this.expanded)this.check();},
-    open(){this.expanded=false;this.check();},
+    rate:1,font:0,status:'',
     setFont(index){
         if(!Number.isInteger(index)||!fonts[index])return;
         this.font=index;storeOption('font',index);
@@ -92,7 +148,19 @@ const ui=global.__nextStatsUi={
             ['cpuFanRpm','CPU Fan','Fan',c.CPU,'perfmon.rpm'],
             ['ramUsedGiB','System memory','RAM',c.CPU,'GB'],
             ['vramUsedMiB','Video memory','VRAM',c.GPU,'MiB'],
-            ['fanPercent','GPU Fan','Fan',c.GPU,'perfmon.percentage']
+            ['fanPercent','GPU Fan','Fan',c.GPU,'perfmon.percentage'],
+            ['cpuBaseClock','CPU Base Clock','CPU Base',c.CPU,'MHz'],
+            ['cpuEffectiveMHz','CPU Effective Clock (estimated)','CPU Effective',c.CPU,'MHz'],
+            ['cpuCores','CPU Cores','Cores',c.CPU,''],
+            ['cpuThreads','CPU Threads','Threads',c.CPU,''],
+            ['cpuSockets','CPU Sockets','Sockets',c.CPU,''],
+            ['cpuL2KiB','CPU L2 Cache','L2',c.CPU,'KiB'],
+            ['cpuL3KiB','CPU L3 Cache','L3',c.CPU,'KiB'],
+            ['ramTotalGiB','System Memory Total','RAM Total',c.CPU,'GB'],
+            ['ramAvailableGiB','System Memory Available','RAM Available',c.CPU,'GB'],
+            ['vramTotalMiB','Video Memory Total','VRAM Total',c.GPU,'MiB'],
+            ['sharedUsedMiB','GPU Shared Memory Used','Shared Used',c.GPU,'MiB'],
+            ['sharedTotalMiB','GPU Shared Memory Total','Shared Total',c.GPU,'MiB']
         ].map(([metricId,name,shortName,category,unit])=>({metricId,name,shortName,category,unit,visible:false}));
     },
     load(data){
@@ -129,7 +197,7 @@ async function viewerSample(){
         if(res.ok){
             const s=await res.json();
             if(s.available===true && s.simulated===false && Array.isArray(s.gpusPerfStats)
-                && s.gpusPerfStats.length && s.gpusPerfStats.every((g,i)=>g?.gpuIndex===i)) {const raw=s.ramUsedMiB;return typeof raw==="number"&&Number.isFinite(raw)&&raw>=0?{...s,ramUsedGiB:Math.round(raw/1024*10)/10}:s;}
+                && s.gpusPerfStats.length && s.gpusPerfStats.every((g,i)=>g?.gpuIndex===i)) {const next={...s};const valid=n=>typeof n==="number"&&Number.isFinite(n)&&n>=0;const gib=n=>Math.round(n/1024*10)/10;if(valid(s.ramUsedMiB))next.ramUsedGiB=gib(s.ramUsedMiB);if(valid(s.ramTotalMiB))next.ramTotalGiB=gib(s.ramTotalMiB);if(valid(s.ramTotalMiB)&&valid(s.ramUsedMiB)&&s.ramTotalMiB>=s.ramUsedMiB)next.ramAvailableGiB=gib(s.ramTotalMiB-s.ramUsedMiB);return next;}
         }
     }catch(e){ /* Helper unavailable; the publisher owns the bounded expiry. */ }
     finally{clearTimeout(timer);}
@@ -244,11 +312,11 @@ function mock(o,fn){const id=++nextId;pending.add(id);later(()=>{if(!pending.del
 global.cefQuery=function(opts){let c;try{c=JSON.parse(opts.request);}catch(e){return mock(opts,()=>{throw Error('Invalid query');});}const p=c.payload&&typeof c.payload==='object'?c.payload:{};
  // Real OSC: use the authoritative Capture Gateway. Pure playground retains its simulation.
  if(cfg.nativeStorageReal===true&&c.module==="ShareServer"&&["GetCaptureState","GetRecordEnableStatus","GetRecordRunningStatus","EnableRecord","CaptureSavedNotification"].includes(c.method))return prior(opts);
- if(cfg.nativeStorageReal===true&&c.module==="Duluka"&&["GetCaptureSnapshot","GetCaptureResult","GetCaptureSettings","CaptureSnapshot"].includes(c.method))return prior(opts);
+ if(cfg.nativeStorageReal===true&&c.module==="Duluka"&&["GetCaptureSnapshot","GetCaptureResult","GetCaptureSettings","SetCaptureOutputFolder","SetCaptureVideoSettings","SetCapturePreferences","CaptureSnapshot"].includes(c.method))return prior(opts);
  if(cfg.nativeStorageReal===true&&c.module==="ShareServer"&&["SetRecordSettings","SetInstantReplaySettings","SetDesktopCaptureEnabled"].includes(c.method))return mock(opts,()=>{throw Error("Capture settings are not configurable by this provider")});
  if(cfg.nativeStorageReal===true&&c.module==="ShareServer"&&c.method==="RegisterCaptureStateChangeNotifications"&&opts.persistent){
     // The vendor's "available" event displays RecordSaving and clears MR state.
-    // Only a verified terminal result for the observed job may trigger it.
+    // Stop acceptance clears the running counter. Gallery independently confirms the saved file.
     let current=null,runtime=null,highRevision=-1,observed=null,requested=null,live=true,eventVersion=0,baselineBusy=false,baselineAgain=false;
     let resultRetryTimer=null,resultRetries=0,resultRetryExhausted=false;
     let baselineTimer=null,baselineRetries=0;
@@ -265,6 +333,11 @@ global.cefQuery=function(opts){let c;try{c=JSON.parse(opts.request);}catch(e){re
     const resetResultRead=()=>{
       if(resultRetryTimer!==null)clearTimeout(resultRetryTimer);
       resultRetryTimer=null;requested=null;resultRetries=0;resultRetryExhausted=false;
+    };
+    const saving=(runtimeId,jobId,sessionId)=>{
+      if(!observed||observed.saving||observed.runtimeId!==runtimeId||observed.jobId!==jobId||observed.sessionId!==sessionId)return;
+      observed.saving=true;
+      response(opts,{captureMode:"manual",recordingState:"available",nativeState:"Stopping",runtimeId,jobId,sessionId,verifiedSaved:false});
     };
     const matchesTerminal=ticket=>live&&observed===ticket&&current&&current.runtimeId===ticket.runtimeId&&current.recordingState==="Idle"&&current.lastResultJobId===ticket.jobId;
     const requestResult=ticket=>{
@@ -313,7 +386,11 @@ global.cefQuery=function(opts){let c;try{c=JSON.parse(opts.request);}catch(e){re
         }
         return;
       }
+      if(job?.stopRequested===true&&["Stopping","Draining","Finalizing","Verifying"].includes(snapshot.recordingState)){
+        saving(runtime,job.jobId,job.sessionId);
+      }
       if(!observed||!matchesTerminal(observed)){resetResultRead();return}
+      if(observed.saving){observed=null;resetResultRead();return}
       requestResult(observed);
     };
     const baseline=()=>{
@@ -339,6 +416,7 @@ global.cefQuery=function(opts){let c;try{c=JSON.parse(opts.request);}catch(e){re
       if(!live)return;
       const snapshot=parse(text);
       clearBaseline();
+      if(snapshot?.stopAccepted===true){saving(snapshot.runtimeId,snapshot.jobId,snapshot.sessionId);return}
       if(snapshot?.resync===true){baseline();return}
       eventVersion++;apply(snapshot);
     }});
@@ -360,7 +438,7 @@ global.cefQuery=function(opts){let c;try{c=JSON.parse(opts.request);}catch(e){re
  if(c.command==='QUERY_OSC_SET_FPS')return mock(opts,()=>{const n=Number(p.fps??c.fps??c.payload);if(!Number.isFinite(n)||n<60||n>240)throw Error('Invalid FPS');state.fps=n;return {fps:n,ok:true};});
  if(['QUERY_WRITE_CONFIG','QUERY_WRITE_GENERIC_CONFIG','QUERY_REMOVE_FROM_GENERIC_CONFIG','QUERY_CACHE_SHARED_STORAGE','QUERY_POST_CACHE_UPDATE_SHARED_STORAGE','QUERY_WRITE_SHARED_STORAGE','QUERY_REMOVE_FROM_SHARED_STORAGE','QUERY_READ_SHARED_STORAGE'].includes(c.command))return mock(opts,()=>{const k=JSON.stringify(p.path??c.path??'');if(c.command==='QUERY_READ_SHARED_STORAGE')return state.kv[k]??null;if(c.command.includes('REMOVE'))delete state.kv[k];else if('data' in p)state.kv[k]=copy(p.data);return true;});
  if(c.command!=='QUERY_IPC_EXTENSION_MESSAGE')return realHost.has(c.command)?prior(opts):mock(opts,()=>{throw Error('Unsupported native command');});
- const k=key(c.module,c.method);if(cfg.nativeStorageReal===true&&c.module==="Gallery"&&["GetSettings","SetSettings","EnumerateDrives","GetFolderListing","GetDriveInfo","IsDirectoryWriteable","GetFolderCRC","GetRecentUGC","GetAppStats","GetAppUGC","GetFileMetadata","GetThumbnail","GetImageFileDimensions","RemoveGalleryItem","GalleryNotifications","GalleryUpdatedNotification","PathChangeNotification","TempFolderChangeNotification","GalleryCapStateChangeNotification","MontageNotification"].includes(c.method))return prior(opts);if(c.module==='NvKVStorage'&&(c.method==='Notification'||p.key==='userThemePreference'))return prior(opts);if(realIpc.has(k))return prior(opts);
+ const k=key(c.module,c.method);if(cfg.nativeStorageReal===true&&c.module==="Gallery"&&["GetSettings","SetSettings","EnumerateDrives","GetFolderListing","GetDriveInfo","IsDirectoryWriteable","GetFolderCRC","GetRecentUGC","GetAppStats","GetAppUGC","OpenFileLocation","GetFileMetadata","GetThumbnail","GetImageFileDimensions","RemoveGalleryItem","GalleryNotifications","GalleryUpdatedNotification","PathChangeNotification","TempFolderChangeNotification","GalleryCapStateChangeNotification","MontageNotification"].includes(c.method))return prior(opts);if(c.module==='NvKVStorage'&&(c.method==='Notification'||p.key==='userThemePreference'))return prior(opts);if(realIpc.has(k))return prior(opts);
  if(k==='NvPerfMon/GetGpuInfo'&&typeof global.fetch==='function')return gpuInfo(opts);
  if(opts.persistent&&mockPersistent.has(k)){const id=++nextId;subs.set(id,{key:k,opts});if(k==='NvPerfMon/RegisterPerfStatsNotifications'&&state.perf.enabled&&perfTimer===null)publishPerf();return id;}
  const group=Object.hasOwn(handlers,c.module)?handlers[c.module]:null;const fn=group&&Object.hasOwn(group,c.method)?group[c.method]:null;return mock(opts,()=>{if(typeof fn!=='function')throw Error('Unsupported IPC '+k);return copy(fn(p));});};
@@ -425,7 +503,15 @@ if(isPlayground)global.__nextPlayground=Object.freeze({snapshot:()=>copy(state),
       if(state.opened)nativeQuery(state,'close').catch(function(){});
       restore();if(video.__nvNativePlayback===state)delete video.__nvNativePlayback;if(nativeActive===state)nativeActive=null;
     };
-    function fail(e){if(state.disposed||state.failed)return;state.failed=true;console.error('NEXT Gallery native playback',e);event('error');state.dispose();}
+    function fail(e){
+      if(state.disposed||state.failed)return;
+      state.failed=true;
+      if(!state.ready && video.isConnected && video.__nvNativePlayback===state){
+        console.warn('[NEXT Gallery] Native preview unavailable, using source-size segments',e);
+        state.dispose();start(video,filename);return;
+      }
+      console.error('NEXT Gallery native playback',e);event('error');state.dispose();
+    }
     function control(action,value) {
       if(state.disposed||!state.opened)return Promise.reject(new Error('native media not ready'));
       return nativeQuery(state,'control',{action:action,value:Number(value)||0});
@@ -444,7 +530,7 @@ if(isPlayground)global.__nextPlayground=Object.freeze({snapshot:()=>copy(state),
         state.width=Number(info.width)||0;state.height=Number(info.height)||0;
         state.paused=info.status!==2;state.ready=!!info.ready;
         if(state.ready&&!wasReady){
-          console.info('[NEXT Gallery Native] ready_ms='+Math.round(performance.now()-state.started)+' mf_ms='+info.firstReadyMs);
+          console.info('[NEXT Gallery Native] source='+state.width+'x'+state.height+' ready_ms='+Math.round(performance.now()-state.started)+' mf_ms='+info.firstReadyMs);
           event('loadedmetadata');event('loadeddata');event('canplay');
         }
         if(wasReady&&wasPaused!==state.paused)event(state.paused?'pause':'play');
@@ -454,7 +540,7 @@ if(isPlayground)global.__nextPlayground=Object.freeze({snapshot:()=>copy(state),
         geometry();state.timer=setTimeout(poll,state.ready?(state.paused?300:100):35);
       }).catch(fail);
     }
-    nativeQuery(state,'capability').then(function(){
+    nativeQuery(state,'capability').then(async function(){
       if(state.disposed)return;
       // Keep the real HTML video element in the layout. Only the media implementation is replaced.
       define('src',{get:function(){return state.source;},set:function(value){
@@ -479,7 +565,14 @@ if(isPlayground)global.__nextPlayground=Object.freeze({snapshot:()=>copy(state),
       video.querySelectorAll('source[src]').forEach(function(el){el.removeAttribute('src');});
       try{browserLoad.call(video);}catch(_){}
       var b=nativeBounds(video);
-      if(!(b.width>0&&b.height>0))throw new Error('native preview has no layout geometry');
+      if(!(b.width>0&&b.height>0)) {
+        // The first mutation may run before Angular finishes layout.
+        for(var i=0;i<8 && !state.disposed && !(b.width>0&&b.height>0);i++){
+          await new Promise(function(resolve){setTimeout(resolve,16);});b=nativeBounds(video);
+        }
+        if(state.disposed)return;
+        if(!(b.width>0&&b.height>0))throw new Error('native preview has no layout geometry');
+      }
       return nativeQuery(state,'open',Object.assign({file:filename,volume:state.volume,muted:state.muted,autoplay:!!video.autoplay},b)).then(function(){
         if(state.disposed){nativeQuery(state,'close').catch(function(){});return}
         state.opened=true;state.rectKey=JSON.stringify(b);
@@ -487,7 +580,7 @@ if(isPlayground)global.__nextPlayground=Object.freeze({snapshot:()=>copy(state),
         poll();
       });
     },function(){
-      // An old unmodified CEF host retains its existing player; the new native host never transcodes.
+      // No desktop surface in game mode. Keep the in-overlay compatibility path.
       if(state.disposed)return;state.dispose();start(video,filename);
     }).catch(fail);
   }
@@ -721,7 +814,16 @@ function start(video, filename) {
     var video = element.tagName === 'VIDEO' ? element : element.parentElement;
     if (!video || video.tagName !== 'VIDEO') return;
     var filename = filePath(source);
-    if (filename) { var ext = filename.split(".").pop().toLowerCase(); var direct = ext==="webm" ? video.canPlayType("video/webm") : ["mp4","m4v","mov"].includes(ext) ? video.canPlayType('video/mp4; codecs="avc1.42E01E"') : ""; /* Use the original OSC HTML video in CEF/OSR, never an owned popup. A future codec-enabled runtime takes the direct branch above. */ if (!direct) start(video, filename); else if(video.__nvSegmentPlayback)video.__nvSegmentPlayback.dispose(); }
+    if (filename) { var ext = filename.split(".").pop().toLowerCase(); var direct = ext==="webm" ? video.canPlayType("video/webm") : ["mp4","m4v","mov"].includes(ext) ? video.canPlayType('video/mp4; codecs="avc1.42E01E"') : ""; // Prefer original bytes. The desktop host checks focus and Gallery access
+      // before it lets Media Foundation decode H.264 on the OSC surface.
+      var native=video.__nvNativePlayback;
+      if(native && native.file!==filename) native.dispose();
+      if(direct){
+        if(video.__nvSegmentPlayback)video.__nvSegmentPlayback.dispose();
+      } else if(typeof window.cefQuery==='function' && ['mp4','m4v','mov'].includes(ext)) {
+        nativeStart(video,filename,source);
+      } else start(video,filename);
+    }
     else if ((element === video || !video.getAttribute('src')) && (!source || source.indexOf('blob:') !== 0) &&
              video.__nvSegmentPlayback && !video.__nvSegmentPlayback.disposed) {
       video.__nvSegmentPlayback.dispose();

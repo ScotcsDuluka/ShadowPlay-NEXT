@@ -6,6 +6,13 @@
 #include <string>
 
 namespace launcher_http_policy {
+// Only the dedicated local Feedback child document is frameable. Raw target
+// must match its literal path; query parameters are allowed for language only.
+// All alternate paths, other HTML, API and errors remain DENY.
+inline bool AllowSameOriginFeedbackFrame(const std::string& target) {
+  return target.substr(0, target.find('?')) == "/next-feedback.html";
+}
+
 inline std::string LowerAscii(std::string text) {
   for (char& c : text)
     if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');

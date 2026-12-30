@@ -274,42 +274,6 @@ mod local {
             sent
         }
     }
-    pub(super) fn pawn_status() -> &'static str {
-        #[link(name = "advapi32")]
-        extern "system" {
-            fn OpenSCManagerA(machine: *const u8, db: *const u8, access: u32) -> Handle;
-            fn OpenServiceA(manager: Handle, name: *const u8, access: u32) -> Handle;
-            fn QueryServiceStatus(service: Handle, status: *mut u32) -> i32;
-            fn CloseServiceHandle(service: Handle) -> i32;
-        }
-        unsafe {
-            let manager = OpenSCManagerA(ptr::null(), ptr::null(), 1);
-            if manager.is_null() {
-                return "unknown";
-            }
-            let service = OpenServiceA(manager, b"PawnIO\0".as_ptr(), 4);
-            let state = if service.is_null() {
-                if std::io::Error::last_os_error().raw_os_error() == Some(1060) {
-                    "absent"
-                } else {
-                    "unknown"
-                }
-            } else {
-                let mut status = [0u32; 7];
-                let ok = QueryServiceStatus(service, status.as_mut_ptr());
-                CloseServiceHandle(service);
-                if ok == 0 {
-                    "unknown"
-                } else if status[1] == 4 {
-                    "running"
-                } else {
-                    "installed"
-                }
-            };
-            CloseServiceHandle(manager);
-            state
-        }
-    }
     fn renew() {
         unsafe {
             let e = OpenEventA(2, 0, b"Local\\Duluka.NEXT.Stats.Pulse.1\0".as_ptr());
@@ -365,13 +329,6 @@ pub(super) fn configure(root: &Path, body: &[u8]) -> Option<Value> {
     #[cfg(not(windows))]
     Some(json!({"requested":ms,"sent":false}))
 }
-pub(super) fn plugins() -> Value {
-    #[cfg(windows)]
-    let state = local::pawn_status();
-    #[cfg(not(windows))]
-    let state = "unknown";
-    json!({"pawnio":state})
-}
 pub(super) fn sample(root: &Path) -> Value {
     #[cfg(windows)]
     if let Some(s) = local::read(root) {
@@ -414,6 +371,18 @@ mod tests {
             post(Path::new("Build-Product"), origin, "sdk-plugins", "").0,
             200
         );
+        assert_eq!(post(root, origin, "plugins", "install").0, 400);
+        assert_eq!(post(root, "http://localhost:59010", "plugin-download", "pawnio").0, 403);
+        assert_eq!(post(root, origin, "plugin-download", "https://example.org").0, 400);
+        assert_eq!(post(root, origin, "plugin-uninstall", "all").0, 400);
+        assert_eq!(post(root, "http://localhost:59010", "plugin-uninstall", "obs").0, 403);
+        assert_eq!(post(root, origin, "plugin-uninstall", "obs").1["opened"],false);
+        let (code, reply) = post(root, origin, "plugin-download", "obs");
+        assert_eq!(code, 200);
+        assert_eq!(reply["opened"], false); // tests never launch a browser
+        let (code, statuses) = post(root, origin, "plugins", "");
+        assert_eq!(code, 200);
+        assert!(matches!(statuses["obs"].as_str(),Some("absent" | "installed" | "unknown")));
         let (code, value) = post(root, origin, "sdk-plugins", "");
         assert_eq!(code, 200);
         assert!(matches!(

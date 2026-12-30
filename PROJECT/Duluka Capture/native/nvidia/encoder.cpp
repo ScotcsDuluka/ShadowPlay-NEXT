@@ -20,7 +20,7 @@ struct dl_encoder {
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11Texture2D> texture;
 
-    int init(ID3D11Texture2D *input, uint64_t luid) {
+    int init(ID3D11Texture2D *input, uint64_t luid, uint32_t fps, uint32_t bitrate_mbps) {
         texture = input;
         texture->GetDevice(&device);
         ComPtr<IDXGIDevice> dx;
@@ -56,17 +56,29 @@ struct dl_encoder {
         if (auto rc=fn.nvEncGetEncodePresetConfigEx(session,NV_ENC_CODEC_H264_GUID,
             NV_ENC_PRESET_P3_GUID,tuning,&preset)) return 300+rc;
         auto &cfg=preset.presetCfg;
-        cfg.frameIntervalP=1; cfg.gopLength=60;
+        cfg.frameIntervalP=1; cfg.gopLength=fps*2;
+        if (bitrate_mbps) {
+            const uint32_t bps=bitrate_mbps*1000000u;
+                // The manual recording slider requests a constant stream rate, including
+            // static desktops. Use the encoder's H.264 filler NALs, not file padding.
+            cfg.rcParams.rateControlMode=NV_ENC_PARAMS_RC_CBR;
+            cfg.encodeCodecConfig.h264Config.enableFillerDataInsertion=1;
+            cfg.rcParams.averageBitRate=bps; cfg.rcParams.maxBitRate=bps;
+            // Start with a full VBV so low-motion, short recordings do not
+            // spend their first seconds filling the driver default reservoir.
+            cfg.rcParams.vbvBufferSize=bps/4;
+            cfg.rcParams.vbvInitialDelay=cfg.rcParams.vbvBufferSize;
+        }
         cfg.rcParams.enableLookahead=0; cfg.rcParams.lookaheadDepth=0;
         cfg.rcParams.zeroReorderDelay=1;
         cfg.encodeCodecConfig.h264Config.repeatSPSPPS=1;
-        cfg.encodeCodecConfig.h264Config.idrPeriod=60;
+        cfg.encodeCodecConfig.h264Config.idrPeriod=fps*2;
         NV_ENC_INITIALIZE_PARAMS p{};
         p.version=NV_ENC_INITIALIZE_PARAMS_VER;
         p.encodeGUID=NV_ENC_CODEC_H264_GUID; p.presetGUID=NV_ENC_PRESET_P3_GUID;
         p.tuningInfo=tuning; p.encodeConfig=&cfg;
         p.encodeWidth=p.darWidth=w; p.encodeHeight=p.darHeight=h;
-        p.frameRateNum=30; p.frameRateDen=1; p.enablePTD=1;
+        p.frameRateNum=fps; p.frameRateDen=1; p.enablePTD=1;
         if (auto rc=fn.nvEncInitializeEncoder(session,&p)) return 400+rc;
         initialized=true;
         NV_ENC_REGISTER_RESOURCE reg{};
@@ -126,11 +138,15 @@ struct dl_encoder {
 };
 
 extern "C" int32_t dl_open(uint32_t abi,void *texture,uint64_t luid,dl_encoder **out) {
+    return dl_open_configured(abi,texture,luid,30,0,out);
+}
+extern "C" int32_t dl_open_configured(uint32_t abi,void *texture,uint64_t luid,uint32_t fps,uint32_t bitrate_mbps,dl_encoder **out) {
     if (abi!=DL_ABI) return DL_BAD_ABI;
+    if (fps<30 || fps>120 || bitrate_mbps>120) return DL_BAD_ARG;
     if (!texture || !out || *out) return DL_BAD_ARG;
     auto e=new(std::nothrow) dl_encoder{};
     if (!e) return DL_BUSY;
-    int rc=e->init(static_cast<ID3D11Texture2D*>(texture),luid);
+    int rc=e->init(static_cast<ID3D11Texture2D*>(texture),luid,fps,bitrate_mbps);
     if (rc) {e->close();delete e;} else *out=e;
     return rc;
 }

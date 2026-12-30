@@ -5,6 +5,7 @@ if(global.__nextNativeNotifier)return;
 const maxSlots=3,maxQueued=32;const topMotion='top 250ms cubic-bezier(0,0,.2,1)';
 const slots=[],order=[],queue=[];let assignment=0;
 let appearance=global.__nextNotifierPreferences?.get()||{slots:3,animation:'slide',colors:{}};
+let screenshotQuery=null,screenshotPending=[];
 let nativeSub=null,obsQuery=null,baselineReady=false,baselineBusy=false,baselineTimer=null,buffer=[],seen=new Set(),ready=false;
 let ontologyQuery=null,ontologyPending=[],gameQuery=null,gamePending=[],gameGeneration=-1;const gameSeen=new Set(),gameInflight=new Set();let gpuQueries=[],gpuBuffer=[],gpuProfilesCache=null,gpuProfilesAt=0;const gpuObserved=new Map();
 const gpuKeys=["preference","default","runtime"];let gpuEnabled=true,gpuEvents={preference:true,default:true,runtime:true},gpuLoaded=false,gpuLoading=null,gpuWrite=Promise.resolve();const gpuPending=new Map(),gpuListeners=new Set();
@@ -493,6 +494,9 @@ function acceptObs(raw){
         if(baselineReady)global.__nextObsPreferences?.ensureLoaded().then(ok=>{if(ok)flush()});
     }else deliverObs(event);
 }
+function validScreenshotFailure(event){return event&&typeof event.eventId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(event.eventId)&&['monitor_disconnected','no_frame','protected_content','unavailable','failed','busy'].includes(event.outcome)}
+function deliverScreenshotFailure(event){if(!remember('screenshot:'+event.eventId))return;dispatch({selection:113,arg1:'',arg2:'',thumb:'',flip:false,alternateNotificationData:alt(),nextGroup:'next-screenshot-failed:'+event.eventId,nextScreenshotFailure:event.outcome})}
+function acceptScreenshotFailure(raw){let event;try{event=JSON.parse(raw)}catch(_){return}if(!validScreenshotFailure(event))return;if(!baselineReady){if(screenshotPending.length<32)screenshotPending.push(event);return}deliverScreenshotFailure(event)}
 function validOntologyUpdate(event){return event?.applied===true&&typeof event.catalogVersion==='string'&&/^\d{1,10}\.\d{1,10}\.\d{1,10}$/.test(event.catalogVersion)}
 function acceptOntologyUpdate(raw){
     let event;try{event=JSON.parse(raw)}catch(_){return}
@@ -543,25 +547,26 @@ async function baseline(){
         if(!res.ok)throw Error('baseline unavailable');
         const events=await res.json();if(!Array.isArray(events))throw Error('invalid baseline');
         if(!ready)return;
-        for(const e of events)if(e.module==='Duluka'){try{const v=JSON.parse(e.text);if(e.method==='OntologyCatalogUpdated'&&validOntologyUpdate(v))remember('ontology:'+v.catalogVersion);if(typeof v.eventId==='string'){if(e.method==='OBSNotification')remember(v.eventId);else if(e.method==='GpuPreferenceApplied')remember('gpu:preference:'+v.eventId);else if(e.method==='GpuRuntimeState')remember('gpu:runtime:'+v.eventId)}}catch(_){}}
-        const pendingGame=gamePending.splice(0);const baselineGames=events.filter(e=>e.module==="Duluka"&&e.method==="OntologyForegroundState").map(e=>{try{return JSON.parse(e.text)}catch(_){return null}}).filter(validGameState);const latestGame=[...baselineGames,...pendingGame].sort((a,b)=>a.generation-b.generation).at(-1);baselineReady=true;if(latestGame&&latestGame.generation>=gameGeneration){gameGeneration=latestGame.generation;deliverGame(latestGame)};const pendingOntology=ontologyPending.splice(0);pendingOntology.forEach(deliverOntologyUpdate);loadGpuPreferences().then(ok=>{if(ok)flushGpu()});await global.__nextObsPreferences?.ensureLoaded();flush();
+        for(const e of events)if(e.module==='Duluka'){try{const v=JSON.parse(e.text);if(e.method==='OntologyCatalogUpdated'&&validOntologyUpdate(v))remember('ontology:'+v.catalogVersion);if(typeof v.eventId==='string'){if(e.method==='ScreenshotFailed'&&validScreenshotFailure(v))remember('screenshot:'+v.eventId);else if(e.method==='OBSNotification')remember(v.eventId);else if(e.method==='GpuPreferenceApplied')remember('gpu:preference:'+v.eventId);else if(e.method==='GpuRuntimeState')remember('gpu:runtime:'+v.eventId)}}catch(_){}}
+        const pendingGame=gamePending.splice(0);const baselineGames=events.filter(e=>e.module==="Duluka"&&e.method==="OntologyForegroundState").map(e=>{try{return JSON.parse(e.text)}catch(_){return null}}).filter(validGameState);const latestGame=[...baselineGames,...pendingGame].sort((a,b)=>a.generation-b.generation).at(-1);baselineReady=true;if(latestGame&&latestGame.generation>=gameGeneration){gameGeneration=latestGame.generation;deliverGame(latestGame)};const pendingScreenshot=screenshotPending.splice(0);pendingScreenshot.forEach(deliverScreenshotFailure);const pendingOntology=ontologyPending.splice(0);pendingOntology.forEach(deliverOntologyUpdate);loadGpuPreferences().then(ok=>{if(ok)flushGpu()});await global.__nextObsPreferences?.ensureLoaded();flush();
     }catch(_){if(ready)baselineTimer=global.setTimeout(baseline,1000)}
     finally{baselineBusy=false}
 }
 function start(c){
-    ready=true;baselineReady=false;seen.clear();buffer=[];ontologyPending=[];gamePending=[];gameGeneration=-1;gameInflight.clear();restoreGameSeen();gpuBuffer=[];gpuObserved.clear();gpuProfilesCache=null;
+    ready=true;baselineReady=false;seen.clear();screenshotPending=[];buffer=[];ontologyPending=[];gamePending=[];gameGeneration=-1;gameInflight.clear();restoreGameSeen();gpuBuffer=[];gpuObserved.clear();gpuProfilesCache=null;
     nativeSub=c.oscNotificationService.getOscEvents().subscribe(dispatch);
     try{obsQuery=global.cefQuery({persistent:true,request:JSON.stringify({command:'QUERY_IPC_EXTENSION_MESSAGE',system:'CrimsonNative',module:'Duluka',method:'OBSNotification',payload:{}}),onSuccess:acceptObs,onFailure:()=>{}})}catch(_){}
     for(const [method,kind] of [["GpuPreferenceApplied","preference"],["GpuRuntimeState","runtime"]]){try{const id=global.cefQuery({persistent:true,request:JSON.stringify({command:"QUERY_IPC_EXTENSION_MESSAGE",system:"CrimsonNative",module:"Duluka",method,payload:{}}),onSuccess:raw=>acceptGpu(raw,kind),onFailure:()=>{}});if(id!=null)gpuQueries.push(id)}catch(_){}}
     try{ontologyQuery=global.cefQuery({persistent:true,request:JSON.stringify({command:'QUERY_IPC_EXTENSION_MESSAGE',system:'CrimsonNative',module:'Duluka',method:'OntologyCatalogUpdated',payload:{}}),onSuccess:acceptOntologyUpdate,onFailure:()=>{}})}catch(_){}
     try{gameQuery=global.cefQuery({persistent:true,request:JSON.stringify({command:"QUERY_IPC_EXTENSION_MESSAGE",system:"CrimsonNative",module:"Duluka",method:"OntologyForegroundState",payload:{}}),onSuccess:acceptGameState,onFailure:()=>{}})}catch(_){}
+    try{screenshotQuery=global.cefQuery({persistent:true,request:JSON.stringify({command:'QUERY_IPC_EXTENSION_MESSAGE',system:'CrimsonNative',module:'Duluka',method:'ScreenshotFailed',payload:{}}),onSuccess:acceptScreenshotFailure,onFailure:()=>{}})}catch(_){}
     baseline();
 }
 function unregister(s){
     clear(s,'expire');clear(s,'settle');clear(s,'updateStart');clear(s,'compact');clearDance(s);clear(s,'exit');release(s);
     const n=slots.indexOf(s);if(n>=0)slots.splice(n,1);const j=order.indexOf(s);if(j>=0)order.splice(j,1);
     if(!slots.length){
-        ready=false;nativeSub?.unsubscribe();nativeSub=null;if(obsQuery!==null)global.cefQueryCancel?.(obsQuery);obsQuery=null;
+        ready=false;if(screenshotQuery!==null)global.cefQueryCancel?.(screenshotQuery);screenshotQuery=null;screenshotPending=[];nativeSub?.unsubscribe();nativeSub=null;if(obsQuery!==null)global.cefQueryCancel?.(obsQuery);obsQuery=null;
         if(ontologyQuery!==null)global.cefQueryCancel?.(ontologyQuery);ontologyQuery=null;ontologyPending=[];if(gameQuery!==null)global.cefQueryCancel?.(gameQuery);gameQuery=null;gamePending=[];gameInflight.clear();gameGeneration=-1;
         for(const id of gpuQueries)global.cefQueryCancel?.(id);gpuQueries=[];gpuBuffer=[];gpuObserved.clear();
         if(baselineTimer!=null)global.clearTimeout(baselineTimer);baselineTimer=null;baselineReady=false;queue.length=0;buffer=[];

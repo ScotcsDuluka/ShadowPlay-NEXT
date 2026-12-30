@@ -1,0 +1,2 @@
+# CBTTEST 079 candidate source handoff
+These are isolated candidate patches and test evidence, preserved on A: for review by Astra and the project owner. Do not blindly apply them to a modified checkout; compare the source baseline hashes before merging. The existing canonical Capture/Overlay and Setup source files have not been overwritten. The actual release candidate artifacts are built and validated under V:. A separate end-to-end controlled Product recording, signed-account test, and cross-session update interlock are still required. No commit or push.

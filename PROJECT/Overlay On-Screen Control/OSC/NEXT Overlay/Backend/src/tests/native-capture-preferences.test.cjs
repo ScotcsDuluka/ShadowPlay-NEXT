@@ -1,0 +1,26 @@
+﻿'use strict';
+const assert=require('assert/strict'),path=require('path');
+const dir=path.resolve(__dirname,'..','Module','NativeUI');
+const audioMethods=require(path.join(dir,'native-audio-settings.cjs')).audioMethods;let videoMethods;
+require(path.join(dir,'native-video-cursor.cjs'))((n,a,r)=>{if(n.startsWith('Owner-backed slider'))videoMethods=r});
+assert(videoMethods);
+let timers=new Map(),next=0,requests=[];
+const fakeSet=(fn,ms)=>{timers.set(++next,fn);return next},fakeClear=id=>timers.delete(id),tick=()=>{const list=[...timers.values()];timers.clear();for(const fn of list)fn()};
+const window={__CRIMSON_CONFIG__:{nativeStorageReal:true},cefQuery:q=>requests.push({...q,json:JSON.parse(q.request)})};
+const cls=code=>new Function('window','setTimeout','clearTimeout','return class Test{'+code+'}')(window,fakeSet,fakeClear);
+const base={configKnown:true,videoKnown:true,videoEditable:true,runtimeId:'R',videoRevision:1,fps:30,bitrateMbps:20,engineId:'duluka',source:'Desktop',encoder:'nvenc',profile:'h264',outputScale:'Native',captureCursor:false,audio:{systemVolume:100,micEnabled:false,micEndpointId:null,micVolume:70,micBoostDb:0,tracks:'Single'},micEndpoints:[{id:'mic1',name:'Microphone',isDefault:true},{id:'mic2',name:'Microphone',isDefault:false}]};
+let d=structuredClone(base);const video=new(cls(videoMethods))();video.nextCaptureApply(d);
+assert(video.nextCursorKnown&&!video.nextCursor);
+video.nextVideoChanged('fps',60);tick();let q=requests.shift();assert.equal(q.json.method,'SetCaptureVideoSettings');video.nextCursorChanged(true);video.nextVideoChanged('bitrate',55);tick();assert.equal(requests.length,0);
+d={...d,videoRevision:2,fps:60};q.onSuccess(JSON.stringify(d));assert.equal(video.nextCursor,true);tick();q=requests.shift();assert.equal(q.json.method,'SetCaptureVideoSettings');assert.equal(q.json.payload.bitrateMbps,55);d={...d,videoRevision:3,bitrateMbps:55};q.onSuccess(JSON.stringify(d));tick();q=requests.shift();assert.equal(q.json.method,'SetCapturePreferences');assert.deepEqual(q.json.payload,{runtimeId:'R',expectedVideoRevision:3,captureCursor:true,audio:d.audio});d={...d,videoRevision:4,captureCursor:true};q.onSuccess(JSON.stringify(d));assert.equal(video.nextCursor,true);assert.equal(requests.length,0);
+video.nextCursorChanged(false);video.menuClosed();q=requests.shift();assert.equal(q.json.method,'SetCapturePreferences');assert.equal(q.json.payload.captureCursor,false);d={...d,videoRevision:5,captureCursor:false};q.onSuccess(JSON.stringify(d));assert.equal(video.nextCursor,false);
+console.log('PASS video/cursor serialized CAS, preserve latest edits, flush close');
+let audio=new(cls(audioMethods))();audio.destroy$={next(){}};audio.nextAudioInit();q=requests.shift();assert.equal(q.json.method,'GetCaptureSettings');assert(!audio.nextAudioEditable);q.onSuccess(JSON.stringify(d));assert(audio.nextAudioEditable);assert.equal(audio.systemVolume,100);assert.equal(audio.micSelection,0);assert(audio.volumeDisabled);assert(!audio.dropdownDisabled);assert(audio.microphone[1]==='Microphone (Default)');
+audio.nextAudioUpdate('systemVolume',45);tick();q=requests.shift();assert.equal(q.json.payload.audio.systemVolume,45);audio.nextAudioSelect(2);audio.nextAudioUpdate('micVolume',30);audio.nextAudioUpdate('micBoostDb',10);audio.nextAudioUpdate('tracks','Separate');tick();assert.equal(requests.length,0);d={...d,videoRevision:6,audio:{...d.audio,systemVolume:45}};q.onSuccess(JSON.stringify(d));assert.equal(audio.micSelection,2);assert.equal(audio.volume,30);assert.equal(audio.boost,10);assert.equal(audio.audioTracksInitState,1);tick();q=requests.shift();assert.equal(q.json.method,'SetCapturePreferences');assert.deepEqual(q.json.payload.audio,{systemVolume:45,micEnabled:true,micEndpointId:'mic2',micVolume:30,micBoostDb:10,tracks:'Separate'});
+d={...d,videoRevision:7,audio:q.json.payload.audio};q.onSuccess(JSON.stringify(d));assert.equal(audio.micSelection,2);
+audio.nextAudioSelect(0);audio.nextAudioClose();q=requests.shift();assert.equal(q.json.payload.audio.micEnabled,false);assert.equal(q.json.payload.audio.micEndpointId,'mic2');d={...d,videoRevision:8,audio:q.json.payload.audio};q.onFailure();q=requests.shift();assert.equal(q.json.method,'GetCaptureSettings');q.onSuccess(JSON.stringify(d));assert(audio.volumeDisabled);assert.equal(audio.micSelection,0);
+console.log('PASS audio endpoint and gain/track owner settings, persist off, ambiguous ACK confirmed by readback');
+audio=new(cls(audioMethods))();audio.nextAudioApply({...d,micEndpoints:[]});assert(audio.nextAudioEditable&&audio.dropdownDisabled&&!audio.audioTracksDisabled);audio.nextAudioUpdate('systemVolume',20);tick();q=requests.shift();q.onFailure();requests.shift().onSuccess(JSON.stringify(d));assert.equal(audio.systemVolume,d.audio.systemVolume);assert.match(audio.nextAudioStatus,/Save not confirmed/);assert.equal(requests.length,0);
+audio.nextAudioApply({...d,videoEditable:false});assert(!audio.nextAudioEditable);audio.nextAudioUpdate('systemVolume',1);tick();assert.equal(requests.length,0);audio.nextAudioApply({...d,audio:null,captureCursor:null});assert(!audio.nextAudioEditable&&!audio.nextAudioKnown);audio.nextAudioUpdate('systemVolume',15);tick();assert.equal(requests.length,0);
+console.log('PASS missing endpoint permits system/track, owner lock/rejection never mutates or blindly retries');
+

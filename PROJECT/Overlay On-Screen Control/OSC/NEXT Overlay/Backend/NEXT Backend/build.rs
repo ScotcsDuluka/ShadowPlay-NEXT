@@ -12,6 +12,12 @@ fn main() {
     println!("cargo:rerun-if-changed={}", icon.display());
     println!("cargo:rerun-if-env-changed=SPN_BUILD_VERSION");
     println!("cargo:rerun-if-env-changed=SPN_RC");
+    let stage_path=build.parent().expect("repo root").join("Common/release-stage.txt");
+    println!("cargo:rerun-if-changed={}",stage_path.display());
+    println!("cargo:rerun-if-env-changed=SPN_RELEASE_STAGE");
+    let stage=env::var("SPN_RELEASE_STAGE").unwrap_or_else(|_|fs::read_to_string(&stage_path).expect("release stage").trim().to_owned());
+    assert!(matches!(stage.as_str(),"CBTTEST"|"CBT1"),"unsupported CBT release stage");
+    println!("cargo:rustc-env=SPN_RELEASE_STAGE={stage}");
 
     let version = env::var("SPN_BUILD_VERSION").unwrap_or_else(|_| {
         let markers: Vec<_> = fs::read_dir(&build)

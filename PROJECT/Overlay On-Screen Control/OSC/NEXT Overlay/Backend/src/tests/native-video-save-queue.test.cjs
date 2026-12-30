@@ -1,0 +1,15 @@
+
+'use strict';const assert=require('assert/strict'),path=require('path');
+const root=path.resolve(__dirname,'..','..');let code;
+require(path.join(root,'src/Module/NativeUI/native-video-cursor.cjs'))((n,a,r)=>{if(n.startsWith('Owner-backed slider'))code=r});
+assert(code);let timers=new Map(),next=0,requests=[];
+const fakeSet=(fn,ms)=>{timers.set(++next,fn);return next},fakeClear=id=>timers.delete(id),tick=()=>{const list=[...timers.entries()];timers.clear();for(const [,fn] of list)fn()};
+const window={__CRIMSON_CONFIG__:{nativeStorageReal:true},cefQuery:q=>requests.push({...q,json:JSON.parse(q.request)})};
+const C=new Function('window','setTimeout','clearTimeout','return class Test{'+code+'}')(window,fakeSet,fakeClear);
+let d={configKnown:true,videoKnown:true,videoEditable:true,runtimeId:'R',videoRevision:1,fps:30,bitrateMbps:20,engineId:'duluka',source:'Desktop',encoder:'nvenc',profile:'h264',outputScale:'Native'};
+let c=new C();c.nextCaptureApply(d);c.nextVideoChanged('bitrate',40);tick();assert.equal(requests.length,1);assert(c.nextVideoBusy);assert.equal(c.nextVideoStatus,'');c.nextVideoChanged('fps',75);c.nextVideoChanged('bitrate',55);tick();assert.equal(requests.length,1);assert.equal(c.nextFps,75);assert.equal(c.nextBitrate,55);const first=requests.shift();d={...d,videoRevision:2,bitrateMbps:40};first.onSuccess(JSON.stringify(d));assert.equal(c.nextFps,75);assert.equal(c.nextBitrate,55);tick();assert.equal(requests.length,1);const second=requests.shift();assert.deepEqual(second.json.payload,{runtimeId:'R',expectedVideoRevision:2,fps:75,bitrateMbps:55});d={...d,videoRevision:3,fps:75,bitrateMbps:55};second.onSuccess(JSON.stringify(d));assert(!c.nextVideoBusy);assert(c.nextVideoEditable);
+c.nextVideoChanged('bitrate',65);tick();const third=requests.shift();c.nextVideoChanged('fps',90);third.onFailure();assert.equal(requests[0].json.method,'GetCaptureSettings');d={...d,videoRevision:4,bitrateMbps:65};requests.shift().onSuccess(JSON.stringify(d));tick();const fourth=requests.shift();assert.deepEqual(fourth.json.payload,{runtimeId:'R',expectedVideoRevision:4,fps:90,bitrateMbps:65});d={...d,fps:90,videoRevision:5};fourth.onSuccess(JSON.stringify(d));assert.equal(c.nextFps,90);
+c.nextVideoChanged('bitrate',70);tick();requests.shift().onFailure();requests.shift().onSuccess(JSON.stringify(d));assert(c.nextVideoEditable);assert.equal(c.nextBitrate,65);assert.match(c.nextVideoStatus,/Save not confirmed/);tick();assert.equal(requests.length,0);
+c.nextVideoChanged('fps',120);tick();requests.shift().onFailure();requests.shift().onSuccess(JSON.stringify({...d,videoEditable:false}));tick();requests.shift().onSuccess(JSON.stringify({...d,videoEditable:false}));tick();requests.shift().onSuccess(JSON.stringify({...d,videoEditable:false}));tick();requests.shift().onSuccess(JSON.stringify({...d,videoEditable:false}));assert(!c.nextVideoEditable);assert.equal(requests.length,0);
+console.log('PASS queue coalesces both sliders; no Saving; in-flight edits preserved; lost ACK readback; no blind write on reject; genuine lock respected');
+

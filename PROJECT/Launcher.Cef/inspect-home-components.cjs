@@ -1,0 +1,3 @@
+const fs=require('fs'),p=process.argv[2],s=fs.readFileSync(p+'/www/588.30ba9be69043751f.js','utf8');
+for(const sel of ['nv-app-program-tile','nv-app-base-tile','nv-app-card']){const i=s.indexOf('selectors:[["'+sel+'"]]');console.log(sel,i,s.slice(i-550,i-1));const j=s.lastIndexOf(':"use strict"',i);console.log('module start',s.slice(Math.max(0,j-70),j+300));const end=s.indexOf('styles:[',i);console.log('style first',s.slice(end,end+600))}
+const other=fs.readFileSync(p+'/desktop-launcher-preview.cjs','utf8');for(const line of other.split('\n'))if(/\bGrid\b|\bCard\b|marquee|program-tile/.test(line))console.log(line.slice(0,400));

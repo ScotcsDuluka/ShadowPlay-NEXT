@@ -126,6 +126,9 @@ impl Chain {
         command: impl FnMut(Worker) -> Command,
         health: impl FnMut(Worker) -> Health,
     ) -> io::Result<Vec<Event>> {
+        self.tick_guarded(now,power,command,health,||true)
+    }
+    fn tick_guarded(&mut self,now:Instant,power:OverlayPower,command:impl FnMut(Worker)->Command,health:impl FnMut(Worker)->Health,allowed:impl Fn()->bool)->io::Result<Vec<Event>>{
         let mut events = Vec::new();
         let power_changed = self.power != Some(power);
         if power_changed {
@@ -177,6 +180,7 @@ impl Chain {
                 Worker::NextOverlayHelper => helper,
                 _ => health(worker),
             };
+            if !allowed(){break}
             match self.workers[index].tick(now, verdict, &mut launch) {
                 Ok(Tick::Started(pid)) => events.push(Event::Started(worker, pid)),
                 Ok(Tick::Exited(status)) => events.push(Event::Exited(worker, status)),
@@ -460,6 +464,7 @@ pub(crate) fn run() -> io::Result<()> {
     let paths = Paths::for_user(&std::env::current_exe()?)?;
     let config = super::config::Config::load(&paths)?;
     let job = Job::kill_on_close()?;
+    let permit=super::build_gate::Permit::new(&paths.root);
     let log =
         |message: String| logging::write(&paths, config.logging, &format!("[user] {message}"));
     log(format!(
@@ -477,7 +482,7 @@ pub(crate) fn run() -> io::Result<()> {
         config.logging,
     );
     let api = TcpListener::bind(super::api::ADDRESS).and_then(|listener| {
-        super::api::ControlApi::start(
+        super::api::ControlApi::start_gated(
             listener,
             Arc::new(move |message| {
                 let _ = logging::write(&api_paths, api_logging, &format!("[api] {message}"));
@@ -488,22 +493,17 @@ pub(crate) fn run() -> io::Result<()> {
                 .as_ref()
                 .unwrap_or(&paths.shared)
                 .join("OBS.config.json"),
+            permit.clone(),
         )
     });
     match &api {
         Ok(_) => log(format!("control API listening on {}", super::api::ADDRESS))?,
         Err(e) => log(format!("control API not started: {e}"))?,
     }
-    let gpu_paths = super::paths::Paths { root: paths.root.clone(), shared: paths.shared.clone(), local: paths.local.clone() };
+    if let Ok(api)=&api{if let Err(e)=api.start_build_watch(paths.root.clone(),permit.clone()){let _=log(format!("Build authorization watcher unavailable: {e}"));}}
+    let gpu_paths = Arc::new(super::paths::Paths { root: paths.root.clone(), shared: paths.shared.clone(), local: paths.local.clone() });
     let gpu_logging = config.logging;
-    let _gpu_notifier = if api.is_ok() {
-        match super::api::start_gpu_notifier(Arc::new(move |message| {
-            let _ = logging::write(&gpu_paths, gpu_logging, &format!("[gpu-notifier] {message}"));
-        })) {
-            Ok(watcher) => Some(watcher),
-            Err(error) => { log(format!("GPU notifier watcher not started: {error}"))?; None }
-        }
-    } else { None };
+    let mut gpu_notifier=None;
     let command = |worker: Worker, legacy: bool| {
         let path = match (legacy,worker) {
             (true,Worker::NextOverlayBackend) => paths.root.join("Overlay On-Screen Control").join("NEXT WBHelper").join("NEXT WBHelper.exe"),
@@ -527,11 +527,11 @@ pub(crate) fn run() -> io::Result<()> {
     let adapter_path = paths.root.join("NEXT Adapter").join("OSC Adapter").join("OSC Adapter.exe");
     // Capture ownership is independent of this UI chain: never attach it to
     // the kill-on-close job or restart it because of an Overlay transition.
-    let capture_enabled=Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let capture_enabled=Arc::new(std::sync::atomic::AtomicBool::new(permit.allowed()&&OverlayPower::read(&paths)==OverlayPower::On&&!OverlayPower::legacy_selected(&paths)));
     if api.is_ok() && std::env::var_os("SHADOWPLAY_NEXT_DATA").is_none(){
         let owner_paths=super::paths::Paths{root:paths.root.clone(),shared:paths.shared.clone(),local:paths.local.clone()};
         let owner_logging=config.logging;
-        super::capture_owner::watch(paths.root.clone(),capture_enabled.clone(),move |m|{let _=logging::write(&owner_paths,owner_logging,&m);});
+        super::capture_owner::watch(paths.root.clone(),capture_enabled.clone(),permit.clone(),move |m|{let _=logging::write(&owner_paths,owner_logging,&m);});
     }
     let (mut chain, mut reported) = (Chain::new(), None::<String>);
     chain.legacy = OverlayPower::legacy_selected(&paths);
@@ -540,7 +540,14 @@ pub(crate) fn run() -> io::Result<()> {
         // Read persisted power before any health work; startup has no initial
         // sleep. Only a new enable receives the bounded fast readiness window.
         let now = Instant::now();
-        let power = OverlayPower::read(&paths);
+        let entitled=permit.allowed();
+        let power = if entitled{OverlayPower::read(&paths)}else{OverlayPower::Off};
+        if entitled&&api.is_ok()&&gpu_notifier.is_none(){
+            let gpu_paths=gpu_paths.clone();
+            match super::api::start_gpu_notifier(Arc::new(move |message| {let _=logging::write(&gpu_paths,gpu_logging,&format!("[gpu-notifier] {message}"));})) {
+                Ok(watcher)=>gpu_notifier=Some(watcher),Err(e)=>{let _=log(format!("GPU notifier unavailable: {e}"));}
+            }
+        }else if !entitled{gpu_notifier=None;}
         let requested_legacy = OverlayPower::legacy_selected(&paths);
         capture_enabled.store(power==OverlayPower::On&&!requested_legacy,std::sync::atomic::Ordering::Release);
         // An engine transition stops all owned children before the other lane starts.
@@ -600,7 +607,7 @@ pub(crate) fn run() -> io::Result<()> {
             Worker::HotkeyHelper => Health::Unknown,
         };
         // A failing log sink must never take the chain down with it.
-        match chain.tick(now, power, |w| command(w,legacy), health) {
+        match chain.tick_guarded(now, power, |w| command(w,legacy), health,||permit.allowed()) {
             Ok(events) => {
                 reported = None;
                 for event in events {
@@ -617,7 +624,7 @@ pub(crate) fn run() -> io::Result<()> {
         }
         // Same owner and job; Adapter sleeps on the Ontology generation-change API.
         // A missing optional component must not affect existing Desktop Mode.
-        if !legacy && power == OverlayPower::On && api.is_ok() && adapter_path.is_file() {
+        if !legacy && power == OverlayPower::On && permit.allowed() && api.is_ok() && adapter_path.is_file() {
             let mut child = Command::new(&adapter_path);
             child.arg("--container-watch").current_dir(adapter_path.parent().unwrap_or(&paths.root))
                 .creation_flags(0x08000000).stdin(std::process::Stdio::null());

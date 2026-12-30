@@ -71,6 +71,7 @@ struct Inner {
     generation: AtomicU64,
     stop: AtomicBool,
     config_path: PathBuf,
+    permit:super::super::build_gate::Permit,
     log: Log,
     publish: EventPublisher,
 }
@@ -81,10 +82,15 @@ pub(super) struct ObsRuntime {
 }
 
 impl ObsRuntime {
-    pub(super) fn start(
+    #[cfg(test)]
+    pub(super) fn start(config_path:PathBuf,log:Log,publish:EventPublisher)->io::Result<Arc<Self>>{
+       Self::start_gated(config_path,log,publish,super::super::build_gate::Permit::test_open())
+    }
+    pub(super) fn start_gated(
         config_path: PathBuf,
         log: Log,
         publish: EventPublisher,
+        permit:super::super::build_gate::Permit,
     ) -> io::Result<Arc<Self>> {
         let (settings, settings_error) = match read_settings(&config_path) {
             Ok(settings) => (settings, String::new()),
@@ -107,6 +113,7 @@ impl ObsRuntime {
             generation: AtomicU64::new(0),
             stop: AtomicBool::new(false),
             config_path,
+            permit,
             log,
             publish,
         });
@@ -596,7 +603,7 @@ fn run(inner: Arc<Inner>) {
                 .unwrap_or_else(|error| error.into_inner());
             state.settings.clone()
         };
-        if !settings.enabled {
+        if !settings.enabled || !inner.permit.allowed() {
             sleep_interruptible(&inner, Duration::from_millis(250), generation);
             continue;
         }
@@ -675,11 +682,13 @@ fn receive_loop(
     let mut identified = false;
     let mut baseline = OutputBaseline::default();
     while !inner.stop.load(Ordering::Relaxed)
+        && inner.permit.allowed()
         && inner.generation.load(Ordering::Relaxed) == generation
     {
         match socket.read() {
             Ok(Message::Text(text)) => {
                 if inner.stop.load(Ordering::Relaxed)
+                    || !inner.permit.allowed()
                     || inner.generation.load(Ordering::Relaxed) != generation
                 {
                     return Ok(());

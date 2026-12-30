@@ -201,6 +201,7 @@ fn run(plan: TestPlan, audio_cleared: bool, owned_tone: bool) -> Result<()> {
             return Ok(())
         }
         match Desktop::step(&mut engine, &key, |r: &mut Resources| &mut r.desktop).map_err(err)? {
+            DesktopStep::Queued => last_frame=Some(Instant::now()),
             DesktopStep::Frame(packet) => {
                 last_frame = Some(Instant::now());
                 frames += 1;
@@ -244,6 +245,13 @@ fn run(plan: TestPlan, audio_cleared: bool, owned_tone: bool) -> Result<()> {
         t.stop().map_err(err)?;
     }
     engine.stop(&key).map_err(err)?;
+    {
+        let r=engine.resources(&key).map_err(err)?;
+        while let Some(p)=r.desktop.drain_packet().map_err(err)? {
+            r.mux.as_mut().ok_or("mux")?.push_video(TimedPacket{pts:p.pts,bytes:p.bytes}).map_err(err)?;
+            frames+=1;
+        }
+    }
     engine
         .resources(&key)
         .map_err(err)?

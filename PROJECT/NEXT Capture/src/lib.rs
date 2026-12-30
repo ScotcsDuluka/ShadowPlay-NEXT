@@ -133,9 +133,36 @@ impl Runtime {
 
     /// In-process settings transaction. The future IPC layer must also verify runtimeId.
     pub fn update_config(&mut self, mut next: Config) -> Result<()> {
+        #[cfg(feature = "dev-synthetic-smoke")]
+        if self.sessions.dev_smoke() {
+            return Err("dev_smoke_config_locked");
+        }
         let resources = self.resources.as_mut().ok_or("shutting_down")?;
         if let Some(err) = self.sessions.fault {
             return Err(err);
+        }
+        if self.sessions.manual_video() {
+            let status=self.sessions.status();
+            if status.recording_state!=session::RecordingState::Idle || status.active_job.is_some() || !status.can_start {return Err("recording_active")}
+            let current=self.sessions.config.as_ref().ok_or("config_invalid")?.clone();
+            let previous=current.desktop_test.as_ref().and_then(|p|p.video.clone()).ok_or("video_config_invalid")?;
+            let requested=next.desktop_test.as_ref().and_then(|p|p.video.clone()).ok_or("video_config_invalid")?;
+            let mut only_video=next.clone();
+            only_video.desktop_test.as_mut().ok_or("video_config_invalid")?.video=Some(previous.clone());
+            only_video.microphone=current.microphone;
+            if only_video!=current {return Err("dev_manual_config_locked")}
+            next.validate_for_session(true)?;
+            #[cfg(feature="dev-manual")]
+            if requested.audio.mic_enabled && (!previous.audio.mic_enabled || requested.audio.mic_endpoint_id!=previous.audio.mic_endpoint_id) {
+                let endpoints=duluka_control::capture_endpoints_json();
+                if !endpoints.as_array().is_some_and(|list|list.iter().any(|d|d["id"].as_str()==requested.audio.mic_endpoint_id.as_deref())) {return Err("mic_endpoint_unavailable")}
+            }
+            crate::config::save_manual_video(&resources.dirs.root,&previous,&requested)?;
+            self.sessions.manual_target=next.desktop_test.clone();
+            self.sessions.config=Some(next);
+            self.sessions.revision+=1;
+            if !resources.log.record(&status.runtime_id,"manual_video_updated","ok"){self.sessions.fault=Some("log_unavailable");}
+            return Ok(())
         }
         if next.source == "Desktop" && self.sessions.status().channel != "TEST" {
             return Err("desktop_test_only");
@@ -184,7 +211,7 @@ impl Runtime {
         if !duluka_control::valid_id(id) {
             return Err("invalid_job");
         }
-        config.validate()?;
+        config.validate_for_session(self.sessions.manual_video() && self.config()==Some(config))?;
         let dirs = &self.resources.as_ref().ok_or("runtime_unavailable")?.dirs;
         if self.status().channel == "Product" {
             let b = config.production_output.as_ref().ok_or("gallery_not_configured")?;
@@ -210,7 +237,7 @@ impl Runtime {
     pub(crate) fn existing_job_folder(&self, config:&Config, id:&str)
         ->Result<(std::path::PathBuf,Vec<std::fs::File>)>{
         if !duluka_control::valid_id(id){return Err("invalid_job")}
-        config.validate()?;
+        config.validate_for_session(self.sessions.manual_video() && self.config()==Some(config))?;
         let dirs=&self.resources.as_ref().ok_or("runtime_unavailable")?.dirs;
         let (folder,guards)=if self.status().channel=="Product"{
             config.production_output.as_ref().ok_or("gallery_not_configured")?.job_parent(false)?
@@ -247,6 +274,13 @@ let _job_guard = paths::pin_dir(&dir)?;
         Ok(receipt)
     }
 
+    /// Atomically close admission only when recording is known to be idle.
+    pub fn request_idle_shutdown(&mut self,runtime_id:&str,expected_revision:u64)->Result<()> {
+        let status=self.status();
+        if status.runtime_id!=runtime_id || status.revision!=expected_revision{return Err("stale_runtime_or_revision")}
+        if status.recording_state!=session::RecordingState::Idle||status.active_job.is_some(){return Err("recording_active")}
+        self.sessions.close()
+    }
     pub fn shutdown(&mut self) -> Result<()> {
         self.sessions.close()?;
         let Some(resources) = self.resources.take() else {

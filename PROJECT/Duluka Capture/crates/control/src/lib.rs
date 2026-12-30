@@ -8,6 +8,53 @@ pub const FRAMES: u64 = 60;
 pub const RATE: u64 = 30;
 pub const WIDTH: u32 = 640;
 pub const HEIGHT: u32 = 360;
+/// User-selected DEV video limits; revision is independent of the existing configRevision=2.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all="camelCase",deny_unknown_fields)]
+pub struct ManualVideoSettings {
+    pub revision:u64, pub fps:u32, pub bitrate_mbps:u32,
+    #[serde(default)] pub capture_cursor:bool,
+    #[serde(default)] pub audio:ManualAudioSettings,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum AudioTracks { Single, Separate }
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all="camelCase",deny_unknown_fields)]
+pub struct ManualAudioSettings {
+    pub system_volume:u32,
+    pub mic_enabled:bool,
+    pub mic_endpoint_id:Option<String>,
+    pub mic_volume:u32,
+    pub mic_boost_db:u32,
+    pub tracks:AudioTracks,
+}
+impl Default for ManualAudioSettings {
+    fn default()->Self{Self{system_volume:100,mic_enabled:false,mic_endpoint_id:None,mic_volume:100,mic_boost_db:0,tracks:AudioTracks::Single}}
+}
+impl ManualAudioSettings {
+    pub fn valid(&self)->bool {
+        self.system_volume<=100 && self.mic_volume<=100 && self.mic_boost_db<=30
+            && self.mic_endpoint_id.as_ref().is_none_or(|id|!id.is_empty()&&id.len()<=512&&!id.chars().any(char::is_control))
+            && (!self.mic_enabled||self.mic_endpoint_id.is_some())
+    }
+    pub fn track_count(&self,system:bool)->u64 {
+        let n=u64::from(system)+u64::from(self.mic_enabled);
+        if self.tracks==AudioTracks::Single {n.min(1)} else {n}
+    }
+}
+#[cfg(feature="endpoint-list")]
+pub fn capture_endpoints_json()->serde_json::Value {
+    match duluka_audio::Wasapi::capture_endpoints(){
+        Ok(list)=>serde_json::Value::Array(list.into_iter().take(64).filter(|e|!e.id.is_empty()&&e.id.len()<=512&&!e.id.chars().any(char::is_control)).map(|e|serde_json::json!({"id":e.id,"name":e.name.chars().take(128).collect::<String>(),"isDefault":e.is_default})).collect()),
+        Err(_)=>serde_json::Value::Null
+    }
+}
+impl Default for ManualVideoSettings {
+    fn default()->Self { Self{revision:1,fps:30,bitrate_mbps:20,capture_cursor:false,audio:ManualAudioSettings::default()} }
+}
+impl ManualVideoSettings {
+    pub fn valid(&self)->bool { (1..=(1u64<<53)-1).contains(&self.revision) && (30..=120).contains(&self.fps) && (1..=120).contains(&self.bitrate_mbps) && self.audio.valid() }
+}
 /// A single explicit display selection. The TEST lane never defaults to another
 /// monitor or unbounded recording, and permits video-only capture.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -22,6 +69,8 @@ pub struct DesktopTestPlan {
     pub duration_ms: u64,
     #[serde(default,skip_serializing_if="Option::is_none")]
     pub recreate_after_frames: Option<u64>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub video: Option<ManualVideoSettings>,
 }
 impl DesktopTestPlan {
     pub fn valid(&self) -> bool {
@@ -33,6 +82,7 @@ impl DesktopTestPlan {
             && (self.width | self.height) & 1 == 0
             && (500..=5000).contains(&self.duration_ms)
             && self.recreate_after_frames.is_none_or(|n|(5..=30).contains(&n)&&self.duration_ms>=2500)
+            && self.video.as_ref().is_none_or(|v|v.valid()&&self.recreate_after_frames.is_none())
     }
 }
 pub const MAX_DESKTOP_TEST_FRAMES:u64 = 151;

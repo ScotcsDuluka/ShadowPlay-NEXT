@@ -6,7 +6,7 @@ const SEGMENT:u64=2;
 const LIMIT:u64=512*1024*1024;
 static PROBE:OnceLock<Mutex<HashMap<String,Value>>>=OnceLock::new();
 static GENERATE:OnceLock<Mutex<()>>=OnceLock::new();
-fn hash(m:&Media,part:&str)->String{let mut h=Sha256::new();h.update(b"next-native-gallery-webm-v2-2s");h.update(m.path.to_string_lossy().as_bytes());h.update(m.size.to_le_bytes());h.update(m.modified.to_le_bytes());h.update(part);format!("{:x}",h.finalize())}
+fn hash(m:&Media,part:&str)->String{let mut h=Sha256::new();h.update(b"next-native-gallery-webm-v3-source-2s");h.update(m.path.to_string_lossy().as_bytes());h.update(m.size.to_le_bytes());h.update(m.modified.to_le_bytes());h.update(part);format!("{:x}",h.finalize())}
 fn tools()->Option<PathBuf>{let p=std::env::current_exe().ok()?.parent()?.join("GalleryMedia");if p.join("ffmpeg.exe").is_file()&&p.join("ffprobe.exe").is_file(){Some(p)}else{None}}
 fn child(exe:&Path)->Command{let mut c=Command::new(exe);c.stdin(Stdio::null()).stderr(Stdio::null());#[cfg(windows)]{use std::os::windows::process::CommandExt;c.creation_flags(0x08000000);}c}
 fn bounded(c:&mut Command,timeout:Duration)->io::Result<std::process::Output>{let mut p=c.spawn()?;let start=Instant::now();loop{if p.try_wait()?.is_some(){return p.wait_with_output()}if start.elapsed()>timeout{let _=p.kill();let _=p.wait();return Err(io::Error::new(io::ErrorKind::TimedOut,"gallery decode timed out"))}std::thread::sleep(Duration::from_millis(35))}}
@@ -25,8 +25,8 @@ pub(super) fn segment(m:&Media,start:u64,track:&str)->Option<PathBuf>{
  let p=dir()?;let key=hash(m,&format!("{start}-{track}"));let final_path=p.join(format!("{key}.webm"));if valid(&final_path){return Some(final_path)}
  let _guard=GENERATE.get_or_init(Default::default).lock().ok()?;if valid(&final_path){return Some(final_path)}
  let ff=tools()?.join("ffmpeg.exe");let tmp=p.join(format!("{key}.{}.tmp.webm",std::process::id()));let offset=format!("{:.2}",start as f64+0.05);
- let duration=SEGMENT.to_string();let gop=(SEGMENT*30).to_string();let mut c=child(&ff);c.stdout(Stdio::null()).args(["-nostdin","-v","error","-n","-ss",&start.to_string(),"-i"]).arg(&m.path);
- if track=="video"{c.args(["-map","0:v:0","-an","-sn","-dn","-t",&duration,"-c:v","libvpx","-deadline","realtime","-cpu-used","8","-b:v","4M","-g",&gop,"-vf","scale=1280:720:force_original_aspect_ratio=decrease","-r","30","-threads","2"]);}else{c.args(["-map","0:a:0","-vn","-sn","-dn","-t",&duration,"-c:a","libvorbis","-ac","2","-ar","48000","-af","asetpts=PTS+0.01/TB","-b:a","128k"]);}
+ let duration=SEGMENT.to_string();let mut c=child(&ff);c.stdout(Stdio::null()).args(["-nostdin","-v","error","-n","-ss",&start.to_string(),"-i"]).arg(&m.path);
+ if track=="video"{c.args(["-map","0:v:0","-an","-sn","-dn","-t",&duration,"-c:v","libvpx","-deadline","realtime","-cpu-used","8","-b:v","16M","-fps_mode","passthrough","-threads","6"]);}else{c.args(["-map","0:a:0","-vn","-sn","-dn","-t",&duration,"-c:a","libvorbis","-ac","2","-ar","48000","-af","asetpts=PTS+0.01/TB","-b:a","128k"]);}
  c.args(["-output_ts_offset",&offset,"-cluster_time_limit","10000","-f","webm"]).arg(&tmp);
  let out=bounded(&mut c,Duration::from_secs(25)).ok();if out.is_none_or(|v|!v.status.success())||!valid(&tmp){let _=fs::remove_file(&tmp);return None}
  if fs::rename(&tmp,&final_path).is_err(){let _=fs::remove_file(&tmp);}if !valid(&final_path){return None}trim(&p);Some(final_path)

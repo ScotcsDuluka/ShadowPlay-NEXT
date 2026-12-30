@@ -11,6 +11,7 @@ const {setTimeout: sleep} = require('node:timers/promises');
 
 const origin = port => `http://127.0.0.1:${port}`;
 const safePort = port => Number.isInteger(port) && port >= 49152 && port <= 65535 && !(port >= 59012 && port <= 59015);
+const settingsOutputFolder='P15-CEF-Clips';
 const capturePaths = new Set([
     '/__crimson/ShareServer/GetCaptureState', '/__crimson/ShareServer/GetRecordEnableStatus',
     '/__crimson/ShareServer/GetRecordRunningStatus', '/__crimson/ShareServer/EnableRecord',
@@ -78,7 +79,9 @@ async function proxyFor(helperPort, requests, galleryRoot, receiptOnly=false) {
                 const key=req.method==='POST'&&path.startsWith('/__crimson/')?path.slice('/__crimson/'.length):path;
                 if(table?.has(key)&&!galleryAllowed(path)) {requests.push({method:req.method,path,forwarded:false,mocked:true});req.resume();res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(table.get(key)));return;}
             }
-            const allow = (req.method==='GET' && safeGet(path)) || (req.method==='POST' && ((capturePaths.has(path)&&!(receiptOnly&&path.endsWith('/EnableRecord')))||galleryAllowed(path)));
+            const editFolder = !receiptOnly && process.env.NEXT_P15_CEF_MODE==='settings-controls'
+                && path==='/__crimson/Duluka/SetCaptureOutputFolder';
+            const allow = (req.method==='GET' && safeGet(path)) || (req.method==='POST' && (editFolder||(capturePaths.has(path)&&!(receiptOnly&&path.endsWith('/EnableRecord')))||galleryAllowed(path)));
             if(!allow || url.origin!=='http://127.0.0.1' || req.url.includes('\\') || path.includes('%')) {
                 requests.push({method:req.method,path,forwarded:false});
                 res.writeHead(403,{'Content-Type':'application/json'});res.end('{"error":"p15_fixture_unrelated_ipc"}');return;
@@ -108,7 +111,7 @@ async function proxyFor(helperPort, requests, galleryRoot, receiptOnly=false) {
                 const v=JSON.parse(bytes.toString('utf8'));
                 recorded.result={runtimeId:v.runtimeId,jobId:v.jobId,sessionId:v.sessionId,verifiedSaved:v.verifiedSaved,decodedFrames:v.decodedFrames,durationMs:v.durationMs};
             }
-            if(path.endsWith('/GetCaptureSettings')&&response.status===200)recorded.settings=JSON.parse(bytes.toString('utf8'));
+            if((editFolder||path.endsWith('/GetCaptureSettings'))&&response.status===200)recorded.settings=JSON.parse(bytes.toString('utf8'));
             if(galleryAllowed(path)&&response.status===200&&path.endsWith('/GetRecentUGC'))recorded.recents=JSON.parse(bytes.toString('utf8')).recents;
             if(galleryAllowed(path)&&response.status===200&&path.endsWith('/GetAppUGC'))recorded.ugc=JSON.parse(bytes.toString('utf8')).ugc;
             if(galleryAllowed(path)&&response.status===200&&(path.endsWith('/GetThumbnail')||path.endsWith('/GetFileMetadata'))){
@@ -141,7 +144,7 @@ async function connect(port, expected) {
     }
     throw Error('CEF target did not become ready');
 }
-async function captureControls(cdp, gatewayPort, requests, root, expectedFolder, galleryRoot) {
+async function captureControls(cdp, gatewayPort, requests, root, expectedFolder, galleryRoot, hotkey=null) {
     assert.ok(safePort(gatewayPort));
     const deadline = async (fn, label, ms=8000, delay=35) => {
         const end=Date.now()+ms;
@@ -162,21 +165,67 @@ async function captureControls(cdp, gatewayPort, requests, root, expectedFolder,
         await cdp.call('Input.dispatchMouseEvent',{type:'mouseReleased',x:btn.x,y:btn.y,button:'left',clickCount:1});
     }
     const before=await snap();assert.equal(before.recordingState,'Idle');assert.equal(before.commandReady,true);
+    if(hotkey){
+        assert.equal(before.channel,'TEST');
+        if(await hotkey.state()==='closed')await hotkey.fire('OpenShare');
+        assert.equal(await hotkey.state(),'open');
+        await sleep(400);
+    }
     const start=await deadline(()=>recordButton('Start'),'Record Start button');
-    await click(start);
+    if(hotkey)await hotkey.fire('RecordToggle');
+    else await click(start);
     const active=await deadline(async()=>{const s=await snap();return s.recordingState==='Recording'&&s.activeJob?s:null;},'owner Recording',4500,20);
     assert.equal(active.activeJob.source,'Synthetic');
     assert.ok(active.activeJob.jobId&&active.activeJob.sessionId);
-    console.log('CEF click Start -> owned job Recording',active.activeJob.jobId);
-    // If the vendor auto-dismissed the panel, send the same page-open intent as
-    // the actual host, without starting or stopping through a hidden endpoint.
-    let stop=await recordButton('Stop');
-    if(!stop) await cdp.js(`(()=>{if(!document.body.innerText.includes('Record')){window.__crimsonShim.pageAction('close');window.__crimsonShim.pageAction('open');}return true})()`);
-    stop=stop||await deadline(()=>recordButton('Stop'),'visible Record Stop button',1400,20);
+    console.log(hotkey?'RecordToggle -> owned job Recording':'CEF click Start -> owned job Recording',active.activeJob.jobId);
+    let stop,continuity;
+    if(hotkey){
+        const ensureSame=async label=>{
+            const s=await snap();
+            assert.equal(s.recordingState,'Recording',label);
+            assert.equal(s.runtimeId,active.runtimeId);
+            assert.equal(s.configRevision,active.configRevision);
+            for(const key of ['jobId','sessionId','source','startedAt'])
+                assert.equal(s.activeJob[key],active.activeJob[key],key);
+            assert.equal(s.activeJob.stopRequested,false);
+            assert.ok(Number.isSafeInteger(s.activeJob.elapsedMs) && s.activeJob.elapsedMs>=0);
+            return s.activeJob;
+        };
+        const live=await deadline(()=>recordButton('Stop'),'hotkey Record Stop',1100,15);
+        assert.equal(await hotkey.state(),'open');
+        const opened=await ensureSame('initial menu');
+        await hotkey.fire('OpenShare');
+        assert.equal(await hotkey.state(),'closed');
+        await deadline(async()=>!await recordButton('Stop')&&!await recordButton('Start'),'CEF menu dismissal',850,15);
+        const hidden=await ensureSame('hidden menu');
+        await hotkey.fire('OpenShare');
+        assert.equal(await hotkey.state(),'open');
+        stop=await deadline(()=>recordButton('Stop'),'CEF reopened with Stop',850,15);
+        const resumed=await ensureSame('reopened menu');
+        assert.ok(opened.elapsedMs<=hidden.elapsedMs && hidden.elapsedMs<=resumed.elapsedMs && opened.elapsedMs<resumed.elapsedMs);
+        continuity={live,opened,hidden,resumed};
+        console.log('CEF same active job across OpenShare',opened.elapsedMs,hidden.elapsedMs,resumed.elapsedMs);
+    }else{
+        // If the vendor auto-dismissed the panel, send the same page-open intent as
+        // the actual host, without starting or stopping through a hidden endpoint.
+        stop=await recordButton('Stop');
+        if(!stop) await cdp.js(`(()=>{if(!document.body.innerText.includes('Record')){window.__crimsonShim.pageAction('close');window.__crimsonShim.pageAction('open');}return true})()`);
+        stop=stop||await deadline(()=>recordButton('Stop'),'visible Record Stop button',1400,20);
+    }
+    if(process.env.NEXT_P15_CEF_MODE==='settings-controls') {
+        // Capture the native elapsed counter before Stop. Do not delay the click
+        // until a full second has passed in the two-second synthetic fixture.
+        stop=await deadline(async()=>{
+            const b=await recordButton('Stop');
+            return b && /\b\d{2}:\d{2}:\d{2}\b/.test(b.text)?b:null;
+        },'visible elapsed time on Record Stop',1200,25);
+        console.log('CEF elapsed',stop.text);
+    }
     const liveShot=await cdp.call('Page.captureScreenshot',{format:'png',fromSurface:true});
+    if(hotkey)await hotkey.fire('RecordToggle');
+    else await click(stop);
     fs.writeFileSync(join(root,'recording.png'),Buffer.from(liveShot.data,'base64'));
-    await click(stop);
-    await deadline(()=>requests.find(r=>r.path.endsWith('/EnableRecord')&&r.enable===false),'CEF Stop request',1500,15);
+    if(!hotkey)await deadline(()=>requests.find(r=>r.path.endsWith('/EnableRecord')&&r.enable===false),'CEF Stop request',1500,15);
     const final=await deadline(async()=>{const s=await snap();return s.recordingState==='Idle'&&s.lastResultJobId===active.activeJob.jobId?s:null;},'owner Idle and matching result',12000);
     const resultRes=await fetch(origin(gatewayPort)+'/v1/capture/request',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({requestId:'p15-cef-result-proof', command:'GetResult',body:{jobId:active.activeJob.jobId}})});
@@ -208,11 +257,11 @@ async function captureControls(cdp, gatewayPort, requests, root, expectedFolder,
     // Let the original notification animation settle; no desktop screenshot.
     await sleep(450);
     const afterText=await cdp.js('document.body?.innerText || ""');
-    assert.deepEqual(requests.filter(r=>r.path.endsWith('/EnableRecord')).map(r=>r.enable),[true,false]);
+    assert.deepEqual(requests.filter(r=>r.path.endsWith('/EnableRecord')).map(r=>r.enable),hotkey?[]:[true,false]);
     assert.equal(requests.filter(r=>r.path.endsWith('/GetCaptureResult')&&r.result?.verifiedSaved).length,1);
     const shot=await cdp.call('Page.captureScreenshot',{format:'png',fromSurface:true});fs.writeFileSync(join(root,'after-stop.png'),Buffer.from(shot.data,'base64'));
-    console.log(`PASS: CEF Record Start/Stop UI clicks, ${v.decodedFrames}/${v.expectedFrames} decoded, ${result.data.outputs[0].durationMs} ms`);
-    return {start,stop,resetButton,active,final,result,cefDelivered:delivered.result,afterText,media:expectedFile,galleryProof};
+    console.log(`PASS: ${hotkey?"RecordToggle and CEF OpenShare continuity":"CEF Record Start/Stop UI clicks"}, ${v.decodedFrames}/${v.expectedFrames} decoded, ${result.data.outputs[0].durationMs} ms`);
+    return {start,stop,continuity,resetButton,active,final,result,cefDelivered:delivered.result,afterText,media:expectedFile,galleryProof};
 }
 async function settingsProbe(cdp, root, gatewayPort, expectedConfig, requests) {
     const snapshot=()=>cdp.js(`({text:document.body?.innerText||'',clickables:[...document.querySelectorAll('button,[role=button],[aria-label],[title],[mattooltip]')].map(e=>{const r=e.getBoundingClientRect();return {tag:e.tagName,text:(e.innerText||'').trim().slice(0,120),aria:e.getAttribute('aria-label'),title:e.title,tooltip:e.getAttribute('mattooltip'),cls:String(e.className).slice(0,100),x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height}}).filter(e=>e.w>0&&e.h>0&&e.x>0&&e.x<innerWidth&&e.y>0&&e.y<innerHeight).slice(0,160)})`);
@@ -250,6 +299,80 @@ const end=Date.now()+5000;let page;
     console.log('CEF video settings rendered',detail.text.slice(0,800));
     return {menu:page,detail,viewport:gear.viewport,ownerConfig:response.data,settingsAuthoritative:true,cefSettings:ownerRead.settings};
 }
+// Drive the same CEF renderer through settings and both recording buttons.
+// No direct setters, simulated DOM clicks or fallback recording commands.
+async function settingsControls(cdp,root,gatewayPort,expectedConfig,requests,galleryRoot) {
+    const settingsUi=await settingsProbe(cdp,root,gatewayPort,expectedConfig,requests);
+    const initial=settingsUi.cefSettings;
+    assert.equal(initial.editable,true,'owner must allow editing in this TEST session');
+    assert.equal(initial.outputFolder,expectedConfig.outputFolder);
+    const outputFolder=settingsOutputFolder;
+    const wait=async(expr,label)=>{
+        const until=Date.now()+5500;
+        do {const v=await cdp.js(expr);if(v)return v;await sleep(80);}while(Date.now()<until);
+        throw Error('CEF timeout: '+label+' / '+await cdp.js('document.body.innerText.slice(0,650)'));
+    };
+    const click=async(expr,label)=>{
+        const point=await wait(`(()=>{const e=${expr};if(!e||e.disabled)return null;
+            const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+            return r.width&&r.height&&e.contains(document.elementFromPoint(x,y))?{x,y}:null})()`,label);
+        await cdp.call('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+        for(const type of ['mousePressed','mouseReleased'])
+            await cdp.call('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1});
+    };
+    const input="document.querySelector('next-capture-folder input')";
+    const button="document.querySelector('next-capture-folder button')";
+    await wait(input+'?.value === '+JSON.stringify(initial.outputFolder),'owner folder');
+    await cdp.js(input+".scrollIntoView({block:'center'})");
+    await sleep(230);
+    assert.equal(await cdp.js(button+'.disabled'),true);
+    await click(input,'folder input');
+    const replace=async text=>{
+        assert.equal(await cdp.js('document.activeElement==='+input),true);
+        const key={key:'a',code:'KeyA',windowsVirtualKeyCode:65,modifiers:2};
+        await cdp.call('Input.dispatchKeyEvent',{type:'rawKeyDown',...key,commands:['selectAll']});
+        await cdp.call('Input.dispatchKeyEvent',{type:'keyUp',...key});
+        await cdp.call('Input.insertText',{text});
+        assert.equal(await cdp.js(input+'.value'),text);
+    };
+    for(const invalid of ['../outside','NUL.txt']){
+        await replace(invalid);
+        assert.equal(await cdp.js(button+'.disabled'),true);
+    }
+    assert.ok(!requests.some(r=>r.path.endsWith('/SetCaptureOutputFolder')));
+    await replace(outputFolder);
+    await click(button,'Save');
+    await wait("document.querySelector('next-capture-folder [role=status]')?.innerText==='Saved'",'confirmed settings');
+    const saved=await cdp.call('Page.captureScreenshot',{format:'png',fromSurface:true});
+    fs.writeFileSync(join(root,'settings-saved.png'),Buffer.from(saved.data,'base64'));
+    const writes=()=>requests.filter(r=>r.path.endsWith('/SetCaptureOutputFolder'));
+    assert.equal(writes().length,1);
+    const updated=writes()[0].settings;
+    assert.equal(updated.runtimeId,initial.runtimeId);assert.equal(updated.outputFolder,outputFolder);
+    assert.equal(updated.configRevision,expectedConfig.configRevision+1);
+    const expected={...expectedConfig,configRevision:updated.configRevision,outputFolder};
+    const response=await fetch(origin(gatewayPort)+'/v1/capture/request',{method:'POST',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId:'p15-cef-saved-readback',command:'GetConfig',body:{}})});
+    assert.equal(response.status,200);
+    const owner=await response.json();
+    assert.equal(owner.status,'Ok');assert.equal(owner.runtimeId,initial.runtimeId);
+    assert.deepEqual(owner.data,expected);
+    console.log('PASS: CEF Save confirmed',outputFolder,'revision',updated.configRevision);
+    const back="document.elementFromPoint(28,28)?.closest('button')";
+    await click(back,'Back to settings');
+    await wait("!document.querySelector('next-capture-folder') && document.body.innerText.includes('Video capture')",'Settings menu');
+    await sleep(400);
+    await click(back,'Back to main');
+    await wait("document.body.innerText.includes('Record') && document.querySelector('mat-icon[data-mat-icon-name=settings]')!==null",'Main menu');
+    await sleep(400);
+    const controls=await captureControls(cdp,gatewayPort,requests,root,outputFolder,galleryRoot);
+    assert.equal(controls.active.runtimeId,initial.runtimeId);
+    assert.equal(controls.active.configRevision,updated.configRevision);
+    assert.equal(writes().length,1,'navigation or recording saved settings twice');
+    const config=join(root,'..','data','Local','ShadowPlay NEXT TEST','NEXT Capture','Sessions',String(controls.active.windowsSessionId),'config.json');
+    assert.deepEqual(JSON.parse(fs.readFileSync(config,'utf8')),expected);
+    return {settingsUi,updated,controls,settingsPersisted:true};
+}
 async function receiptProbe(cdp,gatewayPort,requests,root,file){
     const snap=async()=>{const r=await fetch(origin(gatewayPort)+'/v1/capture/status',{signal:AbortSignal.timeout(2000)});assert.equal(r.status,200);return (await r.json()).snapshot;};
     const before=await snap();assert.equal(before.channel,'TEST');assert.equal(before.canStart,false);assert.equal(before.recordingState,'Idle');
@@ -282,9 +405,10 @@ async function receiptProbe(cdp,gatewayPort,requests,root,file){
     console.log('PASS CEF visible approved Desktop receipt, one Recent, authentic thumbnail, no Start');
     return {recent:recent.recents||recent.ugc,thumbnail:thumb.thumbnail,dom,before,after,noStart:true};
 }
-async function runCefUi({fixture, helperPort, gatewayPort, expectedFolder, expectedConfig, run, launch,galleryRoot,receiptFile}) {
+async function runCefUi({fixture, helperPort, gatewayPort, expectedFolder, expectedConfig, run, launch,galleryRoot,receiptFile,hotkey}) {
     assert.ok(isAbsolute(fixture)&&basename(fixture)==='P15-CEF-Fixture.exe'&&fs.statSync(fixture).isFile());
-    const requests=[];const proxy=await proxyFor(helperPort,requests,galleryRoot,!!receiptFile);
+    const reopen=!receiptFile && process.env.NEXT_P15_CEF_MODE==='hotkey-reopen';
+    const requests=[];const proxy=await proxyFor(helperPort,requests,galleryRoot,!!receiptFile || reopen);
     const reservation=http.createServer();const debug=await listen(reservation);await new Promise(r=>reservation.close(r));
     assert.notEqual(debug,proxy.port);assert.notEqual(debug,helperPort);
     const root=join(run,'cef-fixture');fs.mkdirSync(root);fs.writeFileSync(join(root,'p15-owned-test.marker'),'P15 synthetic only');
@@ -314,6 +438,13 @@ async function runCefUi({fixture, helperPort, gatewayPort, expectedFolder, expec
         assert.ok(fs.existsSync(join(root,'paint.txt')),'CEF OSR paint missing');
         const base={dom:state,paint:fs.readFileSync(join(root,'paint.txt'),'utf8')};
         if(receiptFile)return {...base,receiptUi:await receiptProbe(cdp,gatewayPort,requests,root,receiptFile)};
+        if(reopen){
+            assert.ok(hotkey,'TEST Backend hotkey handler required');
+            return {...base,controls:await captureControls(cdp,gatewayPort,requests,root,expectedFolder,galleryRoot,hotkey)};
+        }
+        if(process.env.NEXT_P15_CEF_MODE==='settings-controls'){
+            return {...base,...await settingsControls(cdp,root,gatewayPort,expectedConfig,requests,galleryRoot)};
+        }
         if(process.env.NEXT_P15_CEF_MODE==='settings')return {...base,settingsUi:await settingsProbe(cdp,root,gatewayPort,expectedConfig,requests)};
         if(process.env.NEXT_P15_CEF_MODE!=='controls')return {probe:true,...base};
         return {...base,controls:await captureControls(cdp,gatewayPort,requests,root,expectedFolder,galleryRoot)};
@@ -324,4 +455,4 @@ async function runCefUi({fixture, helperPort, gatewayPort, expectedFolder, expec
         fs.writeFileSync(join(root,'requests.json'),JSON.stringify(requests,null,2));
     }
 }
-module.exports={stageAssets,runCefUi};
+module.exports={stageAssets,runCefUi,settingsOutputFolder};

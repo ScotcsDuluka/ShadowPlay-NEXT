@@ -89,6 +89,8 @@ require('../../Base/Overlay-Base/!Notifier/native-notifier.cjs')(add);
 require('../../Base/Overlay-Base/Settings/Theme/native-theme.cjs')(add);
 require('../../Base/Overlay-Base/Game Profiles/native-game-profiles-page.cjs')(add,input.toString('utf8'));
 require('./native-plugins-page.cjs')(add);
+// The real capture clock survives a delayed event or Helper restart; native animation is unchanged.
+add("manual capture timer uses authoritative start timestamp","this.oscNotificationService.show(V.Ed.RecordStarted),this.$mrState.next(!0),this._mrStartTime=Date.now()","this.oscNotificationService.show(V.Ed.RecordStarted),this.$mrState.next(!0),this._mrStartTime=((now)=>{if(W.nativeState!==\"Recording\"||typeof W.jobId!==\"string\"||typeof W.sessionId!==\"string\")return now;const start=typeof W.startedAt===\"string\"?Date.parse(W.startedAt):NaN;return Number.isFinite(start)&&start<=now?start:Number.isSafeInteger(W.elapsedMs)&&W.elapsedMs>=0&&W.elapsedMs<=now?now-W.elapsedMs:now})(Date.now())");
 require('./native-storage-page.cjs')(add);
 require('./native-gallery-contract.cjs')(add);
 require('./native-flex-layout-optimization.cjs')(add);
@@ -220,6 +222,8 @@ add('native main menu vertical scroll with fixed app bar',
     '[_nghost-%COMP%]{flex:1;position:absolute;width:100%;height:100%;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain}[_nghost-%COMP%]>div[_ngcontent-%COMP%]:first-child{min-width:0;align-self:flex-start;height:max-content!important;min-height:100%!important}[_nghost-%COMP%]>div[_ngcontent-%COMP%]:first-child>div[fxflex]{flex:0 0 auto!important;max-height:none!important}[_nghost-%COMP%]>div[_ngcontent-%COMP%]:first-child>nv-divider[_ngcontent-%COMP%]{margin-top:auto!important}.gallery-container[_ngcontent-%COMP%]');
 require('./native-sdk-statistics.cjs').main(add,output);
 require('./native-video-cursor.cjs')(add);
+require('./native-audio-settings.cjs')(add);
+require('./native-screenshot-mode.cjs')(add,output);
 // Ensure both the generated and the Rust-applied bytes are deterministic.
 // The native Instant Replay page is a lazy chunk; pin and transform only its actual unsupported toggle.
 const replayFile = '832.bd2a3a59d362eb64.js';
@@ -261,6 +265,7 @@ for (const arg of process.argv.slice(2)) {
     else throw new Error('Unknown argument: ' + arg);
 }
 console.log('Native Angular FPS exact reference verified: ' + manifest.referenceEditCount + ' edits; full UI patch: '+edits.length+' edits; transformed SHA-256 '+manifest.outputSha256);
+
 
 
 

@@ -47,11 +47,13 @@ impl Identity {
         let name = format!(r"\\.\pipe\ShadowPlay.NEXT.Capture.v1.{channel}.{session}.{sid}");
         Ok(Self { sid, session, name })
     }
-    pub fn verify_server_path(&self, file: &File, expected: &Path) -> Result<()> {
-        self.verify(file, true)?;
+    pub fn verify_server_path(&self,file:&File,expected:&Path)->Result<()>{self.verify_peer_path(file,expected,true)}
+    pub fn verify_client_path(&self,file:&File,expected:&Path)->Result<()>{self.verify_peer_path(file,expected,false)}
+    fn verify_peer_path(&self, file: &File, expected: &Path, server:bool) -> Result<()> {
+        self.verify(file, server)?;
         unsafe {
             let mut pid = 0;
-            if GetNamedPipeServerProcessId(file.as_raw_handle(), &mut pid) == 0 {
+            let ok=if server {GetNamedPipeServerProcessId(file.as_raw_handle(), &mut pid)}else{GetNamedPipeClientProcessId(file.as_raw_handle(), &mut pid)};if ok==0 {
                 return Err("identity_mismatch");
             }
             let raw = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);

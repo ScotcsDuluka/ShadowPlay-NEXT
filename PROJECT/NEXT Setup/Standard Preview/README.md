@@ -1,0 +1,2 @@
+# Native Windows Setup UI Preview
+A standalone, normal Windows wizard written in native Win32, compiled with static MSVC CRT (/MT). Built-in Windows system libraries only; no .NET, CEF or WebView2 dependency. Embeds the existing Launcher brand image and Setup icon, not an application payload. All installation behavior is simulation only. Existing production Setup is unchanged.

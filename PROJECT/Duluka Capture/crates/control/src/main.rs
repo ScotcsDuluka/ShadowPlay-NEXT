@@ -243,7 +243,17 @@ fn main() -> ExitCode {
         },
         #[cfg(feature="desktop-test")]
         Some("--desktop-test-job") => match (args.next(),args.next(),args.next(),args.next()) {
-            (Some(job),Some(dir),Some(plan),None) => desktop_job::dispatch(job.to_str(),dir.into(),plan.to_str(),&mut bound),
+            (Some(job),Some(dir),Some(plan),None) => desktop_job::dispatch(job.to_str(),dir.into(),plan.to_str(),&mut bound,false,None),
+            _ => Err("invalid arguments".into()),
+        },
+        #[cfg(feature="dev-manual")]
+        Some("--dev-warm") => match (args.next(),args.next()){
+            (Some(plan),None)=>desktop_job::warm(plan.to_str(),&mut bound),
+            _=>Err("invalid arguments".into()),
+        },
+        #[cfg(feature="dev-manual")]
+        Some("--dev-manual-job") => match (args.next(),args.next(),args.next(),args.next()) {
+            (Some(job),Some(dir),Some(plan),None) => desktop_job::dispatch(job.to_str(),dir.into(),plan.to_str(),&mut bound,true,None),
             _ => Err("invalid arguments".into()),
         },
         Some("--synthetic-job") => match (args.next(), args.next(), args.next()) {

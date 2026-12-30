@@ -62,19 +62,14 @@ exports.menu=(add,source)=>{
           't.j41(15,"div")(16,"div",34),t.EFF(17,"Statistics view"),t.j41(22,"span"),t.EFF(33,"Custom"),t.k0s()(),'+
           't.j41(18,"div",10),t.DNE(19,N,2,1,"ng-container",11),t.k0s(),t.DNE(20,B,5,2,"div",12),t.k0s(),'+
           't.nrm(21,"nv-divider"),t.j41(23,"div",8)(24,"nv-rotary",9),t.bIt("selectionChanged",function(n){return window.__nextStatsUi.setInterval(n)}),t.k0s()(),'+
-          't.j41(25,"div",6),t.EFF(26),t.k0s(),t.nrm(27,"nv-divider"),t.j41(28,"div",14),t.EFF(29,"Plugins"),t.k0s(),'+
-          't.j41(30,"nv-item-button",7),t.bIt("clicked",function(){return window.__nextStatsUi.togglePlugin()}),t.k0s(),'+
-          't.j41(31,"div",6),t.EFF(32),t.k0s()()()),'+update+
+          't.j41(25,"div",6),t.EFF(26),t.k0s()()()),'+update+
           't.R7$(8),t.Y8G("ngForOf",i.metricSet),t.R7$(),t.Y8G("ngIf",!!i.showMoreString),'+
           't.R7$(4),t.Y8G("title","Update interval")("subTitle","")("input",window.__nextStatsUi.rates)("initialState",window.__nextStatsUi.rate),'+
-          't.R7$(2),t.JRh(window.__nextStatsUi.status),t.R7$(4),t.Y8G("titleString","PawnIO")("subTitle",window.__nextStatsUi.plugin)("urlIcon",window.__nextStatsUi.expanded?"keyboard_arrow_up":"chevron_right"),'+
-          't.R7$(2),t.JRh(window.__nextStatsUi.details))}';
+          't.R7$(2),t.JRh(window.__nextStatsUi.status))}';
     });
     template('igo-performance-metrics-menu',fn=>fn.replace(/t\.j41\(0,.*?t\.j41\(3,/,
         't.j41(0,"div",0)(1,"div",22),t.EFF(2,"Statistics view"),t.j41(5,"span"),t.EFF(6,"Custom"),t.k0s()(),t.j41(3,')
         .replace(/t\.R7\$\(2\),t\.Y8G\("input".*?t\.R7\$\(2\),/,'t.R7$(4),'));
     add('SDK available View All rows','if(g){if(g.category===r.TEj.DLSSFG',
         'if(g){if(window.__nextStatsUi&&!g.visible)return;if(g.category===r.TEj.DLSSFG');
-    add('SDK menu startup','ngOnInit(){this.perfOverlayEnabled=this.perfMonService.getPerfOverlayVisiblity()',
-        'ngOnInit(){window.__nextStatsUi?.open();this.perfOverlayEnabled=this.perfMonService.getPerfOverlayVisiblity()');
 };

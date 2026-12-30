@@ -831,3 +831,40 @@ fn product_override_rejected_before_creating_data(){
     assert!(!result.status.success());assert!(String::from_utf8_lossy(&result.stderr).contains("production_settings_override"));
     assert_eq!(fs::read_dir(&sandbox).unwrap().count(),0,"must reject before any writes");
 }
+
+#[test]
+fn lifecycle_070_idle_shutdown(){
+    use std::io::{BufRead,BufReader};
+    use std::process::Stdio;
+    use std::time::{Duration,Instant};
+    use serde_json::json;
+    if env::var_os("NEXT_CAPTURE_LIFECYCLE_HELPER").is_some(){
+        let root=env::current_exe().unwrap().parent().unwrap().parent().unwrap().to_path_buf();
+        let capture=root.join("NEXT Capture").join("NEXT Capture.exe");
+        let gw=next_capture::ipc::GatewayClient::new(capture).unwrap();
+        let s=gw.call("lifecycle-status","Status",json!({})).unwrap();assert_eq!(s["data"]["channel"],"TEST");
+        assert_eq!(s["data"]["recordingState"],"Idle");assert!(s["data"]["activeJob"].is_null());
+        let revision=s["data"]["revision"].as_u64().unwrap();
+        let bad=gw.call("lifecycle-stale","ShutdownIdle",json!({"runtimeId":s["data"]["runtimeId"],"expectedRevision":revision+1})).unwrap();
+        assert_eq!(bad["status"],"Rejected");assert_eq!(bad["error"]["code"],"stale_runtime_or_revision");
+        let ok=gw.call("lifecycle-idle","ShutdownIdle",json!({"runtimeId":s["data"]["runtimeId"],"expectedRevision":revision})).unwrap();
+        assert_eq!(ok["status"],"Ok");assert_eq!(ok["data"]["runtimeState"],"ShuttingDown");assert_eq!(ok["data"]["canStart"],false);return
+    }
+    let t=Sandbox::new();let root=t.exe.parent().unwrap().parent().unwrap();
+    let owner_dir=root.join("NEXT Container");fs::create_dir(&owner_dir).unwrap();
+    let helper=owner_dir.join("NEXT Container User.exe");fs::copy(env::current_exe().unwrap(),&helper).unwrap();
+    let mut owner=OwnedChild(Command::new(&t.exe).env("SHADOWPLAY_NEXT_DATA",t.dir.path()).stdout(Stdio::piped()).spawn().unwrap());
+    let mut line=String::new();BufReader::new(owner.0.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    let initial:Value=serde_json::from_str(&line).unwrap();assert_eq!(initial["channel"],"TEST");assert_eq!(initial["recordingState"],"Idle");
+    let gw=next_capture::ipc::GatewayClient::new(t.exe.clone()).unwrap();
+    let illegal=gw.call("unauthorized-shutdown","ShutdownIdle",json!({"runtimeId":initial["runtimeId"],"expectedRevision":initial["revision"]}));
+    assert!(illegal.is_err()||illegal.unwrap()["status"]!="Ok");
+    assert!(owner.0.try_wait().unwrap().is_none());
+    let output=Command::new(helper).args(["--exact","lifecycle_070_idle_shutdown","--nocapture"]).env("NEXT_CAPTURE_LIFECYCLE_HELPER","1").output().unwrap();
+    assert!(output.status.success(),"{output:?}");
+    let end=Instant::now()+Duration::from_secs(5);
+    loop {if let Some(code)=owner.0.try_wait().unwrap(){assert!(code.success());break}assert!(Instant::now()<end,"owner did not shut down");std::thread::sleep(Duration::from_millis(30));}
+    let log=fs::read_to_string(t.data(&initial).join("Logs/capture.log")).unwrap();assert!(log.contains("shutdown"));
+    assert_eq!(fs::read_dir(t.data(&initial).join("Journal")).unwrap().count(),0);
+    println!("Authorized Container User requested idle close; unauthorized caller denied; clean process exit and no job.");
+}

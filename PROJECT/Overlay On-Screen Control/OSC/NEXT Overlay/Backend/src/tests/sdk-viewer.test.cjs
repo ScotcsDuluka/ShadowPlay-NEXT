@@ -109,3 +109,10 @@ test('system RAM uses the same binary GB and one-decimal rounding as Task Manage
     await ui.call('EnablePerfStatsNotification',{isEnable:true});await wait(35);
     assert.equal(events[0].ramUsedGiB,12.1);assert.equal(events[0].ramUsedMiB,12350.36);assert.equal(data.ramUsedGiB,undefined);
 });
+test('real RAM total and available use measured total/used without inventing missing totals',async t=>{
+ const data={...live,ramUsedMiB:12288,ramTotalMiB:32768,cpuTemp:62,cpuEffectiveMHz:2345};
+ const ui=setup(async()=>({ok:true,json:async()=>data}));const events=[],id=ui.subscribe(s=>events.push(s));t.after(()=>ui.cancel(id));
+ await ui.call('EnablePerfStatsNotification',{isEnable:true});await wait(40);
+ assert.equal(events[0].ramTotalGiB,32);assert.equal(events[0].ramAvailableGiB,20);assert.equal(events[0].cpuTemp,62);assert.equal(events[0].cpuEffectiveMHz,2345);
+ assert.equal(data.ramTotalGiB,undefined);
+});

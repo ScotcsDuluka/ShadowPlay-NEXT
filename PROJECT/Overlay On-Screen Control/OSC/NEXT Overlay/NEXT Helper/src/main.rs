@@ -5,6 +5,7 @@ mod native_overlay;
 mod obs_bridge;
 mod gpu_profile_bridge;
 mod sdk_viewer;
+mod plugins;
 
 use serde_json::json;
 use std::{
@@ -308,12 +309,14 @@ fn handle_connection_to(
         ("GET", "/__crimson/res/AsusRog-Regular.ttf") if sdk_runtime_enabled(overlay_root) => {
             send_response(&mut stream, 200, "font/ttf", include_bytes!("../res/AsusRog-Regular.ttf"))
         }
-        ("POST", "/__crimson/sdk-interval" | "/__crimson/sdk-plugins") if sdk_runtime_enabled(overlay_root) => {
+        ("POST", "/__crimson/sdk-interval" | "/__crimson/sdk-plugins" | "/__crimson/plugins" | "/__crimson/plugin-download" | "/__crimson/plugin-uninstall") if sdk_runtime_enabled(overlay_root) => {
             if !eyedropper_origin(&request) {
                 return send_json(&mut stream, 403, json!({"error":"sdk_denied"}));
             }
             let result = match request.path.as_str() {
-                "/__crimson/sdk-plugins" if request.body.is_empty() => Some(sdk_viewer::plugins()),
+                "/__crimson/sdk-plugins" | "/__crimson/plugins" if request.body.is_empty() => Some(plugins::status()),
+                "/__crimson/plugin-download" => plugins::download(&request.body),
+                "/__crimson/plugin-uninstall" => plugins::uninstall(&request.body),
                 "/__crimson/sdk-interval" => sdk_viewer::configure(overlay_root, &request.body),
                 _ => None,
             };
@@ -610,7 +613,7 @@ fn handle_ipc(
             json!({"error":"unsupported_ipc","module":module,"method":method}),
         );
     }
-    if module == "Gallery" && matches!(method,"GetSettings"|"SetSettings"|"EnumerateDrives"|"GetFolderListing"|"GetDriveInfo"|"IsDirectoryWriteable"|"GetFolderCRC"|"GetRecentUGC"|"GetAppStats"|"GetAppUGC"|"GetFileMetadata"|"GetThumbnail"|"GetImageFileDimensions"|"RemoveGalleryItem"|"GalleryNotifications"|"GalleryUpdatedNotification"|"PathChangeNotification"|"TempFolderChangeNotification"|"GalleryCapStateChangeNotification"|"MontageNotification") {
+    if module == "Gallery" && matches!(method,"GetSettings"|"SetSettings"|"EnumerateDrives"|"GetFolderListing"|"GetDriveInfo"|"IsDirectoryWriteable"|"GetFolderCRC"|"GetRecentUGC"|"GetAppStats"|"GetAppUGC"|"OpenFileLocation"|"GetFileMetadata"|"GetThumbnail"|"GetImageFileDimensions"|"RemoveGalleryItem"|"GalleryNotifications"|"GalleryUpdatedNotification"|"PathChangeNotification"|"TempFolderChangeNotification"|"GalleryCapStateChangeNotification"|"MontageNotification") {
         if !eyedropper_origin(request) { return send_json(stream,403,json!({"error":"local_overlay_origin_required"})); }
         let token=match read_control_token(){Ok(Some(token))=>token,_=>return send_json(stream,503,json!({"error":"control_token_unavailable"}))};
         return proxy_backend_to(stream,"POST",&format!("/v1/internal/gallery/{method}"),&request.body,Some(&token),false,backend_address);
@@ -679,7 +682,7 @@ fn handle_ipc(
         );
     }
     if (module=="ShareServer" && matches!(method,"GetCaptureState"|"GetRecordEnableStatus"|"GetRecordRunningStatus"|"EnableRecord"))
-        || (module=="Duluka" && matches!(method,"GetCaptureSnapshot"|"GetCaptureResult"|"GetCaptureSettings")) {
+        || (module=="Duluka" && matches!(method,"GetCaptureSnapshot"|"GetCaptureResult"|"GetCaptureSettings"|"SetCaptureOutputFolder"|"SetCaptureVideoSettings"|"SetCapturePreferences")) {
         if !eyedropper_origin(request){return send_json(stream,403,json!({"error":"local_overlay_origin_required"}));}
         let token=match read_control_token(){Ok(Some(token))=>token,_=>return send_json(stream,503,json!({"error":"control_token_unavailable"}))};
         return proxy_backend_to(stream,"POST",&format!("/Backend/v.1.0/CaptureUI/{method}"),&request.body,Some(&token),false,backend_address);

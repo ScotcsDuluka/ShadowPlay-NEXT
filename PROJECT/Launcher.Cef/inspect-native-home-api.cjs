@@ -1,0 +1,2 @@
+const fs=require('fs'),s=fs.readFileSync(process.argv[2]+'/www/588.30ba9be69043751f.js','utf8');const i=s.indexOf('let Pe=(()=>{class n'),j=s.indexOf('styles:[',i);console.log(s.slice(i,j).slice(0,13000));
+const k=s.indexOf('selectors:[["nv-app-layout"]]');console.log("HOME",s.slice(k,k+4200));

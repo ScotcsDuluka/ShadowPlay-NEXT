@@ -14,6 +14,11 @@
 #include "include/cef_task.h"
 
 #include "launcher_json.h"
+#include "launcher_feedback.h"
+#include "launcher_cbt_status.h"
+#include "launcher_version_status.h"
+#include "launcher_setup_update.h"
+#include "launcher_account_pipe_client.h"
 #include "launcher_diagnostics.h"
 #include "launcher_main.h"
 #include "launcher_module_actions.h"
@@ -276,6 +281,24 @@ bool LauncherQueryHandler::OnQuery(CefRefPtr<CefBrowser> browser,
     return true;
   }
 
+  if (cmd == "LAUNCHER_GET_FEEDBACK_ONLINE_STATUS") {
+    std::thread([callback](){RespondOk(callback,launcheraccount::Send("feedback_status","{}"));}).detach();return true;
+  }
+  if (cmd == "LAUNCHER_SUBMIT_FEEDBACK_ONLINE") {
+    const auto* consent=req.Find("consent");const auto id=launcherjson::GetStr(req,"submissionId"),category=launcherjson::GetStr(req,"category"),message=launcherjson::GetStr(req,"message");
+    if(request_str.size()>16384||req.obj.size()!=5||!consent||!consent->AsBool()||!launchfeedback::ValidId(id)||!launchfeedback::ValidMessage(message)||(category!="general"&&category!="bug"&&category!="feature")){RespondOk(callback,"{\"ok\":false,\"error\":\"invalid_feedback\"}");return true;}
+    auto payload=req;payload.obj.erase(std::remove_if(payload.obj.begin(),payload.obj.end(),[](const auto& e){return e.first=="command";}),payload.obj.end());
+    auto data=launcherjson::Serialize(payload);
+    std::thread([callback,data=std::move(data)]()mutable{RespondOk(callback,launcheraccount::Send("feedback_submit",std::move(data)));}).detach();return true;
+  }
+  if (cmd == "LAUNCHER_GET_FEEDBACK_STATUS") {
+
+    RespondOk(callback, launchfeedback::Status(launcherutil::GetLocalDataDir()));return true;
+  }
+  if (cmd == "LAUNCHER_SUBMIT_FEEDBACK") {
+    RespondOk(callback, request_str.size()>16384 ? "{\"ok\":false,\"accepted\":false,\"code\":\"invalid_feedback\"}" : launchfeedback::Submit(req,launcherutil::GetLocalDataDir()));return true;
+  }
+
   if (cmd == "LAUNCHER_GET_DIAGNOSTICS") {
     RespondOk(callback, launchdiag::Status());return true;
   }
@@ -335,6 +358,33 @@ bool LauncherQueryHandler::OnQuery(CefRefPtr<CefBrowser> browser,
     return true;
   }
 
+  if (cmd == "LAUNCHER_GET_VERSION_STATUS") {
+    const auto* tag=req.Find("channel");const std::string expected=tag?tag->AsString():"CBTTEST";if(launchversion::ChannelKey(expected).empty()||req.obj.size()>2){RespondFail(callback,-3,"bad update channel");return true;}std::thread([callback,expected](){auto result=launchversion::ReadPublic(expected);
+      if(expected=="CBTTEST"){launcherjson::JVal v;if(launcherjson::Parse(result,&v)&&launcherjson::GetBool(v,"ok")){launcherjson::JVal flag;flag.type=launcherjson::JVal::kBool;flag.b=launchupdate::Entitled({expected,{},{},{},{}});v.obj.emplace_back("accessGranted",flag);result=launcherjson::Serialize(v);}}
+      RespondOk(callback,result);}).detach();return true;
+  }
+  if (cmd == "LAUNCHER_BEGIN_UPDATE") {
+    const auto channel=launcherjson::GetStr(req,"channel"),version=launcherjson::GetStr(req,"version");
+    if(req.obj.size()!=3){RespondFail(callback,-3,"bad update request");return true;}
+    auto close=request_close_cb_;
+    std::thread([callback,channel,version,close](){auto result=launchupdate::Begin(channel,version);const bool launched=result=="{\"ok\":true,\"launched\":true}";RespondOk(callback,result);if(launched&&close)CefPostTask(TID_UI,new QueryHandlerUiTask(close));}).detach();
+    return true;
+  }
+  if (cmd == "LAUNCHER_GET_UPDATE_NOTIFICATIONS") {
+    RespondOk(callback,launcherutil::ReadConfigString(L"Launcher",L"UpdateNotifications")=="off"?"{\"ok\":true,\"enabled\":false}":"{\"ok\":true,\"enabled\":true}");return true;
+  }
+  if (cmd == "LAUNCHER_SET_UPDATE_NOTIFICATIONS") {
+    const auto* v=req.Find("enabled");if(!v||v->type!=launcherjson::JVal::kBool||req.obj.size()!=2){RespondFail(callback,-3,"bad notification preference");return true;}
+    const bool ok=launcherutil::WriteConfigString(L"Launcher",L"UpdateNotifications",v->b?"on":"off");RespondOk(callback,ok?(v->b?"{\"ok\":true,\"enabled\":true}":"{\"ok\":true,\"enabled\":false}"):"{\"ok\":false}");return true;
+  }
+  if (cmd == "LAUNCHER_GET_CBT1_PUBLIC_STATUS") {
+    std::thread([callback](){RespondOk(callback,launchercbt::ReadPublic());}).detach();
+    return true;
+  }
+  if (cmd == "LAUNCHER_OPEN_CBT1") {
+    const HINSTANCE r=ShellExecuteW(NULL,L"open",L"https://shadowplay-next.pages.dev/cbt/",NULL,NULL,SW_SHOWNORMAL);
+    RespondOk(callback,reinterpret_cast<INT_PTR>(r)>32?"{\"ok\":true}":"{\"ok\":false}");return true;
+  }
   if (cmd == "LAUNCHER_OPEN_OBT3") {
     // Legacy OBT3 banner link (Main.vb OBT3_Click).
     HINSTANCE r = ShellExecuteW(NULL, L"open",
@@ -346,15 +396,22 @@ bool LauncherQueryHandler::OnQuery(CefRefPtr<CefBrowser> browser,
     return true;
   }
 
+  if (cmd == "LAUNCHER_ACCOUNT_COMMAND") {
+    const std::string action=launcherjson::GetStr(req,"action");
+    const auto* payload=req.Find("payload");
+    if(!payload||payload->type!=launcherjson::JVal::kObj){RespondFail(callback,-3,"bad account payload");return true;}
+    auto data=launcherjson::Serialize(*payload);
+    std::thread([callback,action,data=std::move(data)]() mutable {RespondOk(callback,launcheraccount::Send(action,std::move(data)));}).detach();
+    return true;
+  }
   if (cmd == "LAUNCHER_OPEN_ACCOUNT_PORTAL") {
-    // Credentials and sessions stay in the HTTPS browser account portal.
-    // Never pass passwords/tokens through the old CEF 73 native bridge.
-    // The destination is fixed, not supplied by an untrusted JS request.
-    HINSTANCE r = ShellExecuteW(NULL, L"open",
-                                L"https://duluka-community.pages.dev/account/?from=community",
-                                NULL, NULL, SW_SHOWNORMAL);
-    RespondOk(callback, reinterpret_cast<INT_PTR>(r) > 32 ? "{\"ok\":true}"
-                                                          : "{\"ok\":false}");
+    const std::string mode=launcherjson::GetStr(req,"mode");
+    const wchar_t* url=L"https://duluka-studios.pages.dev/account/?from=studio";
+    if(mode=="register")url=L"https://duluka-studios.pages.dev/account/?mode=register";
+    else if(mode=="forgot")url=L"https://duluka-community.pages.dev/auth/forgot/";
+    else if(!mode.empty()&&mode!="login"){RespondFail(callback,-3,"bad portal mode");return true;}
+    const HINSTANCE r=ShellExecuteW(NULL,L"open",url,NULL,NULL,SW_SHOWNORMAL);
+    RespondOk(callback,reinterpret_cast<INT_PTR>(r)>32?"{\"ok\":true}":"{\"ok\":false}");
     return true;
   }
 

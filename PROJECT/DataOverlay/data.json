@@ -1,7 +1,13 @@
 {
-  "revision": 92,
+  "revision": 108,
   "schemaVersion": 1,
   "values": {
+    "gpuNotificationEvents": {
+      "default": true,
+      "preference": true,
+      "runtime": false
+    },
+    "gpuNotifications": true,
     "hotkeys": {
       "DVRToggle": [
         18,
@@ -21,7 +27,7 @@
         79
       ]
     },
-    "locale": "en_US",
+    "locale": "th_TH",
     "notifierAppearance": {
       "animation": "slide",
       "colors": {

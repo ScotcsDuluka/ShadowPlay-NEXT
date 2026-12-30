@@ -103,6 +103,8 @@
     <ClInclude Include="src\launcher_app.h" />
     <ClInclude Include="src\launcher_client.h" />
     <ClInclude Include="src\launcher_query_handler.h" />
+    <ClInclude Include="src\launcher_cbt_status.h" />
+    <ClInclude Include="src\launcher_version_status.h" />
     <ClInclude Include="src\launcher_supervisor.h" />
     <ClInclude Include="src\launcher_http_server.h" />
     <ClInclude Include="src\launcher_game_profile_policy.h" />

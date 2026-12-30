@@ -1,4 +1,4 @@
-//! Read-only CBT service metadata. Network failure is intentionally fail-open.
+//! Read-only V2 CBT service metadata. Legacy V1 feed is intentionally separate. Network failure remains fail-open.
 use serde_json::{json, Value};
 use std::{io, time::Duration};
 pub const POLL_INTERVAL: Duration = Duration::from_secs(30);
@@ -10,17 +10,21 @@ impl State {
  pub fn from_result(result: io::Result<Vec<u8>>)->Self { result.ok().and_then(|b|parse(&b)).unwrap_or_default() }
  pub fn json(&self)->Value {json!({"overlayEnabled":self.enabled,"overlayServiceEnabled":self.service_enabled,"cbtEnabled":self.cbt_enabled,"remoteAvailable":self.online,"version":self.version,"versionStats":self.channel})}
 }
-fn parse(bytes:&[u8])->Option<State>{
+fn parse(bytes:&[u8])->Option<State>{parse_for_stage(bytes,env!("SPN_RELEASE_STAGE"))}
+fn parse_for_stage(bytes:&[u8],stage:&str)->Option<State>{
  if bytes.len()>MAX_DOCUMENT{return None}
  let bytes=bytes.strip_prefix(&[0xef,0xbb,0xbf]).unwrap_or(bytes);
  let v:Value=serde_json::from_slice(bytes).ok()?;
- if v.get("schema_version")?.as_u64()!=Some(1){return None}
- let overlay=v.get("services")?.get("overlay")?;
+ if v.get("schema_version")?.as_u64()!=Some(2){return None}
+ let key=match stage{"CBTTEST"=>"cbt_test","CBT1"=>"cbt1",_=>return None};
+ let channel=v.get("channels")?.get(key)?;
+ if channel.get("version_stats")?.as_str()!=Some(stage){return None}
+ let overlay=channel.get("services")?.get("overlay")?;
  let service_enabled=overlay.get("enabled")?.as_bool()?;
- // CBT1 honors a typed false; missing/malformed new fields never override the existing service gate.
- let cbt_enabled=overlay.get("enabled_cbt").and_then(Value::as_bool);
- let enabled=service_enabled&&cbt_enabled!=Some(false);
- let bounded=|key:&str|v.get(key).and_then(Value::as_str).filter(|s|!s.is_empty()&&s.len()<=64&&!s.chars().any(char::is_control)).map(str::to_owned);
+ // V2 has one authoritative enabled flag. V1 enabled_cbt cannot override this separate release.
+ let cbt_enabled=None;
+ let enabled=service_enabled;
+ let bounded=|key:&str|channel.get(key).and_then(Value::as_str).filter(|s|!s.is_empty()&&s.len()<=64&&!s.chars().any(char::is_control)).map(str::to_owned);
  Some(State{enabled,service_enabled,cbt_enabled,online:true,version:bounded("version"),channel:bounded("version_stats")})
 }
 #[cfg(windows)]
@@ -65,25 +69,21 @@ mod windows {
   Ok(out)
  }}
 }
-#[cfg(windows)] pub fn fetch()->io::Result<Vec<u8>>{windows::fetch_from("drive.usercontent.google.com","/download?id=1N_F7SS8v--_b7GVkTJJ3hpkeD8085GT9&export=download&confirm=t",MAX_DOCUMENT)}
+#[cfg(windows)] pub fn fetch()->io::Result<Vec<u8>>{windows::fetch_from("drive.usercontent.google.com","/download?id=1zbmz412Upo1bKZFZRszyhov5S6fP0MmM&export=download&confirm=t",MAX_DOCUMENT)}
 #[cfg(not(windows))] pub fn fetch()->io::Result<Vec<u8>>{Err(io::Error::other("Windows only"))}
 #[cfg(test)]
 mod tests{
  use super::*;
- const DISABLED:&[u8]=br#"{"schema_version":1,"version":"4.10.1001.1","version_stats":"CBT1","services":{"overlay":{"enabled":false}},"update":{"required":true}}"#;
- #[test]fn exact_remote_false_only(){let s=State::from_result(Ok(DISABLED.to_vec()));assert!(!s.enabled&&s.online);assert_eq!(s.version.as_deref(),Some("4.10.1001.1"));assert!(State::from_result(Ok(br#"{"schema_version":1,"services":{"overlay":{"enabled":true}}}"#.to_vec())).enabled);}
- #[test]fn offline_malformed_invalid_schema_never_lock(){for data in [b"<html>sign in</html>".as_slice(),br#"{"schema_version":1,"services":{"overlay":{"enabled":"false"}}}"#,br#"{"schema_version":2,"services":{"overlay":{"enabled":false}}}"#,br#"{"schema_version":1,"services":{}}"#]{assert_eq!(State::from_result(Ok(data.to_vec())),State::default());}assert_eq!(State::from_result(Err(io::Error::other("offline"))),State::default());assert_eq!(State::from_result(Ok(vec![0;MAX_DOCUMENT+1])),State::default());}
- #[test]fn cbt_flag_and_service_gate_are_independent(){
-   for (service,cbt,allowed) in [(true,true,true),(true,false,false),(false,true,false),(false,false,false)]{
-     let doc=json!({"schema_version":1,"services":{"overlay":{"enabled":service,"enabled_cbt":cbt}}});
-     let state=State::from_result(Ok(serde_json::to_vec(&doc).unwrap()));
-     assert_eq!(state.enabled,allowed);assert_eq!(state.service_enabled,service);assert_eq!(state.cbt_enabled,Some(cbt));assert!(state.online);
-   }
-   for raw in [Value::Null, json!("false"),json!(0)]{
-     let doc=json!({"schema_version":1,"services":{"overlay":{"enabled":false,"enabled_cbt":raw}}});
-     let state=State::from_result(Ok(serde_json::to_vec(&doc).unwrap()));assert!(!state.enabled&&state.online);assert_eq!(state.cbt_enabled,None);
-   }
+ fn document(enabled:Value,extra:Option<Value>)->Value{
+  let mut overlay=json!({"enabled":enabled,"status":"online","message":""});
+  if let Some(v)=extra{overlay["enabled_cbt"]=v;}
+  json!({"schema_version":2,"channels":{"stable":{"version":null,"services":{"overlay":{"enabled":false}}},"beta":{"services":{"overlay":{"enabled":false}}},"obt":{"services":{"overlay":{"enabled":false}}},"cbt_test":{"version":"4.10.1001.1","version_stats":"CBTTEST","server_status":"online","services":{"overlay":overlay}},"cbt1":{"version":null,"version_stats":"CBT1","server_status":"offline","services":{"overlay":{"enabled":false}}}}})
  }
+ #[test]fn exact_v2_remote_false_only(){for enabled in [false,true]{let s=State::from_result(Ok(serde_json::to_vec(&document(json!(enabled),None)).unwrap()));assert_eq!(s.enabled,enabled);assert_eq!(s.service_enabled,enabled);assert!(s.online);assert_eq!(s.version.as_deref(),Some("4.10.1001.1"));assert_eq!(s.channel.as_deref(),Some("CBTTEST"));assert_eq!(s.cbt_enabled,None);}}
+ #[test]fn legacy_and_malformed_never_lock(){for data in [b"<html>sign in</html>".as_slice(),br#"{"schema_version":1,"services":{"overlay":{"enabled":false,"enabled_cbt":false}}}"#,br#"{"schema_version":2,"services":{"overlay":{"enabled":false}}}"#,br#"{"schema_version":2,"channels":{"stable":{"services":{"overlay":{"enabled":false}}}}}"#]{assert_eq!(State::from_result(Ok(data.to_vec())),State::default());}for val in [Value::Null,json!("false"),json!(0)]{assert_eq!(State::from_result(Ok(serde_json::to_vec(&document(val,None)).unwrap())),State::default())}assert_eq!(State::from_result(Err(io::Error::other("offline"))),State::default());assert_eq!(State::from_result(Ok(vec![0;MAX_DOCUMENT+1])),State::default());}
+ #[test]fn v2_ignores_v1_flag_and_other_channels(){for service in [false,true]{for raw in [Value::Null,json!("false"),json!(false),json!(true)]{let state=State::from_result(Ok(serde_json::to_vec(&document(json!(service),Some(raw))).unwrap()));assert_eq!(state.enabled,service);assert_eq!(state.cbt_enabled,None);assert!(state.online)}}}
+
+ #[test]fn test_and_release_are_isolated(){let mut doc=document(json!(true),None);let bytes=serde_json::to_vec(&doc).unwrap();assert!(parse_for_stage(&bytes,"CBTTEST").unwrap().enabled);assert!(!parse_for_stage(&bytes,"CBT1").unwrap().enabled);doc["channels"]["cbt_test"]["services"]["overlay"]["enabled"]=json!(false);doc["channels"]["cbt1"]["services"]["overlay"]["enabled"]=json!(true);let bytes=serde_json::to_vec(&doc).unwrap();assert!(!parse_for_stage(&bytes,"CBTTEST").unwrap().enabled);assert!(parse_for_stage(&bytes,"CBT1").unwrap().enabled);let mut wrong=doc.clone();wrong["channels"]["cbt_test"]["version_stats"]=json!("CBT1");assert!(parse_for_stage(&serde_json::to_vec(&wrong).unwrap(),"CBTTEST").is_none());}
  #[test]#[ignore]fn live_drive_read_only(){let s=State::from_result(fetch());assert!(s.online,"metadata did not parse");println!("metadata online; overlay enabled {}",s.enabled);}
 }
 

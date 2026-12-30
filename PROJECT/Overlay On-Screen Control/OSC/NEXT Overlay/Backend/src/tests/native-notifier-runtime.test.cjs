@@ -82,7 +82,7 @@ assert.equal(h.stat.start,3,'updating a slot never increments display ownership'
     assert.equal(h.stat.start,h.stat.stop);assert.equal(h.stat.open,h.stat.close);
     assert.equal(h.r.snapshot().active.length,0);
     assert.ok(h.rects.some(x=>x.length===3));assert.deepEqual(Array.from(h.rects.at(-1)),[]);
-    h.stop();assert.equal(h.cancelled(),6);
+    h.stop();assert.equal(h.cancelled(),7);
 });
 test('OBS preference patch retries conflict using fresh revision and never sends hotkeys',async()=>{
     const calls=[];let doc={revision:10,values:{hotkeys:{OpenShare:[18,90]}}},conflict=true;
@@ -100,13 +100,28 @@ test('OBS preference patch retries conflict using fresh revision and never sends
     assert.deepEqual(doc.values.hotkeys.OpenShare,[18,88]);
     for(const c of calls.filter(c=>c.method==='PATCH'))assert.deepEqual(Object.keys(c.body.patch),['obsNotifications']);
 });
+test('manual recording uses ordinary grouped motion once per state and releases the slot styles',async()=>{
+    const h=harness(1);await flush();
+    h.native(7);h.advance(90);
+    assert.equal(h.cells[0].classes.has('next-record-now'),false);
+    h.native(8);
+    assert.deepEqual(h.opened,[7]);
+    h.advance(1900);
+    assert.deepEqual(h.opened,[7,8]);assert.equal(h.stat.start,1);
+    h.native(9);h.advance(1900);
+    assert.deepEqual(h.opened,[7,8,9]);assert.equal(h.stat.start,1);
+    assert.equal(h.cells[0].classes.has('next-notifier-dance'),false);
+    assert.equal(h.cells[0].cardProps.size,0);
+    assert.equal(h.cells[0].contentProps.size,0);
+    h.stop();
+});
 test('Statistics restore defaults OFF and restores saved ON through native tracking',()=>{
     const edit=manifest.edits.find(e=>e.label==='Statistics HUD restores saved visibility; defaults OFF');
     for(const visible of [false,true]){
-        let toggled=0,emitted=[];const state={perfmonData:{isPerfOverlayVisible:true},perfOverlayVisibilityChanged$:{next:value=>emitted.push(value)},togglePerfOverlay(value){toggled++;this.perfmonData.isPerfOverlayVisible=value}};
+        let armed=0,toggled=0,emitted=[];const state={__nextArmPerfHotkey(){armed++},perfmonData:{isPerfOverlayVisible:true},perfOverlayVisibilityChanged$:{next:value=>emitted.push(value)},togglePerfOverlay(value){toggled++;this.perfmonData.isPerfOverlayVisible=value}};
         const source=edit.replacement.slice(0,edit.replacement.lastIndexOf(',setTimeout'));
         const f=vm.runInNewContext('(function(){return '+source+'})',{window:{__nextStatsUi:{restoreVisible:()=>visible}}});f.call(state);
-        assert.equal(state.perfmonData.isPerfOverlayVisible,visible);assert.equal(toggled,visible?1:0);if(!visible)assert.deepEqual(emitted,[false]);
+        assert.equal(armed,1);assert.equal(state.perfmonData.isPerfOverlayVisible,visible);assert.equal(toggled,visible?1:0);if(!visible)assert.deepEqual(emitted,[false]);
     }
     assert.ok(manifest.edits.some(e=>e.label==='local main menu performance visibility'));
 });
@@ -612,5 +627,14 @@ test('Container game detection uses exact catalog title, EXE icon and actual Ope
  assert.equal(h.gamePayloads.length,1);assert.equal(h.gamePayloads[0].arg1,"Test Catalog Game");assert.equal(h.gamePayloads[0].thumb,icon.iconDataUri);assert.deepEqual(Array.from(h.gamePayloads[0].nextGameShortcut),[18,88]);
  h.gameState({schemaVersion:1,generation:2,foregroundGame:null},null);h.gameState({schemaVersion:1,generation:3,foregroundGame:game},{...icon,generation:3});await flush();assert.equal(h.gamePayloads.length,1);
  h.gameState({schemaVersion:1,generation:4,foregroundGame:{...game,pid:43,processCreated:"1234567891"}},{...icon,generation:4,pid:42});await flush();assert.equal(h.gamePayloads.length,1);
+ h.stop();
+});
+
+test('Screenshot failed uses one native warning and cancel/invalid events stay silent',async()=>{
+ const h=harness();await flush();const id='11111111-2222-4333-8444-555555555555';
+ h.gpu('ScreenshotFailed',{eventId:id,outcome:'cancelled'});assert.deepEqual(h.opened,[]);
+ h.gpu('ScreenshotFailed',{eventId:'bad',outcome:'monitor_disconnected'});assert.deepEqual(h.opened,[]);
+ h.gpu('ScreenshotFailed',{eventId:id,outcome:'monitor_disconnected'});assert.deepEqual(h.opened,[113]);
+ h.gpu('ScreenshotFailed',{eventId:id,outcome:'monitor_disconnected'});assert.deepEqual(h.opened,[113]);
  h.stop();
 });

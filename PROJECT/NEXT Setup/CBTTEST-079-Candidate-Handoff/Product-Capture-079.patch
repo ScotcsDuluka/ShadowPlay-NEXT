@@ -1,0 +1,1129 @@
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Capture\Cargo.toml', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\Cargo.toml" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\Cargo.toml"
+index ef89326..fd7b1da 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\Cargo.toml"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\Cargo.toml"	
+@@ -15,6 +15,7 @@ path = "src/cli.rs"
+ [features]
+ dev-synthetic-smoke = []
+ dev-manual = ["duluka-control/endpoint-list"]
++product-manual = ["duluka-control/product-permit"]
+ 
+ [dependencies]
+ duluka-control = { path = "../Duluka Capture/crates/control" }
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Capture\src\product_lane.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\empty-source-for-diff.txt" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\product_lane.rs"
+index e69de29..f074c67 100644
+--- "a/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\empty-source-for-diff.txt"
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\product_lane.rs"	
+@@ -0,0 +1,41 @@
++//! Product capture is its own lane; only exact managed installed executable paths.
++use std::path::{Path,PathBuf};
++use crate::{Config,Result};
++fn root_match(exe:&Path,root:&Path)->bool {
++    exe.as_os_str().eq_ignore_ascii_case(root.join("NEXT Capture").join("NEXT Capture.exe").as_os_str())
++}
++pub fn installed_product(exe:&Path)->bool {
++    cfg!(feature="product-manual") && crate::platform::product_root().is_ok_and(|root|root_match(exe,&root))
++        && exe.ancestors().skip(1).all(|d|crate::paths::pin_dir(d).is_ok())
++        && crate::paths::check_file(exe)==Ok(true)
++        && std::env::var_os("SHADOWPLAY_NEXT_DATA").is_none()
++        && std::env::var_os("NEXT_OVERLAY_DATA_FILE").is_none()
++}
++pub(crate) fn configured(c:&Config)->bool{
++    cfg!(feature="product-manual") && c.source=="Desktop" && c.engine_id=="duluka"
++        && c.profile=="h264" && c.encoder.as_deref()==Some("nvenc")
++        && c.production_output.as_ref().is_some_and(|b|b.validate())
++        && c.output_folder=="Desktop" && !c.system_audio && !c.microphone
++        && c.desktop_test.as_ref().is_some_and(|p|p.valid()&&p.recreate_after_frames.is_none()
++            &&p.video.as_ref().is_some_and(|v|!v.audio.mic_enabled))
++}
++pub(crate) fn validate_display(c:&Config)->Result<()>{
++    let plan=c.desktop_test.as_ref().ok_or("product_display_required")?;
++    if !configured(c){return Err("product_configuration_unverified")}
++    if crate::hardware::desktop_encoder(&plan.luid).ok()!=c.encoder.as_deref(){return Err("adapter_changed")}
++    crate::hardware::revalidate(&crate::hardware::Display{monitor_id:plan.monitor_id.clone(),luid:plan.luid.clone(),output:plan.output,
++         width:plan.width as i32,height:plan.height as i32,rotation:plan.rotation})
++}
++pub(crate) fn worker_path(exe:&Path)->Result<PathBuf>{
++    if !installed_product(exe){return Err("product_layout_required")}
++    Ok(exe.parent().and_then(Path::parent).ok_or("identity_mismatch")?.join("NEXT Container").join("NEXT Container User.exe"))
++}
++#[test] fn product_layout_exact(){
++    let root=Path::new("C:\\Program Files\\Duluka Studios\u{2122}\\ShadowPlay NEXT");
++    assert!(root_match(&root.join("NEXT Capture").join("NEXT Capture.exe"),root));
++    assert!(!root_match(Path::new(r"C:\Build-DEV\NEXT Capture\NEXT Capture.exe"),root));
++    assert!(!root_match(Path::new(r"V:\ShadowPlay NEXT\NEXT Capture\NEXT Capture.exe"),root));
++}
++#[test] fn product_missing_configuration_denied(){
++    assert!(!configured(&Config::default()));
++}
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\NEXT Capture\src\platform.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Capture\src\platform.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\platform.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\platform.rs"
+index 8b99362..3c7e18d 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\platform.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\platform.rs"	
+@@ -118,6 +118,18 @@ pub fn acquire(channel: &str, session: u32) -> Result<OwnedHandle> {
+     }
+ }
+ 
++pub(crate) fn product_root() -> Result<PathBuf> {
++    unsafe {
++        let mut raw = ptr::null_mut();
++        let hr = SHGetKnownFolderPath(&windows_sys::Win32::UI::Shell::FOLDERID_ProgramFiles, 0, ptr::null_mut(), &mut raw);
++        if hr < 0 || raw.is_null() { CoTaskMemFree(raw.cast()); return Err("product_root_unavailable"); }
++        let mut n = 0; while n < 32768 && *raw.add(n) != 0 {n+=1}
++        let path = PathBuf::from(OsString::from_wide(std::slice::from_raw_parts(raw,n)));
++        CoTaskMemFree(raw.cast());
++        Ok(path.join("Duluka Studios\u{2122}").join("ShadowPlay NEXT"))
++    }
++}
++
+ pub fn local_app_data() -> Result<PathBuf> {
+     // SAFETY: successful SHGetKnownFolderPath returns a terminated string owned
+     // by the COM allocator. Copy it before releasing the returned pointer.
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\NEXT Capture\src\config.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Capture\src\config.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\config.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\config.rs"
+index 68b6f10..4d8cf84 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\config.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\config.rs"	
+@@ -81,7 +81,11 @@ impl Config {
+     pub(crate) fn manual_audio_tracks(&self)->u64 {
+         self.desktop_test.as_ref().and_then(|p|p.video.as_ref()).map_or(u64::from(self.system_audio),|v|v.audio.track_count(self.system_audio))
+     }
+-    pub(crate) fn validate(&self) -> Result<()> { self.validate_plan(false) }
++    pub(crate) fn validate(&self) -> Result<()> {
++        if crate::product_lane::configured(self) {return self.validate_plan(false)}
++        if self.production_output.is_some() && self.desktop_test.is_some() {return Err("product_configuration_unverified")}
++        self.validate_plan(false)
++    }
+     fn validate_plan(&self, allow_system: bool) -> Result<()> {
+         if self.schema_version != 1 {
+             return Err("unsupported_config_version");
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\NEXT Capture\src\lib.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Capture\src\lib.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\lib.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\lib.rs"
+index 2deadf8..b54b4e7 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\lib.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\lib.rs"	
+@@ -6,6 +6,7 @@ pub mod ipc;
+ mod paths;
+ mod platform;
+ mod product_output;
++pub mod product_lane;
+ pub use product_output::OutputBinding;
+ pub mod session;
+ 
+@@ -55,7 +56,7 @@ impl Runtime {
+         let mut dirs = DataDirs::open(channel, session_id)?;
+         // Preflight the configured output before opening a log or creating a config.
+         let loaded=Config::load(&dirs.root).and_then(|v|{
+-            if v.as_ref().is_some_and(|c|(channel!="Product"&&c.production_output.is_some())||(channel=="Product"&&c.desktop_test.is_some())){
++            if v.as_ref().is_some_and(|c|(channel!="Product"&&c.production_output.is_some())||(channel=="Product"&&c.desktop_test.is_some()&&!product_lane::configured(c))){
+                 return Err("config_channel_mismatch")
+             }
+             Ok(v)
+@@ -141,7 +142,7 @@ impl Runtime {
+         if let Some(err) = self.sessions.fault {
+             return Err(err);
+         }
+-        if self.sessions.manual_video() {
++        if self.sessions.manual_video() && self.sessions.status().channel=="DEV" {
+             let status=self.sessions.status();
+             if status.recording_state!=session::RecordingState::Idle || status.active_job.is_some() || !status.can_start {return Err("recording_active")}
+             let current=self.sessions.config.as_ref().ok_or("config_invalid")?.clone();
+@@ -164,7 +165,7 @@ impl Runtime {
+             if !resources.log.record(&status.runtime_id,"manual_video_updated","ok"){self.sessions.fault=Some("log_unavailable");}
+             return Ok(())
+         }
+-        if next.source == "Desktop" && self.sessions.status().channel != "TEST" {
++        if next.source == "Desktop" && self.sessions.status().channel != "TEST" && !(cfg!(feature="product-manual")&&self.sessions.status().channel=="Product") {
+             return Err("desktop_test_only");
+         }
+         if self.sessions.desktop_armed() || (self.sessions.status().active_job.is_some() && self.sessions.config.as_ref().is_some_and(|c|c.source=="Desktop")) {
+@@ -175,7 +176,6 @@ impl Runtime {
+             return Err("config_conflict");
+         }
+         next.config_revision += 1;
+-        next.validate()?;
+         // Product destinations are derived only from the user's explicit saved
+         // Gallery choice. Never accept a path or identity supplied by IPC.
+         let mut selected_guard=None;
+@@ -183,17 +183,26 @@ impl Runtime {
+             if self.sessions.status().active_job.is_some(){ return Err("recording_active"); }
+             let selected=product_output::resolve()?;
+             next.production_output=Some(selected.binding.clone());
++            if next.source=="Desktop"{
++                if !std::env::current_exe().ok().is_some_and(|p|product_lane::installed_product(&p)){return Err("product_layout_required")}
++                product_lane::validate_display(&next)?;
++            }
+             selected_guard=Some(selected);
+             None
+         } else {
+             if next.production_output.is_some(){return Err("production_output_not_allowed");}
+             Some(resources.dirs.pin_output(&next.output_folder)?)
+         };
++        next.validate()?;
+         next.save(&resources.dirs.root, Some(current))?;
+         drop(selected_guard);
+         resources.dirs.output_guard = guard;
+         self.sessions.revision += 1;
+         self.sessions.config = Some(next);
++        if self.sessions.status().channel=="Product" {
++            self.sessions.manual_target=None;
++            self.sessions.set_nvenc_ready(false);
++        }
+         if !resources
+             .log
+             .record(&self.sessions.status().runtime_id, "config_updated", "ok")
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\NEXT Capture\src\adapter.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Capture\src\adapter.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\adapter.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\adapter.rs"
+index e22c7aa..b3a258d 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\adapter.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\adapter.rs"	
+@@ -163,6 +163,27 @@ impl Adapter {
+         Ok(Some(Self{standby:Standby::spawn(&worker,&plan,system),worker,active:None,desktop_test:Some(plan)}))
+     }
+ 
++    #[cfg(feature="product-manual")]
++    pub fn installed_product(rt:&mut Runtime)->Result<Option<Self>> {
++        let exe=env::current_exe().map_err(|_|"identity_unavailable")?;
++        if rt.status().channel!="Product" || !crate::product_lane::installed_product(&exe) || rt.sessions().fault.is_some(){return Ok(None)}
++        let Some(config)=rt.config().cloned() else {return Ok(None)};
++        if !crate::product_lane::configured(&config){return Ok(None)}
++        crate::product_lane::validate_display(&config)?;
++        let selected=crate::product_output::resolve()?;
++        if !config.production_output.as_ref().is_some_and(|b|b.same_root(&selected.binding)){return Err("gallery_selection_changed")}
++        let plan=config.desktop_test.clone().ok_or("product_display_required")?;
++        let worker=exe.with_file_name("Duluka-Capture-Manual.exe");
++        if !paths::check_file(&worker)?{return Err("worker_missing")}
++        let json=serde_json::to_string(&plan).map_err(|_|"invalid_display")?;
++        if !matches!(Self::one(launch(&worker).arg("--desktop-preflight").arg(json))?,Event::Ready){return Err("desktop_preflight_failed")}
++        let sessions=rt.sessions();
++        sessions.manual_target=Some(plan.clone());
++        sessions.set_nvenc_ready(true);
++        // Product does not acquire or prewarm desktop while idle.
++        Ok(Some(Self{standby:None,worker,active:None,desktop_test:Some(plan)}))
++    }
++
+     pub fn enable(rt: &mut Runtime) -> Result<Self> {
+         if rt.status().channel != "TEST" || env::var_os("SHADOWPLAY_NEXT_DATA").is_none() {
+             return Err("synthetic_test_only");
+@@ -295,11 +316,18 @@ impl Adapter {
+         if dir.exists() {
+             return Err("output_exists");
+         }
++        let product=rt.status().channel=="Product";
++        #[cfg(feature="product-manual")]
++        let ticket=if product{Some(duluka_control::product_permit::issue(&binding.job_id).map_err(|_|"build_access_denied")?)}else{None};
++        #[cfg(not(feature="product-manual"))]
++        if product{return Err("build_access_denied")}
+         let mut command=launch(&self.worker);
+         if let Some(plan)=desktop {
+             let json=serde_json::to_string(plan).map_err(|_|"invalid_desktop_plan")?;
+-            if rt.sessions().manual_video() {
+-                command.args(["--dev-manual-job",&binding.job_id]).arg(&dir).arg(json)
++                        if product {
++                command.args(["--product-manual-job",&binding.job_id]).arg(&dir).arg(json)
++                    .env_remove("DULUKA_DEV_MANUAL").env_remove("DULUKA_DESKTOP_TEST_SCOPE");
++            } else if rt.sessions().manual_video() {     command.args(["--dev-manual-job",&binding.job_id]).arg(&dir).arg(json)
+                     .env("DULUKA_DEV_MANUAL",if config.system_audio {"system"}else{"video-only"});
+             } else {
+                 command.args(["--desktop-test-job",&binding.job_id]).arg(&dir).arg(json)
+@@ -318,7 +346,13 @@ impl Adapter {
+             .map_err(|_| "worker_start_failed")?,
+         };
+         let mut output = child.stdout.take().expect("piped stdout");
+-        let input = child.stdin.take().expect("piped stdin");
++        let mut input = child.stdin.take().expect("piped stdin");
++        #[cfg(feature="product-manual")]
++        if let Some(ticket)=ticket {
++            if duluka_control::write(&mut input,ticket).is_err(){
++                let _=child.kill();let _=child.wait();return Err("build_access_denied")
++            }
++        }
+         let (tx, events) = mpsc::sync_channel(16);
+         thread::spawn(move || loop {
+             let msg = duluka_control::read::<Event>(&mut output);
+@@ -389,13 +423,13 @@ impl Adapter {
+                 }
+             }
+             self.active = None;
+-            if rt.sessions().manual_video() {
++            if rt.sessions().manual_video() && rt.status().channel=="DEV" {
+                 self.standby=self.desktop_test.as_ref().and_then(|p|Standby::spawn(&self.worker,p,rt.config().is_some_and(|c|c.system_audio)));
+             }
+         }
+         // Rewarm only the owned standby, never the active recording. A setting change is
+         // serialized by the owner and the frozen job plan is used for the next Start.
+-        if self.active.is_none() && rt.sessions().manual_video(){
++        if self.active.is_none() && rt.sessions().manual_video() && rt.status().channel=="DEV"{
+             let next=rt.config().and_then(|c|c.desktop_test.clone());
+             if next!=self.desktop_test {
+                 if let Some(old)=self.standby.take(){old.shutdown();}
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\NEXT Capture\src\main.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Capture\src\main.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\main.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\main.rs"
+index 778d4b7..97c71af 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\main.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\main.rs"	
+@@ -35,8 +35,8 @@ fn run() -> next_capture::Result<ExitCode> {
+         #[cfg(feature = "dev-synthetic-smoke")]
+         Some(_) if dev_smoke && args.next().is_none() => (false, false, None),
+         Some(arg) if arg == "--check" && args.next().is_none() => (true, false, None),
+-        Some(arg) if arg == "--synthetic-engine" && args.next().is_none() => (false, true, None),
+-        Some(arg) if arg == "--desktop-test-engine" => {
++        Some(arg) if !cfg!(feature="product-manual") && arg == "--synthetic-engine" && args.next().is_none() => (false, true, None),
++        Some(arg) if !cfg!(feature="product-manual") && arg == "--desktop-test-engine" => {
+             let plan=std::path::PathBuf::from(args.next().ok_or("desktop_plan_required")?);
+             if args.next().as_deref()!=Some(std::ffi::OsStr::new("--cleared-video-only"))||args.next().is_some()||!plan.is_absolute(){
+                 return Err("desktop_scope_required");
+@@ -95,7 +95,18 @@ fn run() -> next_capture::Result<ExitCode> {
+         eprintln!("next_capture: status_unavailable");
+     }
+     if let Some(mut server) = server {
++        #[cfg(feature="product-manual")]
++        let mut attempted_product_revision=None;
+         while !STOP.load(Ordering::Acquire) {
++            #[cfg(feature="product-manual")]
++            if runtime.status().channel=="Product" && runtime.status().recording_state==next_capture::session::RecordingState::Idle {
++                let revision=runtime.status().config_revision;
++                if attempted_product_revision!=Some(revision) {
++                    attempted_product_revision=Some(revision);
++                    if let Some(old)=adapter.as_mut(){if !old.retire_idle(){return Err("product_adapter_busy")}}
++                    adapter=next_capture::adapter::Adapter::installed_product(&mut runtime).unwrap_or_else(|err|{eprintln!("product adapter: {err}");None});
++                }
++            }
+             if let Some(adapter) = adapter.as_mut() {
+                 adapter.tick(&mut runtime)?;
+             }
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\NEXT Capture\src\hardware.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Capture\src\hardware.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\hardware.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\hardware.rs"
+index 6f198a4..1e1f7ab 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\hardware.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\hardware.rs"	
+@@ -133,6 +133,18 @@ unsafe fn encoders(flags: MFT_ENUM_FLAG) -> Result<Vec<String>> {
+     CoTaskMemFree(Some(ptr.cast()));
+     Ok(names)
+ }
++pub(crate) fn product_display_catalog() -> Value {
++    // Metadata-only. A user must select and confirm one identity; no monitor default.
++    let Ok((adapters,displays))=(unsafe { graphics() }) else {return Value::Null};
++    Value::Array(displays.into_iter().filter_map(|display|{
++        if display.rotation!=1 || !(128..=4096).contains(&display.width) ||
++            !(128..=4096).contains(&display.height) || (display.width|display.height)&1!=0 {return None}
++        let adapter=adapters.iter().find(|a|a["luid"]==display.luid&&a["software"]==false)?;
++        let encoder=match adapter["vendorId"].as_u64(){Some(0x10de)=>"nvenc",_=>return None};
++        Some(json!({"display":display,"candidateEncoder":encoder,"verified":false}))
++    }).collect())
++}
++
+ pub fn discover() -> Value {
+     unsafe {
+         let g = graphics().ok();
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\NEXT Capture\src\session\mod.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Capture\src\session\mod.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\session\\mod.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\session\\mod.rs"
+index f70518b..ec1e0b9 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\session\\mod.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\session\\mod.rs"	
+@@ -187,7 +187,8 @@ impl SessionManager {
+     }
+ 
+     pub(crate) fn manual_video(&self) -> bool {
+-        cfg!(feature="dev-manual") && self.owner.channel=="DEV"
++        ((cfg!(feature="dev-manual") && self.owner.channel=="DEV") ||
++            (self.owner.channel=="Product" && self.config.as_ref().is_some_and(crate::product_lane::configured)))
+             && self.manual_target.as_ref().is_some_and(|target| self.config.as_ref().is_some_and(|c|
+                 c.source=="Desktop" && c.desktop_test.as_ref()==Some(target)
+                 && c.microphone==target.video.as_ref().is_some_and(|v|v.audio.mic_enabled) && target.recreate_after_frames.is_none()))
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\NEXT Capture\src\session\transition.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Capture\src\session\transition.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\session\\transition.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\session\\transition.rs"
+index e1e84bc..9ca21b0 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\session\\transition.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\session\\transition.rs"	
+@@ -81,7 +81,7 @@ impl SessionManager {
+         }
+         let now=self.clock.now();
+         if next.deadline.is_some_and(|t|now.ms>=t){return Err("verification_timeout")}
+-        next.row.finish(Outcome::Saved,if self.manual_video() {"verified_dev_video"} else {"verified_desktop_test"},&now);
++        next.row.finish(Outcome::Saved,if self.manual_video() {if self.owner.channel=="Product" {"verified_product_video"}else{"verified_dev_video"}} else {"verified_desktop_test"},&now);
+         Self::attach_proof(&mut next.row,frames,decoded,end_100ns,audio_tracks)?;
+         let verification=&mut next.row.result.as_mut().ok_or("invalid_result")?.verification;
+         if !self.manual_video(){verification.scene_hits=Some(scene_hits);}
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\NEXT Capture\src\session\journal.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Capture\src\session\journal.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\session\\journal.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\session\\journal.rs"
+index a8e0e5f..91eddd8 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\session\\journal.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\session\\journal.rs"	
+@@ -251,7 +251,8 @@ impl Journal {
+                 && owner.channel == "TEST";
+             if result.outcome == Outcome::Saved || interrupted {
+                 let proof = &result.verification;
+-                let manual = owner.channel=="DEV" && result.reason.as_deref()==Some("verified_dev_video")
++                let manual = ((owner.channel=="DEV" && result.reason.as_deref()==Some("verified_dev_video")) ||
++                    (owner.channel=="Product" && result.reason.as_deref()==Some("verified_product_video") && crate::product_lane::configured(&r.config)))
+                     && r.config.microphone==r.config.desktop_test.as_ref().and_then(|p|p.video.as_ref()).is_some_and(|v|v.audio.mic_enabled) && proof.scene_hits.is_none()
+                     && r.config.desktop_test.as_ref().is_some_and(|p|p.recreate_after_frames.is_none());
+                 let desktop = result.source=="Desktop" && !interrupted
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Capture\src\session\tests.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\session\\tests.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\session\\tests.rs"
+index bcc7a9d..5cd43ba 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\session\\tests.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\session\\tests.rs"	
+@@ -784,3 +784,42 @@ fn p13_recovery_test_requires_exact_generation_proof(){
+     f.manager.adapter_desktop_verified(&b,&plan,20,20,8_000_000,0,400_000,1,[10,10],Some(identity)).unwrap();
+     assert_eq!(f.manager.get_result(&job_id).unwrap().unwrap().verification.source_recreations,Some(1));
+ }
++
++#[cfg(feature="product-manual")]
++#[test]
++fn product_session_needs_explicit_config_and_full_decode_distinct_from_dev() {
++    let mut f=Fixture::new();
++    let mut p=desktop_plan();
++    p.video=Some(duluka_control::ManualVideoSettings::default());
++    let m=&mut f.manager;
++    m.owner.channel="Product".into();
++    let output=crate::OutputBinding{gallery_root:std::path::PathBuf::from(r"V:\OwnedProductFixture"),volume_serial:1,file_index:"0000000000001234".into(),storage_revision:4};
++    let cfg=Config{source:"Desktop".into(),output_folder:"Desktop".into(),desktop_test:Some(p.clone()),production_output:Some(output.clone()),..Config::default()};
++    assert!(crate::product_lane::configured(&cfg));
++    let mut unbound=cfg.clone();unbound.production_output=None;
++    assert!(!crate::product_lane::configured(&unbound));
++    let mut audio=cfg.clone();audio.system_audio=true;
++    assert!(!crate::product_lane::configured(&audio));
++    m.config=Some(cfg.clone());m.manual_target=None;
++    assert!(!m.status().can_start);
++    m.manual_target=Some(p.clone());m.set_nvenc_ready(true);
++    assert!(m.status().can_start);
++    let Reply::Accepted{job_id}=m.dispatch(start("product",m.revision)).unwrap() else{panic!()};
++    assert!(matches!(m.poll().unwrap(),Some(Action::Launch(_, _))));
++    let b=m.bind_session(&job_id,"fixture-video").unwrap();
++    m.observe(&b,Signal::Progress).unwrap();
++    m.dispatch(stop("end-product",&job_id)).unwrap();
++    assert!(matches!(m.poll().unwrap(),Some(Action::Stop(_))));
++    m.observe(&b,Signal::ConfirmedEnded).unwrap();
++    let id=platform::MediaIdentity{volume_serial:1,file_index:"0000000000001234".into(),last_write:"0000000000005678".into(),size_bytes:123};
++    assert!(m.adapter_desktop_verified(&b,&p,20,19,8_000_000,0,400_000,0,[0,0],Some(id.clone())).is_err());
++    assert!(m.adapter_desktop_verified(&b,&p,20,20,8_000_000,1,400_000,0,[0,0],Some(id.clone())).is_err());
++    m.adapter_desktop_verified(&b,&p,20,20,8_000_000,0,400_000,0,[0,0],Some(id)).unwrap();
++    let mut restored=SessionManager::new("R2".into(),"Product",1,m.config.clone(),None,f.dir.path().into());
++    restored.restore_completed().unwrap();
++    assert!(!restored.status().can_start);
++    let saved=restored.get_result(&job_id).unwrap().unwrap();
++    assert_eq!(saved.reason.as_deref(),Some("verified_product_video"));
++    assert_eq!(saved.verification.decoded_frames,Some(20));
++    assert_eq!(saved.verification.audio_tracks,Some(0));
++}
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\NEXT Capture\src\ipc\protocol.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Capture\src\ipc\protocol.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\ipc\\protocol.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\ipc\\protocol.rs"
+index f9fad38..6d78d05 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\ipc\\protocol.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\ipc\\protocol.rs"	
+@@ -85,13 +85,19 @@ fn dispatch(rt: &mut Runtime, r: &Envelope) -> Result<(&'static str, Value)> {
+                         let microphones=if rt.sessions().manual_video(){duluka_control::capture_endpoints_json()}else{Value::Null};
+                         #[cfg(not(feature="dev-manual"))]
+                         let microphones=Value::Null;
+-                        json!({"selectedEngineId":s.engine_id,"selectedEncoder":s.encoder,"productionOutput":rt.production_output_status(),"micEndpoints":microphones,
++                        let mut cap=json!({"selectedEngineId":s.engine_id,"selectedEncoder":s.encoder,"productionOutput":rt.production_output_status(),"micEndpoints":microphones,
+                         "engines":[{"engineId":"duluka","encoders":[encoder],"profiles":["h264"],"engineState":state,"features":if ready {vec!["ManualRecording"]}else{vec![]},"source":source,"reason":(!ready).then_some("engine_unavailable")},
+-                        {"engineId":"ffmpeg","legacy":true,"engineState":"Unavailable","features":[],"reason":"engine_unavailable"}]})
++                        {"engineId":"ffmpeg","legacy":true,"engineState":"Unavailable","features":[],"reason":"engine_unavailable"}]});
++                        if s.channel=="Product" {
++                            cap["productCapture"]=json!({"featureEnabled":cfg!(feature="product-manual"),"videoOnly":true,
++                                "systemAudioSupported":false,"microphoneSupported":false,"displaySelectionRequired":!rt.config().is_some_and(crate::product_lane::configured),
++                                "displays":if cfg!(feature="product-manual"){crate::hardware::product_display_catalog()}else{Value::Null}});
++                        }
++                        cap
+                     }
+                     _ if rt.sessions().manual_video() => {
+                         let mut value = json!(s);
+-                        value["devManualVideo"] = json!(true);
++                        if s.channel=="Product" {value["productManualVideo"]=json!(true);}else{value["devManualVideo"] = json!(true);}
+                         value
+                     }
+                     _ => json!(s),
+@@ -143,6 +149,16 @@ fn dispatch(rt: &mut Runtime, r: &Envelope) -> Result<(&'static str, Value)> {
+             }
+         }
+         "Start" | "Stop" => {
++            if r.command=="Start" && s.channel=="Product" {
++                let config=rt.config().ok_or("config_invalid")?;
++                if !crate::product_lane::configured(config){return Err("product_configuration_unverified")}
++                // Metadata-only revalidation before admitting a job.
++                crate::product_lane::validate_display(config)?;
++                let selected=crate::product_output::resolve()?;
++                if !config.production_output.as_ref().is_some_and(|b|b.same_root(&selected.binding)){
++                    return Err("gallery_selection_changed")
++                }
++            }
+             let command = if r.command == "Start" {
+                 Command::Start(body::<Start>(r)?)
+             } else {
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\NEXT Capture\src\ipc\mod.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Capture\src\ipc\mod.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\ipc\\mod.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\ipc\\mod.rs"
+index b031f4b..bf0ae81 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\ipc\\mod.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\ipc\\mod.rs"	
+@@ -153,6 +153,12 @@ impl Slot {
+                 let owner=root.join("NEXT Container").join("NEXT Container User.exe");
+                 id.verify_client_path(&self.file,&owner)?;
+             }
++            if rt.status().channel=="Product" && serde_json::from_slice::<Value>(&c.input[4..]).ok().is_some_and(|v|
++                matches!(v["command"].as_str(),Some("Start"|"Stop"|"UpdateConfig"|"ListGalleryReceipts"|"GetGalleryReceipt"))) {
++                let exe=std::env::current_exe().map_err(|_|"identity_unavailable")?;
++                let owner=crate::product_lane::worker_path(&exe)?;
++                id.verify_client_path(&self.file,&owner)?;
++            }
+             let (response, subscribe) = protocol::handle(rt, &c.input[4..]);
+             c.answered = true;
+             c.subscribe = subscribe;
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Container\Cargo.toml', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Container\\Cargo.toml" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Container\\Cargo.toml"
+index adac967..83befac 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Container\\Cargo.toml"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Container\\Cargo.toml"	
+@@ -7,6 +7,7 @@ autobins = false
+ [features]
+ dev-synthetic-smoke = []
+ dev-manual = []
++product-manual = ["next-capture/product-manual"]
+ default = ["duluka-community"]
+ duluka-community = ["next-account/community"]
+ 
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\NEXT Container\src\NEXT Container\core\api.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Container\src\NEXT Container\core\api.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Container\\src\\NEXT Container\\core\\api.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Container\\src\\NEXT Container\\core\\api.rs"
+index 830b97f..10c5384 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Container\\src\\NEXT Container\\core\\api.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Container\\src\\NEXT Container\\core\\api.rs"	
+@@ -105,7 +105,7 @@ impl ControlApi {
+         let mods = Arc::new(AtomicBool::new(true));
+         let halt = stop.clone();
+         let worker_obs = obs.clone();
+-        let capture_watch=capture_gateway::Watch::start(publish.clone());
++        let capture_watch=capture_gateway::Watch::start(publish.clone(),permit.clone());
+         let worker = thread::Builder::new()
+             .name("spn-control-api".into())
+             .spawn(move || {
+@@ -580,7 +580,7 @@ fn serve(
+         Ok(()) if !permit.allowed()&&!request.path.starts_with("/v1/account/")&&request.path!="/v1/status"&&!super::build_gate::drain_request(&request.method,&request.path,&request.body)=>(403,json!({"ok":false,"error":"build_access_denied"})),
+         Ok(()) if !permit.allowed()&&request.path=="/v1/status"=>(200,json!({"ok":true,"testMode":false,"obsEnabled":false,"obs":obs_status(),"buildAuthorized":false,"state":"locked","reason":"build_access_denied"})),
+         Ok(()) if matches!(request.path.as_str(),"/v1/capture/status"|"/v1/capture/capabilities"|"/v1/capture/request")=>{
+-            capture_gateway::route_fixed(&request.method,&request.path,&request.body,request.header("origin").is_none()&&request.header("sec-fetch-site").is_none())
++            capture_gateway::route_fixed(&request.method,&request.path,&request.body,request.header("origin").is_none()&&request.header("sec-fetch-site").is_none(),permit)
+                 .unwrap_or((404,json!({"error":"not found"})))
+         }
+         Ok(()) if request.path.starts_with("/v1/account/") => {
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\NEXT Container\src\NEXT Container\core\capture_gateway.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Container\src\NEXT Container\core\capture_gateway.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Container\\src\\NEXT Container\\core\\capture_gateway.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Container\\src\\NEXT Container\\core\\capture_gateway.rs"
+index 5c345d4..31a0303 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Container\\src\\NEXT Container\\core\\capture_gateway.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Container\\src\\NEXT Container\\core\\capture_gateway.rs"	
+@@ -21,6 +21,7 @@ pub(super) struct Gateway {
+     // started by the validation runner. Never supplied by an HTTP client.
+     dev_runtime: Option<String>,
+     dev_desktop: bool,
++    product: bool,
+ }
+ static REQUEST: AtomicU64 = AtomicU64::new(0);
+ fn id() -> String {
+@@ -67,6 +68,7 @@ impl Gateway {
+         } else {
+             None
+         };
++        let product = !sandbox && next_capture::product_lane::installed_product(&expected);
+         let client = GatewayClient::new(expected)?;
+         // Only a sandbox TEST runtime currently advertises a validated command
+         // adapter. Real source recording remains disabled until separately wired.
+@@ -76,6 +78,7 @@ impl Gateway {
+             mutation_allowed,
+             dev_runtime,
+             dev_desktop,
++            product,
+         })
+     }
+     fn matches_dev_owner(&self, s: &Value) -> bool {
+@@ -116,6 +119,9 @@ impl Gateway {
+             _ => false,
+         }
+     }
++    fn product_command(&self, command:&str,args:&Value,s:&Value,allowed:bool)->bool{
++        self.product && self.client.channel()=="Product" && product_command(command,args,s,allowed)
++    }
+     fn snapshot(&self) -> Result<Value, &'static str> {
+         let r = self.client.call(&id(), "Status", json!({}))?;
+         if r["status"] != "Ok" {
+@@ -137,10 +143,14 @@ impl Gateway {
+         body: &[u8],
+         native: bool,
+     ) -> Option<(u16, Value)> {
++        self.route_with_permit(method,path,body,native,None)
++    }
++    pub fn route_with_permit(&self,method:&str,path:&str,body:&[u8],native:bool,permit:Option<&crate::core::build_gate::Permit>)->Option<(u16,Value)>{
++        let authorized=||permit.is_some_and(|p|!p.dev()&&p.allowed());
+         if method == "GET" && path == "/v1/capture/status" {
+             return Some(
+                 self.snapshot()
+-                    .map(|data| (200, json!({"ok":true,"snapshot":data})))
++                    .map(|mut data| {if self.product {data["commandReady"]=json!(authorized()&&data["productManualVideo"]==true&&data["canStart"]==true);} (200,json!({"ok":true,"snapshot":data}))})
+                     .unwrap_or_else(unknown),
+             );
+         }
+@@ -198,18 +208,22 @@ impl Gateway {
+         }
+         // Receipt data includes an owned local path. It is limited to the
+         // same isolated TEST owner lane and native callers as verified capture.
+-        if matches!(command, "ListGalleryReceipts" | "GetGalleryReceipt") && !self.mutation_allowed {
++        if matches!(command, "ListGalleryReceipts" | "GetGalleryReceipt") && !self.mutation_allowed && !(self.product&&authorized()) {
+             return Some((403, json!({"ok":false,"error":{"code":"gallery_receipt_not_enabled"}})));
+         }
+         if matches!(command, "Start" | "Stop" | "UpdateConfig") && !self.mutation_allowed
+             && !((self.dev_desktop || self.dev_runtime.is_some())
+                 && self.snapshot().is_ok_and(|s| self.dev_command(command, args, &s)))
++            && !(self.product&&self.snapshot().is_ok_and(|s|self.product_command(command,args,&s,authorized())))
+         {
+             return Some((
+                 403,
+                 json!({"ok":false,"error":{"code":"capture_not_enabled"}}),
+             ));
+         }
++        if self.product && matches!(command,"Start"|"UpdateConfig"|"ListGalleryReceipts"|"GetGalleryReceipt") && !authorized(){
++            return Some((403,json!({"ok":false,"error":{"code":"build_access_denied"}})));
++        }
+         Some(
+             self.client
+                 .call(request_id, command, args.clone())
+@@ -223,6 +237,7 @@ pub(super) fn route_fixed(
+     path: &str,
+     body: &[u8],
+     native: bool,
++    permit:&crate::core::build_gate::Permit,
+ ) -> Option<(u16, Value)> {
+     if !matches!(
+         path,
+@@ -233,7 +248,32 @@ pub(super) fn route_fixed(
+     let Some(gw) = Gateway::fixed() else {
+         return Some(unknown("capture_unavailable"));
+     };
+-    gw.route(method, path, body, native)
++    gw.route_with_permit(method, path, body, native,Some(permit))
++}
++fn product_command(command:&str,args:&Value,s:&Value,allowed:bool)->bool{
++    if s["channel"]!="Product" || s["runtimeId"].as_str().is_none_or(|s|s.is_empty()){return false}
++    match command {
++        "Start"=>allowed && s["productManualVideo"]==true && s["recordingState"]=="Idle" && s["canStart"]==true
++            && args["runtimeId"]==s["runtimeId"] && args["expectedRevision"]==s["revision"]
++            && args["expectedConfigRevision"]==s["configRevision"] && args["kind"]=="ManualRecording",
++        "UpdateConfig"=>allowed && s["recordingState"]=="Idle"&&s["activeJob"].is_null()
++            && args["runtimeId"]==s["runtimeId"] && args["expectedConfigRevision"]==s["configRevision"]
++            && args["settings"]["source"]=="Desktop" && args["settings"]["systemAudio"]==false
++            && args["settings"]["microphone"]==false && args["settings"]["desktopTest"].is_object(),
++        // Permit exact already-owned active job to drain on entitlement expiry.
++        "Stop"=>s["activeJob"]["jobId"].is_string()&&args["jobId"]==s["activeJob"]["jobId"],
++        _=>false
++    }
++}
++#[test]fn product_admission_needs_signed_gate_and_exact_owner(){
++    let s=json!({"channel":"Product","runtimeId":"r","revision":3,"configRevision":2,"recordingState":"Idle","productManualVideo":true,"canStart":true});
++    let args=json!({"runtimeId":"r","expectedRevision":3,"expectedConfigRevision":2,"kind":"ManualRecording"});
++    assert!(!product_command("Start",&args,&s,false));
++    assert!(product_command("Start",&args,&s,true));
++    let mut dev=s.clone();dev["channel"]="DEV".into();assert!(!product_command("Start",&args,&dev,true));
++    let mut wrong=s.clone();wrong["runtimeId"]="other".into();assert!(!product_command("Start",&args,&wrong,true));
++    let mut live=s.clone();live["activeJob"]=json!({"jobId":"recording"});assert!(product_command("Stop",&json!({"jobId":"recording"}),&live,false));
++    assert!(!product_command("Stop",&json!({"jobId":"unrelated"}),&live,false));
+ }
+ // Refresh the authoritative snapshot even when its revision is unchanged.
+ // Repairs missed events after UI/Backend reattachment without replaying commands.
+@@ -247,11 +287,15 @@ pub(super) struct Watch {
+     task: Option<thread::JoinHandle<()>>,
+ }
+ impl Watch {
+-    pub fn start(publish: super::EventPublisher) -> Option<Self> {
+-        Self::start_gateway(Gateway::fixed()?, publish)
++    pub fn start(publish: super::EventPublisher,permit:crate::core::build_gate::Permit) -> Option<Self> {
++        Self::start_gateway_with_permit(Gateway::fixed()?, publish,Some(permit))
+     }
+ 
++    #[cfg(test)]
+     fn start_gateway(gw: Gateway, publish: super::EventPublisher) -> Option<Self> {
++        Self::start_gateway_with_permit(gw,publish,None)
++    }
++    fn start_gateway_with_permit(gw:Gateway,publish:super::EventPublisher,permit:Option<crate::core::build_gate::Permit>)->Option<Self>{
+         let stop = Arc::new(AtomicBool::new(false));
+         let halt = stop.clone();
+         let task=thread::Builder::new().name("capture-snapshot-watch".into()).spawn(move||{
+@@ -259,7 +303,8 @@ impl Watch {
+             while !halt.load(Ordering::Acquire){
+                 let mut busy=false;let refresh=heartbeat_due(last_publish,Instant::now());
+                 match gw.snapshot(){
+-                    Ok(data)=>{
++                    Ok(mut data)=>{
++                        if gw.product {data["commandReady"]=json!(permit.as_ref().is_some_and(|p|!p.dev()&&p.allowed())&&data["productManualVideo"]==true&&data["canStart"]==true);}
+                         busy=data["recordingState"]!="Idle";
+                         let stamp=(data["runtimeId"].clone(),data["revision"].clone());
+                         if refresh||unavailable||previous.as_ref()!=Some(&stamp){
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\NEXT Container\src\NEXT Container\core\build_gate.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Container\src\NEXT Container\core\build_gate.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Container\\src\\NEXT Container\\core\\build_gate.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Container\\src\\NEXT Container\\core\\build_gate.rs"
+index 9563a55..cf0dd6c 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Container\\src\\NEXT Container\\core\\build_gate.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Container\\src\\NEXT Container\\core\\build_gate.rs"	
+@@ -187,6 +187,9 @@ fn identity(pid:u32,expected:&Path,sid:&str)->io::Result<Peer>{
+     Ok(Peer{pid,session,created:((c.hi as u64)<<32)|c.lo as u64,sid:peer_sid,process:Some(Arc::new(h))})
+ }
+ pub(super) fn worker_peer(pipe:isize,root:&Path,sid:&str)->Option<Peer>{
++    capture_peer(pipe,&root.join("NEXT Container/NEXT Container User.exe"),sid)
++}
++fn capture_peer(pipe:isize,expected:&Path,sid:&str)->Option<Peer>{
+     let mut pid=0;if unsafe{GetNamedPipeClientProcessId(pipe,&mut pid)}==0{return None}
+     // Query the caller under the pipe's authenticated client impersonation;
+     // do not grant access based on a caller-supplied SID or path. Retain only
+@@ -194,7 +197,7 @@ pub(super) fn worker_peer(pipe:isize,root:&Path,sid:&str)->Option<Peer>{
+     if unsafe{ImpersonateNamedPipeClient(pipe)}==0{return None}
+     struct Revert;impl Drop for Revert{fn drop(&mut self){if unsafe{RevertToSelf()}==0{std::process::abort()}}}
+     let _revert=Revert;
+-    identity(pid,&root.join("NEXT Container/NEXT Container User.exe"),sid).ok()
++    identity(pid,expected,sid).ok()
+ }
+ 
+ #[link(name="bcrypt")]extern "system"{
+@@ -225,7 +228,30 @@ struct Pending{peer:Peer,id:BuildId,nonce:String,deadline:Instant}
+ #[derive(Clone)]
+ struct Active{peer:Peer,deadline:Instant,account_id:String,grant_id:String}
+ #[derive(Default)]
+-struct LeaseState{pending:Option<Pending>,active:Option<Active>}
++struct LeaseState{pending:Option<Pending>,active:Option<Active>,capture:Option<CaptureTicket>}
++struct CaptureTicket{controller:Peer,lease_peer:Peer,account:String,grant:String,job:String,token:String,deadline:Instant}
++fn capture_ticket(state:&mut LeaseState,product:bool,peer:&Peer,controller:bool,request:&Value,now:Instant)->Option<Value>{
++    if !product || !peer.alive() || request["v"]!=1{return None}
++    let active=state.active.as_ref().filter(|a|a.peer.alive()&&now<a.deadline&&a.peer.sid==peer.sid&&a.peer.session==peer.session)?;
++    let job=field(request,"jobId").filter(|j|opaque(j))?;
++    match field(request,"command")? {
++        "build.capture_authorize" if controller&&request.as_object()?.len()==3=>{
++            if state.capture.as_ref().is_some_and(|t|t.deadline>now&&t.controller.alive()){return None}
++            let token=nonce()?;
++            state.capture=Some(CaptureTicket{controller:peer.clone(),lease_peer:active.peer.clone(),account:active.account_id.clone(),grant:active.grant_id.clone(),
++                job:job.into(),token:token.clone(),deadline:active.deadline.min(now+Duration::from_secs(10))});
++            Some(json!({"v":1,"ok":true,"allowed":true,"ticket":token}))
++        },
++        "build.capture_consume" if !controller&&request.as_object()?.len()==4=>{
++            let token=field(request,"ticket")?;
++            let t=state.capture.take()?;
++            if now>=t.deadline||!t.controller.alive()||t.controller.sid!=peer.sid||t.controller.session!=peer.session
++                ||t.lease_peer!=active.peer||t.account!=active.account_id||t.grant!=active.grant_id||t.job!=job||t.token!=token{return None}
++            Some(json!({"v":1,"ok":true,"allowed":true}))
++        },
++        _=>None
++    }
++}
+ fn accept_proof(state:&mut LeaseState,peer:&Peer,id:&BuildId,proof:&Value,now:Instant,utc:u64,verifier:impl FnOnce(&[u8],&[u8])->bool)->bool {
+     // Challenge consumed regardless of verdict, even for a malformed signature.
+     let Some(ch)=state.pending.take()else{return false};
+@@ -244,7 +270,7 @@ fn accept_proof(state:&mut LeaseState,peer:&Peer,id:&BuildId,proof:&Value,now:In
+         Some((now.checked_add(Duration::from_secs((expiry-utc).min(MAX_LEASE_SECONDS)))?,account.to_owned(),grant.to_owned()))
+     })();
+     if let Some((deadline,account_id,grant_id))=check{state.active=Some(Active{peer:peer.clone(),deadline,account_id,grant_id});true}
+-    else{if state.active.as_ref().is_some_and(|x|&x.peer==peer){state.active=None;}false}
++    else{if state.active.as_ref().is_some_and(|x|&x.peer==peer){state.active=None;state.capture=None;}false}
+ }
+ pub(super) struct ServiceGate{root:PathBuf,inner:Mutex<(Mode,LeaseState)>}
+ impl ServiceGate{
+@@ -259,7 +285,7 @@ impl ServiceGate{
+             if next!=state.0{*state=(next,LeaseState::default());}
+             if state.1.active.as_ref().is_some_and(|a|Instant::now()>=a.deadline
+                 ||!a.peer.alive()){
+-                state.1.active=None;
++                state.1.active=None;state.1.capture=None;
+             }
+         }
+     }
+@@ -268,6 +294,16 @@ impl ServiceGate{
+         self.inner.lock().is_ok_and(|s|s.0==Mode::Development||s.1.active.as_ref().is_some_and(|a|Instant::now()<a.deadline&&a.peer.alive()))
+     }
+     pub(super) fn peer(&self,pipe:isize,sid:&str)->Option<Peer>{worker_peer(pipe,&self.root,sid)}
++    pub(super) fn capture_request(&self,pipe:isize,sid:&str,request:&Value)->Value{
++        let deny=||json!({"v":1,"ok":false,"allowed":false,"error":"build_access_denied"});
++        let controller=match field(request,"command"){Some("build.capture_authorize")=>true,Some("build.capture_consume")=>false,_=>return deny()};
++        let expected=self.root.join("NEXT Capture").join(if controller{"NEXT Capture.exe"}else{"Duluka-Capture-Manual.exe"});
++        let Some(peer)=capture_peer(pipe,&expected,sid) else{return deny()};
++        self.refresh();
++        let Ok(mut s)=self.inner.lock() else{return deny()};
++        let product=matches!(s.0,Mode::Product(_));
++        capture_ticket(&mut s.1,product,&peer,controller,request,Instant::now()).unwrap_or_else(deny)
++    }
+     pub(super) fn request(&self,peer:Option<Peer>,request:&Value)->Option<Value>{
+         let command=field(request,"command")?;
+         if !command.starts_with("build."){return None}
+@@ -286,7 +322,7 @@ impl ServiceGate{
+                     "leaseRemainingMs":a.map_or(0,|x|x.deadline.saturating_duration_since(now).as_millis()as u64),
+                     "accountId":a.map(|x|&x.account_id),"grantId":a.map(|x|&x.grant_id)}))
+             },
+-            ("build.deny",_) if exact(2)=>{if state.1.active.as_ref().is_some_and(|a|a.peer==peer){state.1.active=None;}if state.1.pending.as_ref().is_some_and(|p|p.peer==peer){state.1.pending=None;}Some(json!({"v":1,"ok":true,"allowed":false}))},
++            ("build.deny",_) if exact(2)=>{if state.1.active.as_ref().is_some_and(|a|a.peer==peer){state.1.active=None;state.1.capture=None;}if state.1.pending.as_ref().is_some_and(|p|p.peer==peer){state.1.pending=None;}Some(json!({"v":1,"ok":true,"allowed":false}))},
+             ("build.challenge",Mode::Product(id)) if exact(2)&&key_for(&id.channel).is_some()=>{
+                 // Do not permit another worker/session to replace a live challenge.
+                 if state.1.pending.as_ref().is_some_and(|p|p.peer!=peer&&p.deadline>now){return deny()}
+@@ -299,7 +335,7 @@ impl ServiceGate{
+                 if state.1.pending.as_ref().is_some_and(|p|p.peer!=peer){return deny()}
+                 let utc=now_utc().unwrap_or(0);
+                 let ok=utc!=0&&accept_proof(&mut state.1,&peer,&id,&request["proof"],now,utc,|p,s|key_for(&id.channel).is_some_and(|k|verify_key(k,p,s)));
+-                if !ok{if state.1.active.as_ref().is_some_and(|a|a.peer==peer){state.1.active=None;}return deny()}Some(json!({"v":1,"ok":true,"allowed":true}))
++                if !ok{if state.1.active.as_ref().is_some_and(|a|a.peer==peer){state.1.active=None;state.1.capture=None;}return deny()}Some(json!({"v":1,"ok":true,"allowed":true}))
+             },
+             _=>deny(),
+         }
+@@ -358,7 +394,7 @@ mod tests{
+  }
+  fn fixture_peer()->Peer{let p=unsafe{OpenProcess(0x101000,0,std::process::id())};assert!(p!=0);Peer{pid:std::process::id(),session:1,created:3,sid:"fixture".to_owned(),process:Some(Arc::new(Process(p)))}}
+  fn id()->BuildId{BuildId{channel:"CBTTEST".into(),release:"4.10.1001.1".into(),sha256:"a".repeat(64)}}
+- fn pending(peer:&Peer,id:&BuildId,t:Instant)->LeaseState{LeaseState{pending:Some(Pending{peer:peer.clone(),id:id.clone(),nonce:"b".repeat(64),deadline:t+CHALLENGE_TTL}),active:None}}
++ fn pending(peer:&Peer,id:&BuildId,t:Instant)->LeaseState{LeaseState{pending:Some(Pending{peer:peer.clone(),id:id.clone(),nonce:"b".repeat(64),deadline:t+CHALLENGE_TTL}),active:None,capture:None}}
+  fn payload(id:&BuildId)->Value{json!({"version":1,"channel":id.channel,"release":id.release,"packageSha256":id.sha256,"nonce":"b".repeat(64),"accountId":"account_fixture","grantId":"grant_fixture","issuedAt":100,"expiresAt":145})}
+  #[test]fn signed_lease_real_crypto_and_replay(){
+     let fixture=Fixture::new();let peer=fixture_peer();let id=id();let start=Instant::now();let mut state=pending(&peer,&id,start);let p=fixture.sign(&payload(&id));
+@@ -381,7 +417,7 @@ mod tests{
+     assert!(!accept_proof(&mut pending(&peer,&id,start),&peer,&id,&p,start,145,|p,s|verify_key(&f.xy,p,s)));
+  }
+  #[test]fn permission_is_time_bounded_and_denial_clears(){
+-    let gate=ServiceGate{root:PathBuf::from("fixture"),inner:Mutex::new((Mode::Product(id()),LeaseState{pending:None,active:Some(Active{peer:fixture_peer(),deadline:Instant::now()+Duration::from_secs(1),account_id:"fixture".into(),grant_id:"fixture".into()})}))};
++    let gate=ServiceGate{root:PathBuf::from("fixture"),inner:Mutex::new((Mode::Product(id()),LeaseState{pending:None,active:Some(Active{peer:fixture_peer(),deadline:Instant::now()+Duration::from_secs(1),account_id:"fixture".into(),grant_id:"fixture".into()}),capture:None}))};
+     assert!(gate.allowed());gate.inner.lock().unwrap().1.active.as_mut().unwrap().deadline=Instant::now();assert!(!gate.allowed());
+     let permit=Permit{dev:false,until:Arc::new(Mutex::new(None))};assert!(!permit.allowed());
+     permit.observe(Some(&json!({"v":1,"ok":true,"allowed":true,"leaseRemainingMs":40000})));assert!(permit.allowed());assert!(permit.until.lock().unwrap().unwrap()<=Instant::now()+POLL_TTL);
+@@ -400,6 +436,44 @@ mod tests{
+     for n in ["Build-DEV","Fixture-TEST","PortableProduct"]{assert!(!development_lane(n,false,false,false,false));}
+     assert!(development_lane("Build-DEV",false,false,true,false));assert!(!development_lane("Build-DEV",true,false,true,false));
+  }
++ #[test]fn recording_ticket_requires_signed_lease_matching_job_peer_and_consumes_once(){
++    let signer=Fixture::new();let owner=fixture_peer();let id=id();let now=Instant::now();
++    let mut state=pending(&owner,&id,now);
++    let mut controller=owner.clone();controller.created+=1;
++    let mut worker=owner.clone();worker.created+=2;
++    let issue=json!({"v":1,"command":"build.capture_authorize","jobId":"job-1"});
++    assert!(capture_ticket(&mut state,true,&controller,true,&issue,now).is_none());
++    let proof=signer.sign(&payload(&id));
++    assert!(accept_proof(&mut state,&owner,&id,&proof,now,100,|p,s|verify_key(&signer.xy,p,s)));
++    assert!(capture_ticket(&mut state,false,&controller,true,&issue,now).is_none());
++    assert!(capture_ticket(&mut state,true,&worker,false,&issue,now).is_none());
++    let mut wrong=controller.clone();wrong.session+=1;
++    assert!(capture_ticket(&mut state,true,&wrong,true,&issue,now).is_none());
++    let issued=capture_ticket(&mut state,true,&controller,true,&issue,now).unwrap();
++    let ticket=issued["ticket"].as_str().unwrap();
++    assert!(capture_ticket(&mut state,true,&controller,true,&issue,now).is_none());
++    let consume=json!({"v":1,"command":"build.capture_consume","jobId":"job-1","ticket":ticket});
++    assert!(capture_ticket(&mut state,true,&controller,true,&consume,now).is_none());
++    assert!(capture_ticket(&mut state,true,&worker,false,&consume,now).is_some());
++    assert!(capture_ticket(&mut state,true,&worker,false,&consume,now).is_none());
++    let issued=capture_ticket(&mut state,true,&controller,true,&issue,now).unwrap();
++    let wrong_job=json!({"v":1,"command":"build.capture_consume","jobId":"other","ticket":issued["ticket"]});
++    assert!(capture_ticket(&mut state,true,&worker,false,&wrong_job,now).is_none());
++    let issued=capture_ticket(&mut state,true,&controller,true,&issue,now).unwrap();
++    let old=json!({"v":1,"command":"build.capture_consume","jobId":"job-1","ticket":issued["ticket"]});
++    assert!(capture_ticket(&mut state,true,&worker,false,&old,now+Duration::from_secs(11)).is_none());
++    let issued=capture_ticket(&mut state,true,&controller,true,&issue,now).unwrap();
++    let rotate=json!({"v":1,"command":"build.capture_consume","jobId":"job-1","ticket":issued["ticket"]});
++    state.active.as_mut().unwrap().grant_id="different".into();
++    assert!(capture_ticket(&mut state,true,&worker,false,&rotate,now).is_none());
++    let mut renewed=pending(&owner,&id,now);let valid=signer.sign(&payload(&id));
++    assert!(accept_proof(&mut renewed,&owner,&id,&valid,now,100,|p,s|verify_key(&signer.xy,p,s)));
++    assert!(capture_ticket(&mut renewed,true,&controller,true,&issue,now).is_some());
++    renewed.pending=pending(&owner,&id,now).pending;
++    assert!(!accept_proof(&mut renewed,&owner,&id,&json!({"payload":"bad","signature":"bad"}),now,100,|p,s|verify_key(&signer.xy,p,s)));
++    assert!(renewed.capture.is_none());
++    state.active=None;assert!(capture_ticket(&mut state,true,&controller,true,&issue,now).is_none());
++ }
+  #[test]fn locked_global_cannot_unlock_by_bool_or_start_new_work(){
+     let gate=ServiceGate{root:PathBuf::from("C:/missing/ShadowPlay NEXT"),inner:Mutex::new((Mode::Locked,LeaseState::default()))};
+     assert!(!gate.allowed());
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\NEXT Container\src\NEXT Container\core\control_pipe.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Container\src\NEXT Container\core\control_pipe.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Container\\src\\NEXT Container\\core\\control_pipe.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Container\\src\\NEXT Container\\core\\control_pipe.rs"
+index 4b29e97..5142e3d 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Container\\src\\NEXT Container\\core\\control_pipe.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Container\\src\\NEXT Container\\core\\control_pipe.rs"	
+@@ -345,7 +345,7 @@ fn serve(
+             if let Some(gate)=&gate {
+                 let parsed=serde_json::from_slice::<Value>(request).ok();
+                 let build=parsed.as_ref().and_then(|v|v["command"].as_str()).is_some_and(|c|c.starts_with("build."));
+-                let response=if build{parsed.as_ref().and_then(|v|gate.request(gate.peer(pipe.0,&sid),v))}
++                let response=if build{parsed.as_ref().and_then(|v|if matches!(v["command"].as_str(),Some("build.capture_authorize"|"build.capture_consume")){Some(gate.capture_request(pipe.0,&sid,v))}else{gate.request(gate.peer(pipe.0,&sid),v)})}
+                     else if !gate.allowed() && !parsed.as_ref().is_some_and(|v|v["command"]=="core.ping"&&v["v"]==1&&v.as_object().is_some_and(|o|o.len()==2)){
+                         Some(serde_json::json!({"v":1,"ok":false,"error":"build_access_denied"}))
+                     }else{None};
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\Duluka Capture\crates\control\Cargo.toml', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Duluka Capture\\crates\\control\\Cargo.toml" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\Duluka Capture\\crates\\control\\Cargo.toml"
+index f37f9ac..4d92967 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Duluka Capture\\crates\\control\\Cargo.toml"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\Duluka Capture\\crates\\control\\Cargo.toml"	
+@@ -8,6 +8,8 @@ publish.workspace = true
+ qsv = ["dev-manual", "duluka-video/qsv"]
+ live-tone = ["worker", "duluka-audio/tone-fixture"]
+ dev-manual = ["desktop-test"]
++product-permit = []
++product-manual = ["desktop-test","product-permit"]
+ endpoint-list = ["dep:duluka-audio"]
+ desktop-test = ["worker", "duluka-video/desktop-recovery-test"]
+ worker = ["dep:duluka-video", "dep:duluka-media", "dep:duluka-session", "dep:duluka-audio"]
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\Duluka Capture\crates\control\src\lib.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\Duluka Capture\crates\control\src\lib.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Duluka Capture\\crates\\control\\src\\lib.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\Duluka Capture\\crates\\control\\src\\lib.rs"
+index 7ea93de..6746f63 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Duluka Capture\\crates\\control\\src\\lib.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\Duluka Capture\\crates\\control\\src\\lib.rs"	
+@@ -2,6 +2,7 @@
+ //! No pixels, audio, arbitrary executable paths, or shared public listener.
+ use serde::{Deserialize, Serialize};
+ use std::io::{self, Read, Write};
++#[cfg(feature="product-permit")] pub mod product_permit;
+ pub const VERSION: u32 = 1;
+ pub const MAX: usize = 8192;
+ pub const FRAMES: u64 = 60;
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\Duluka Capture\crates\control\src\product_permit.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\empty-source-for-diff.txt" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\Duluka Capture\\crates\\control\\src\\product_permit.rs"
+index e69de29..a170c40 100644
+--- "a/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\empty-source-for-diff.txt"
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\Duluka Capture\\crates\\control\\src\\product_permit.rs"	
+@@ -0,0 +1,112 @@
++//! Authenticated, short-lived one-shot recording admission from the active SCM
++//! Container. No credentials or keys in the Capture process.
++use std::{ffi::c_void,io,path::{Path,PathBuf},ptr,env,fs,os::windows::fs::MetadataExt};
++use serde_json::{json,Value};
++type H=isize;
++const SERVICE:&str="NEXT Container";
++const PIPE:&str=r"\\.\pipe\Duluka.ShadowPlay.Next.Control.v1";
++fn wide(s:&str)->Vec<u16>{s.encode_utf16().chain([0]).collect()}
++fn deny()->io::Error{io::Error::new(io::ErrorKind::PermissionDenied,"product release permit unavailable")}
++#[repr(C)]struct ServiceConfig{kind:u32,start:u32,error:u32,binary:*const u16,group:*const u16,tag:u32,deps:*const u16,account:*const u16,display:*const u16}
++#[repr(C)]struct Overlapped{internal:usize,high:usize,offset:u32,high_offset:u32,event:H}
++#[link(name="shell32")]unsafe extern "system"{fn SHGetFolderPathW(hwnd:H,folder:i32,token:H,flags:u32,path:*mut u16)->i32;}
++#[link(name="advapi32")]unsafe extern "system"{
++ fn OpenSCManagerW(machine:*const u16,database:*const u16,access:u32)->H;
++ fn OpenServiceW(h:H,name:*const u16,access:u32)->H;
++ fn QueryServiceConfigW(h:H,config:*mut ServiceConfig,size:u32,needed:*mut u32)->i32;
++ fn QueryServiceStatusEx(h:H,level:u32,buf:*mut u8,size:u32,needed:*mut u32)->i32;
++ fn CloseServiceHandle(h:H)->i32;
++}
++#[link(name="kernel32")]unsafe extern "system"{
++ fn WaitNamedPipeW(name:*const u16,timeout:u32)->i32;
++ fn CreateFileW(path:*const u16,access:u32,share:u32,security:*const c_void,creation:u32,flags:u32,template:H)->H;
++ fn GetNamedPipeServerProcessId(pipe:H,pid:*mut u32)->i32;
++ fn CreateEventW(sec:*const c_void,manual:i32,initial:i32,name:*const u16)->H;
++ fn WaitForSingleObject(h:H,ms:u32)->u32;
++ fn GetOverlappedResult(h:H,ov:*mut Overlapped,done:*mut u32,wait:i32)->i32;
++ fn CancelIoEx(h:H,ov:*mut Overlapped)->i32;
++ fn ReadFile(h:H,buf:*mut u8,len:u32,done:*mut u32,ov:*mut Overlapped)->i32;
++ fn WriteFile(h:H,buf:*const u8,len:u32,done:*mut u32,ov:*mut Overlapped)->i32;
++ fn CloseHandle(h:H)->i32;
++ fn GetLastError()->u32;
++}
++struct Handle(H);impl Drop for Handle{fn drop(&mut self){unsafe{CloseHandle(self.0);}}}
++struct Service(H);impl Drop for Service{fn drop(&mut self){unsafe{CloseServiceHandle(self.0);}}}
++pub fn product_root()->io::Result<PathBuf>{
++    let mut b=[0u16;260];if unsafe{SHGetFolderPathW(0,0x26,0,0,b.as_mut_ptr())}<0{return Err(deny())}
++    let n=b.iter().position(|x|*x==0).ok_or_else(deny)?;
++    Ok(PathBuf::from(String::from_utf16_lossy(&b[..n])).join("Duluka Studios\u{2122}").join("ShadowPlay NEXT"))
++}
++fn same(a:&Path,b:&Path)->bool{a.as_os_str().eq_ignore_ascii_case(b.as_os_str())}
++fn expected_exe(root:&Path,controller:bool)->PathBuf{root.join("NEXT Capture").join(if controller{"NEXT Capture.exe"}else{"Duluka-Capture-Manual.exe"})}
++fn exact_product(controller:bool)->io::Result<PathBuf>{
++    let root=product_root()?;let exe=env::current_exe()?;
++    if !same(&exe,&expected_exe(&root,controller))||env::var_os("SHADOWPLAY_NEXT_DATA").is_some()||env::var_os("NEXT_OVERLAY_DATA_FILE").is_some(){return Err(deny())}
++    for p in exe.ancestors(){let m=fs::symlink_metadata(p)?;if m.file_attributes()&0x400!=0{return Err(deny())}}
++    Ok(root)
++}
++unsafe fn bounded_wide(ptr:*const u16,start:usize,len:usize)->Option<String>{
++    let p=ptr as usize;
++    if p<start||p>=start.checked_add(len)?||p%2!=0{return None}
++    let n=(start+len-p)/2;let s=unsafe{std::slice::from_raw_parts(ptr,n)};
++    String::from_utf16(&s[..s.iter().position(|c|*c==0)?]).ok()
++}
++fn exact_service(root:&Path,bin:&str,account:&str)->bool{
++    let Some(s)=bin.trim().strip_suffix(" --service")else{return false};
++    let s=s.trim();let s=s.strip_prefix('"').and_then(|v|v.strip_suffix('"')).unwrap_or(s);
++    account.eq_ignore_ascii_case("NT AUTHORITY\\LocalService")&&same(Path::new(s),&root.join("NEXT Container").join("NEXT Container.exe"))
++}
++fn service_pid(root:&Path)->io::Result<u32>{unsafe{
++    let h=OpenSCManagerW(ptr::null(),ptr::null(),1);if h==0{return Err(deny())}let h=Service(h);
++    let s=OpenServiceW(h.0,wide(SERVICE).as_ptr(),0x5);if s==0{return Err(deny())}let s=Service(s);
++    let mut n=0;QueryServiceConfigW(s.0,ptr::null_mut(),0,&mut n);if !(std::mem::size_of::<ServiceConfig>()as u32..=131072).contains(&n){return Err(deny())}
++    let len=n as usize;let mut b=vec![0usize;len.div_ceil(std::mem::size_of::<usize>())];let c=b.as_mut_ptr().cast::<ServiceConfig>();
++    if QueryServiceConfigW(s.0,c,n,&mut n)==0||(*c).kind!=16{return Err(deny())}
++    let bin=bounded_wide((*c).binary,b.as_ptr()as usize,len).ok_or_else(deny)?;
++    let a=bounded_wide((*c).account,b.as_ptr()as usize,len).ok_or_else(deny)?;
++    if !exact_service(root,&bin,&a){return Err(deny())}
++    let mut info=[0u32;9];
++    if QueryServiceStatusEx(s.0,0,info.as_mut_ptr().cast(),36,&mut n)==0||info[0]!=16||info[1]!=4||info[7]==0{return Err(deny())}
++    Ok(info[7])
++}}
++fn op(pipe:H,call:impl FnOnce(*mut Overlapped,*mut u32)->i32)->io::Result<u32>{
++    let h=unsafe{CreateEventW(ptr::null(),1,0,ptr::null())};if h==0{return Err(deny())}let h=Handle(h);
++    let mut o=Overlapped{internal:0,high:0,offset:0,high_offset:0,event:h.0};let mut n=0;
++    if call(&mut o,&mut n)!=0{return Ok(n)}
++    if unsafe{GetLastError()}!=997{return Err(deny())}
++    if unsafe{WaitForSingleObject(h.0,1000)}!=0{unsafe{CancelIoEx(pipe,&mut o);GetOverlappedResult(pipe,&mut o,&mut n,1);}return Err(deny())}
++    if unsafe{GetOverlappedResult(pipe,&mut o,&mut n,0)}==0{return Err(deny())}Ok(n)
++}
++fn request(controller:bool,value:Value)->io::Result<Value>{
++    let root=exact_product(controller)?;let expected=service_pid(&root)?;
++    let name=wide(PIPE);if unsafe{WaitNamedPipeW(name.as_ptr(),250)}==0{return Err(deny())}
++    let raw=unsafe{CreateFileW(name.as_ptr(),0x12019B,0,ptr::null(),3,0x40120000,0)};if raw==-1{return Err(deny())}let pipe=Handle(raw);
++    let mut pid=0;if unsafe{GetNamedPipeServerProcessId(pipe.0,&mut pid)}==0||pid!=expected||service_pid(&root)?!=pid{return Err(deny())}
++    let bytes=serde_json::to_vec(&value).map_err(io::Error::other)?;
++    if bytes.is_empty()||bytes.len()>=4096||op(pipe.0,|ov,n|unsafe{WriteFile(pipe.0,bytes.as_ptr(),bytes.len()as u32,n,ov)})?as usize!=bytes.len(){return Err(deny())}
++    let mut buf=[0u8;4096];let len=op(pipe.0,|ov,n|unsafe{ReadFile(pipe.0,buf.as_mut_ptr(),4096,n,ov)})?as usize;
++    if len==0||len>=4096||service_pid(&root)?!=pid{return Err(deny())}
++    let r:Value=serde_json::from_slice(&buf[..len]).map_err(io::Error::other)?;
++    if r["v"]!=1||r["ok"]!=true||r["allowed"]!=true{return Err(deny())}
++    Ok(r)
++}
++fn ticket(s:&str)->bool{s.len()==64&&s.bytes().all(|b|b.is_ascii_digit()||matches!(b,b'a'..=b'f'))}
++pub fn issue(job:&str)->io::Result<String>{
++    if !crate::valid_id(job){return Err(deny())}
++    let r=request(true,json!({"v":1,"command":"build.capture_authorize","jobId":job}))?;
++    r["ticket"].as_str().filter(|t|ticket(t)).map(str::to_owned).ok_or_else(deny)
++}
++pub fn worker_layout_authorized()->io::Result<()> { exact_product(false).map(|_|()) }
++pub fn consume(job:&str,token:&str)->io::Result<()>{
++    if !crate::valid_id(job)||!ticket(token){return Err(deny())}
++    request(false,json!({"v":1,"command":"build.capture_consume","jobId":job,"ticket":token})).map(|_|())
++}
++#[test]fn exact_service_and_ticket_policy(){
++    let r=Path::new(r"C:\Program Files\Duluka Studios\ShadowPlay NEXT");
++    let service=format!("\"{}\" --service",r.join("NEXT Container").join("NEXT Container.exe").display());
++    assert!(exact_service(r,&service,"NT AUTHORITY\\LocalService"));
++    assert!(!exact_service(r,&service,"LocalSystem"));
++    assert!(!exact_service(r,r"C:\Build-DEV\NEXT Container\NEXT Container.exe --service","NT AUTHORITY\\LocalService"));
++    assert!(ticket(&"a".repeat(64)));assert!(!ticket("true"));
++    assert!(consume("fixture","fake").is_err());assert!(consume("fixture",&"a".repeat(64)).is_err());
++}
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\Duluka Capture\crates\control\src\main.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\Duluka Capture\crates\control\src\main.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Duluka Capture\\crates\\control\\src\\main.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\Duluka Capture\\crates\\control\\src\\main.rs"
+index ebedceb..e523155 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Duluka Capture\\crates\\control\\src\\main.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\Duluka Capture\\crates\\control\\src\\main.rs"	
+@@ -241,21 +241,27 @@ fn main() -> ExitCode {
+             (Some(plan),None) => desktop_job::parse(plan.to_str()).and_then(desktop_job::preflight).and_then(|_|emit(Event::Ready)),
+             _ => Err("invalid arguments".into()),
+         },
+-        #[cfg(feature="desktop-test")]
++        #[cfg(all(feature="desktop-test",not(feature="product-manual")))]
+         Some("--desktop-test-job") => match (args.next(),args.next(),args.next(),args.next()) {
+-            (Some(job),Some(dir),Some(plan),None) => desktop_job::dispatch(job.to_str(),dir.into(),plan.to_str(),&mut bound,false,None),
++            (Some(job),Some(dir),Some(plan),None) => desktop_job::dispatch(job.to_str(),dir.into(),plan.to_str(),&mut bound,false,false,None),
+             _ => Err("invalid arguments".into()),
+         },
+-        #[cfg(feature="dev-manual")]
++        #[cfg(all(feature="dev-manual",not(feature="product-manual")))]
+         Some("--dev-warm") => match (args.next(),args.next()){
+             (Some(plan),None)=>desktop_job::warm(plan.to_str(),&mut bound),
+             _=>Err("invalid arguments".into()),
+         },
+-        #[cfg(feature="dev-manual")]
++        #[cfg(all(feature="dev-manual",not(feature="product-manual")))]
+         Some("--dev-manual-job") => match (args.next(),args.next(),args.next(),args.next()) {
+-            (Some(job),Some(dir),Some(plan),None) => desktop_job::dispatch(job.to_str(),dir.into(),plan.to_str(),&mut bound,true,None),
++            (Some(job),Some(dir),Some(plan),None) => desktop_job::dispatch(job.to_str(),dir.into(),plan.to_str(),&mut bound,true,false,None),
+             _ => Err("invalid arguments".into()),
+         },
++        #[cfg(feature="product-manual")]
++        Some("--product-manual-job") => match (args.next(),args.next(),args.next(),args.next()) {
++            (Some(job),Some(dir),Some(plan),None)=>desktop_job::dispatch(job.to_str(),dir.into(),plan.to_str(),&mut bound,true,true,None),
++            _=>Err("invalid arguments".into()),
++        },
++        #[cfg(not(feature="product-manual"))]
+         Some("--synthetic-job") => match (args.next(), args.next(), args.next()) {
+             (Some(job), Some(dir), None) => match job.to_str() {
+                 Some(job) => record(job, PathBuf::from(dir), &mut bound),
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\Duluka Capture\crates\control\src\desktop_job.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Duluka Capture\\crates\\control\\src\\desktop_job.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\Duluka Capture\\crates\\control\\src\\desktop_job.rs"
+index 20dc778..b8ddcf9 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\Duluka Capture\\crates\\control\\src\\desktop_job.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\Duluka Capture\\crates\\control\\src\\desktop_job.rs"	
+@@ -53,7 +53,7 @@ pub(super) fn warm(raw:Option<&str>,bound:&mut Option<Binding>)->Result<()> {
+     let pipe=pipeline(&plan,&target)?;
+     emit(Event::Ready)?;
+     let (job,dir):(String,PathBuf)=read(&mut io::stdin().lock()).map_err(err)?;
+-    dispatch(Some(&job),dir,raw,bound,true,Some(pipe))
++    dispatch(Some(&job),dir,raw,bound,true,false,Some(pipe))
+ }
+ mod writer;
+ mod endpoint;
+@@ -85,23 +85,44 @@ fn poll_tracks<S:duluka_audio::Source>(lane: &mut Audio<S>, engine: &mut Engine<
+     }
+     Ok(())
+ }
+-pub(super) fn dispatch(job:Option<&str>,dir:PathBuf,plan:Option<&str>,bound:&mut Option<Binding>,manual:bool,prepared:Option<duluka_video::pipeline::Pipeline>)->Result<()>{
++pub(super) fn dispatch(job:Option<&str>,dir:PathBuf,plan:Option<&str>,bound:&mut Option<Binding>,manual:bool,product:bool,prepared:Option<duluka_video::pipeline::Pipeline>)->Result<()>{
+     // Separate explicitly named process gate; the ordinary worker can't run this
+     // command and the controller passes the scope only for a one-shot TEST job.
+     let mode=env::var("DULUKA_DEV_MANUAL").unwrap_or_default();
+-    let system=manual && mode=="system";
+-    if manual {
++    let system=manual && !product && mode=="system";
++    if product {
++        if !cfg!(feature="product-manual")||!manual||!mode.is_empty()||env::var_os("DULUKA_DESKTOP_TEST_SCOPE").is_some(){
++            return Err("invalid Product worker".into())
++        }
++    }
++    if manual && !product {
+         if !cfg!(feature="dev-manual") || !matches!(mode.as_str(),"video-only"|"system")
+             || !env::current_exe().map_err(err)?.ends_with("Build-DEV/NEXT Capture/Duluka-Capture-Manual.exe") {
+             return Err("invalid DEV worker".into())
+         }
+-    } else if env::var("DULUKA_DESKTOP_TEST_SCOPE").as_deref()!=Ok("cleared-video-only"){
++    } else if !product && env::var("DULUKA_DESKTOP_TEST_SCOPE").as_deref()!=Ok("cleared-video-only"){
+         return Err("desktop test scope required".into())
+     }
+     let job=job.ok_or("invalid job")?;let plan=parse(plan)?;
+     if manual && plan.recreate_after_frames.is_some(){return Err("invalid manual target".into())}
+     if !manual && plan.video.is_some(){return Err("manual video settings only".into())}
+     validate_dir(job,&dir)?;
++    if product {
++        if plan.video.as_ref().is_none_or(|v|v.audio.mic_enabled) || plan.recreate_after_frames.is_some()
++           || !dir.parent().and_then(Path::file_name).is_some_and(|n|n=="ShadowPlay NEXT Capture Outputs"){
++            return Err("invalid Product job selection".into())
++        }
++        // Controller transfers the service-issued one-shot capability on the
++        // private child stdin. It is never an argument or environment variable.
++        #[cfg(feature="product-manual")]
++        {
++            duluka_control::product_permit::worker_layout_authorized().map_err(err)?;
++            let ticket:String=read(&mut io::stdin().lock()).map_err(err)?;
++            duluka_control::product_permit::consume(job,&ticket).map_err(err)?;
++        }
++        #[cfg(not(feature="product-manual"))]
++        return Err("Product worker not compiled".into());
++    }
+     let selected=validate_target(&plan)?;
+     let encoder=encoder_for_luid(selected.luid).map_err(err)?;
+     let opts=plan.video.as_ref().map(|v|v.audio.clone()).unwrap_or_default();
+warning: in the working copy of 'A:\ShadowPlay-NEXT\Production\PROJECT\NEXT Capture\src\cli.rs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'V:\ShadowPlay-NEXT-Package-Validation\Product-Capture-079\PROJECT\NEXT Capture\src\cli.rs', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\cli.rs" "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\cli.rs"
+index feded05..ea1c2b9 100644
+--- "a/A:\\ShadowPlay-NEXT\\Production\\PROJECT\\NEXT Capture\\src\\cli.rs"	
++++ "b/V:\\ShadowPlay-NEXT-Package-Validation\\Product-Capture-079\\PROJECT\\NEXT Capture\\src\\cli.rs"	
+@@ -16,6 +16,12 @@ fn status() -> Result<Value> {
+ fn run() -> Result<ExitCode> {
+     let args: Vec<_> = env::args().skip(1).collect();
+     let args: Vec<_> = args.iter().map(String::as_str).collect();
++    // Shipped Product CLI is diagnostics only, even if copied to another root.
++    // All acquisition/settings mutation must pass the entitled native Container.
++    #[cfg(feature="product-manual")]
++    if args.first().is_some_and(|a|matches!(*a,"start"|"stop"|"set-output"|"select")){
++        return Err("product_cli_read_only")
++    }
+     let (name,body)=match args.as_slice(){
+         ["check-display"]=>{
+             let target=serde_json::from_reader(std::io::Read::take(io::stdin().lock(),16384)).map_err(|_|"invalid_display")?;

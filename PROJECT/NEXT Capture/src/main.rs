@@ -27,8 +27,13 @@ unsafe extern "system" fn handle_control(signal: u32) -> i32 {
 
 fn run() -> next_capture::Result<ExitCode> {
     let mut args = env::args_os().skip(1);
-    let (check, synthetic, desktop) = match args.next() {
+    let mode = args.next();
+    #[cfg(feature = "dev-synthetic-smoke")]
+    let dev_smoke = mode.as_deref() == Some(std::ffi::OsStr::new("--dev-synthetic-once"));
+    let (check, synthetic, desktop) = match mode {
         None => (false, false, None),
+        #[cfg(feature = "dev-synthetic-smoke")]
+        Some(_) if dev_smoke && args.next().is_none() => (false, false, None),
         Some(arg) if arg == "--check" && args.next().is_none() => (true, false, None),
         Some(arg) if arg == "--synthetic-engine" && args.next().is_none() => (false, true, None),
         Some(arg) if arg == "--desktop-test-engine" => {
@@ -56,7 +61,15 @@ fn run() -> next_capture::Result<ExitCode> {
             return Err("console_control_unavailable");
         }
     }
-    let mut runtime = Runtime::start()?;
+    #[cfg(feature = "dev-synthetic-smoke")]
+    let (mut runtime, initial) = if dev_smoke {
+        let (runtime, adapter) = next_capture::adapter::Adapter::dev_smoke()?;
+        (runtime, Some(adapter))
+    } else {
+        (Runtime::start()?, None)
+    };
+    #[cfg(not(feature = "dev-synthetic-smoke"))]
+    let (mut runtime, initial) = (Runtime::start()?, None);
     let server = if check {
         None
     } else {
@@ -67,7 +80,13 @@ fn run() -> next_capture::Result<ExitCode> {
     } else if let Some(plan)=desktop {
         Some(next_capture::adapter::Adapter::enable_desktop(&mut runtime,plan)?)
     } else {
-        None
+        #[cfg(feature="dev-manual")]
+        if !check && initial.is_none() {
+            next_capture::adapter::Adapter::installed_manual(&mut runtime)
+                .unwrap_or_else(|err| {eprintln!("dev manual: {err}"); None})
+        } else {initial}
+        #[cfg(not(feature="dev-manual"))]
+        {initial}
     };
     let status = runtime.status();
     let ready = status.runtime_state == State::Ready;
@@ -81,7 +100,14 @@ fn run() -> next_capture::Result<ExitCode> {
                 adapter.tick(&mut runtime)?;
             }
             server.tick(&mut runtime);
-            thread::park_timeout(std::time::Duration::from_millis(20));
+            if runtime.status().runtime_state==State::ShuttingDown{
+                if adapter.as_mut().is_none_or(|a|a.retire_idle()){
+                    let finish=std::time::Instant::now()+std::time::Duration::from_millis(100);
+                    while std::time::Instant::now()<finish{server.tick(&mut runtime);thread::park_timeout(std::time::Duration::from_millis(5));}
+                    break
+                }
+            }
+            thread::park_timeout(std::time::Duration::from_millis(5));
         }
     }
     runtime.shutdown()?;

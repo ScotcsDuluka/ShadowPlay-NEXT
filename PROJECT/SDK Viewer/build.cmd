@@ -25,4 +25,10 @@ cl /nologo /std:c++17 /O2 /W4 /MT /EHsc /utf-8 src\presentmon.cpp /Fo"%OUT%\pres
 cl /nologo /std:c++17 /O2 /W4 /MT /EHsc /utf-8 /LD src\next_hardware.cpp /Fo"%OUT%\hardware.obj" /Fe"%OUT%\NEXT Hardware.dll" /link /IMPLIB:"%OUT%\hardware.lib" || exit /b 8
 cl /nologo /std:c++17 /O2 /W4 /MT /EHsc /utf-8 tests\hardware.cpp /Fo"%OUT%\hardware-test.obj" /Fe"%OUT%\hardware-test.exe" || exit /b 9
 "%OUT%\hardware-test.exe" "%OUT%\NEXT Hardware.dll" || exit /b 10
+if /i "%ARCH%"=="x64" (
+  cl /nologo /std:c++17 /O2 /W4 /MT /EHsc /utf-8 /DUNICODE /D_UNICODE src\sdk_cpu_sensors.cpp /Fo"%OUT%\cpu-sensors.obj" /Fe"%OUT%\SDK CPU Sensors.exe" /link /SUBSYSTEM:WINDOWS || exit /b 11
+  copy /y "third_party\PawnIO-0.2.11\IntelMSR.bin" "%OUT%\IntelMSR.bin" >nul || exit /b 12
+  copy /y "third_party\PawnIO-0.2.11\COPYING" "%OUT%\PawnIO-COPYING.txt" >nul || exit /b 13
+  copy /y "third_party\PawnIO-0.2.11\NOTICE.txt" "%OUT%\PawnIO-NOTICE.txt" >nul || exit /b 14
+)
 popd

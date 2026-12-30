@@ -1,0 +1,8 @@
+PawnIO Modules 0.2.11 official signed IntelMSR.bin (LGPL-2.1-or-later).
+Release: https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.11
+Module SHA256 D6ED85D65AB17A22F813EF98207D6D537155EE2DED5976A21CB48413C9B92E5F.
+Archive SHA256 43608cb89bc84247fef1368a139013f7d043e17db6d6c8dfc9b46bf0905a81f4.
+COPYING and upstream IntelMSR.p are included; corresponding source:
+https://github.com/namazso/PawnIO.Modules/tree/0.2.11
+The installed driver and DLL are optional; no service installation, privilege
+escalation, MSR writes, unsigned modules, or user-supplied register addresses.

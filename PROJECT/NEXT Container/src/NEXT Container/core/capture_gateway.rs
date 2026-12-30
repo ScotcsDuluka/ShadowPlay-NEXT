@@ -10,13 +10,17 @@ use std::{
         Arc,
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 #[derive(Clone)]
 pub(super) struct Gateway {
     client: GatewayClient,
     mutation_allowed: bool,
+    // Only populated in the opt-in smoke build, for the exact DEV owner
+    // started by the validation runner. Never supplied by an HTTP client.
+    dev_runtime: Option<String>,
+    dev_desktop: bool,
 }
 static REQUEST: AtomicU64 = AtomicU64::new(0);
 fn id() -> String {
@@ -53,6 +57,16 @@ impl Gateway {
         .ok()
     }
     fn new(expected: PathBuf, sandbox: bool) -> Result<Self, &'static str> {
+        let dev_desktop = cfg!(feature = "dev-manual") && !sandbox
+            && expected.ends_with("Build-DEV/NEXT Capture/NEXT Capture.exe");
+        let dev_runtime = if cfg!(feature = "dev-synthetic-smoke")
+            && !sandbox && expected.ends_with("Build-DEV/NEXT Capture/NEXT Capture.exe")
+        {
+            env::var("NEXT_CAPTURE_DEV_SMOKE_RUNTIME").ok()
+                .filter(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+        } else {
+            None
+        };
         let client = GatewayClient::new(expected)?;
         // Only a sandbox TEST runtime currently advertises a validated command
         // adapter. Real source recording remains disabled until separately wired.
@@ -60,7 +74,47 @@ impl Gateway {
         Ok(Self {
             client,
             mutation_allowed,
+            dev_runtime,
+            dev_desktop,
         })
+    }
+    fn matches_dev_owner(&self, s: &Value) -> bool {
+        (self.dev_desktop || cfg!(feature = "dev-synthetic-smoke"))
+            && self.client.channel() == "DEV"
+            && (if self.dev_desktop {
+                s["devManualVideo"] == true && s["runtimeId"].as_str().is_some_and(|v| !v.is_empty())
+            } else {self.dev_runtime.as_deref().is_some_and(|id| s["runtimeId"] == id)})
+            && s["channel"] == "DEV" && s["engineId"] == "duluka"
+            && (s["encoder"] == "nvenc" || (self.dev_desktop && s["encoder"] == "qsv")) && s["configRevision"] == (if self.dev_desktop { 2 } else { 1 })
+    }
+    fn dev_command(&self, command: &str, args: &Value, s: &Value) -> bool {
+        if !self.matches_dev_owner(s) { return false; }
+        match command {
+            "Start" => s["recordingState"] == "Idle" && s["canStart"] == true
+                && args["runtimeId"] == s["runtimeId"] && args["expectedConfigRevision"] == s["configRevision"]
+                && args["expectedRevision"] == s["revision"] && args["kind"] == "ManualRecording",
+            "UpdateConfig" if self.dev_desktop => {
+                let settings=&args["settings"];let video=&settings["desktopTest"]["video"];
+                s["recordingState"]=="Idle" && s["activeJob"].is_null() && s["canStart"]==true
+                    && args.as_object().is_some_and(|a|a.len()==3) && args["runtimeId"]==s["runtimeId"] && args["expectedConfigRevision"]==s["configRevision"]
+                    && settings["engineId"]=="duluka" && settings["encoder"]==s["encoder"] && settings["profile"]=="h264"
+                    && settings["source"]=="Desktop" && settings["outputFolder"]=="Desktop"
+                    && ({let a=&video["audio"];
+                        video.as_object().is_some_and(|v|v.len()==5)&&video["captureCursor"].is_boolean()
+                        &&a.as_object().is_some_and(|v|v.len()==6)&&settings["microphone"]==a["micEnabled"]&&a["micEnabled"].is_boolean()
+                        &&a["systemVolume"].as_u64().is_some_and(|n|n<=100)&&a["micVolume"].as_u64().is_some_and(|n|n<=100)
+                        &&a["micBoostDb"].as_u64().is_some_and(|n|n<=30)&&matches!(a["tracks"].as_str(),Some("Single"|"Separate"))
+                        &&(a["micEndpointId"].is_null()&&a["micEnabled"]==false||a["micEndpointId"].as_str().is_some_and(|id|!id.is_empty()&&id.len()<=512&&!id.chars().any(char::is_control)))
+                    })
+                    && video["revision"].as_u64().is_some_and(|r|r>1&&r<(1u64<<53))
+                    && video["fps"].as_u64().is_some_and(|n|(30..=120).contains(&n))
+                    && video["bitrateMbps"].as_u64().is_some_and(|n|(1..=120).contains(&n))
+                // The Capture owner separately compares every non-video field and exact video revision.
+            },
+            "Stop" => s["activeJob"]["source"] == (if self.dev_desktop { "Desktop" } else { "Synthetic" })
+                && s["activeJob"]["jobId"].is_string() && args["jobId"] == s["activeJob"]["jobId"],
+            _ => false,
+        }
     }
     fn snapshot(&self) -> Result<Value, &'static str> {
         let r = self.client.call(&id(), "Status", json!({}))?;
@@ -73,7 +127,7 @@ impl Gateway {
         }
         let known = data["recordingState"] != "Unknown";
         data["recordingKnown"] = json!(known);
-        data["commandReady"] = json!(self.mutation_allowed && data["canStart"] == true);
+        data["commandReady"] = json!((self.mutation_allowed || self.matches_dev_owner(&data)) && data["canStart"] == true);
         Ok(data)
     }
     pub fn route(
@@ -147,7 +201,10 @@ impl Gateway {
         if matches!(command, "ListGalleryReceipts" | "GetGalleryReceipt") && !self.mutation_allowed {
             return Some((403, json!({"ok":false,"error":{"code":"gallery_receipt_not_enabled"}})));
         }
-        if matches!(command, "Start" | "Stop" | "UpdateConfig") && !self.mutation_allowed {
+        if matches!(command, "Start" | "Stop" | "UpdateConfig") && !self.mutation_allowed
+            && !((self.dev_desktop || self.dev_runtime.is_some())
+                && self.snapshot().is_ok_and(|s| self.dev_command(command, args, &s)))
+        {
             return Some((
                 403,
                 json!({"ok":false,"error":{"code":"capture_not_enabled"}}),
@@ -178,6 +235,13 @@ pub(super) fn route_fixed(
     };
     gw.route(method, path, body, native)
 }
+// Refresh the authoritative snapshot even when its revision is unchanged.
+// Repairs missed events after UI/Backend reattachment without replaying commands.
+const SNAPSHOT_HEARTBEAT: Duration = Duration::from_secs(5);
+fn heartbeat_due(last_success: Option<Instant>, now: Instant) -> bool {
+    last_success.is_none_or(|last| now.saturating_duration_since(last) >= SNAPSHOT_HEARTBEAT)
+}
+
 pub(super) struct Watch {
     stop: Arc<AtomicBool>,
     task: Option<thread::JoinHandle<()>>,
@@ -191,26 +255,26 @@ impl Watch {
         let stop = Arc::new(AtomicBool::new(false));
         let halt = stop.clone();
         let task=thread::Builder::new().name("capture-snapshot-watch".into()).spawn(move||{
-            let mut previous=None;let mut unavailable=false;
+            let mut previous=None;let mut unavailable=false;let mut last_publish=None;
             while !halt.load(Ordering::Acquire){
-                let mut busy=false;
+                let mut busy=false;let refresh=heartbeat_due(last_publish,Instant::now());
                 match gw.snapshot(){
                     Ok(data)=>{
                         busy=data["recordingState"]!="Idle";
                         let stamp=(data["runtimeId"].clone(),data["revision"].clone());
-                        if unavailable||previous.as_ref()!=Some(&stamp){
+                        if refresh||unavailable||previous.as_ref()!=Some(&stamp){
                             let payload=json!({"events":[{"name":"/Duluka/v1/CaptureSnapshot","data":data}]});
-                            if publish(payload).is_ok(){previous=Some(stamp);unavailable=false;}
+                            if publish(payload).is_ok(){previous=Some(stamp);unavailable=false;last_publish=Some(Instant::now());}
                         }
                     }
                     Err(_)=>{
-                        if !unavailable{
+                        if refresh||!unavailable{
                             let payload=json!({"events":[{"name":"/Duluka/v1/CaptureSnapshot","data":{"recordingKnown":false,"recordingState":"Unknown","commandReady":false}}]});
-                            if publish(payload).is_ok(){unavailable=true;previous=None;}
+                            if publish(payload).is_ok(){unavailable=true;previous=None;last_publish=Some(Instant::now());}
                         }
                     }
                 }
-                thread::park_timeout(if busy || gw.mutation_allowed {Duration::from_millis(250)}else{Duration::from_secs(2)});
+                thread::park_timeout(if busy || gw.mutation_allowed || gw.dev_desktop || gw.dev_runtime.is_some() {Duration::from_millis(250)}else{Duration::from_secs(2)});
             }
         }).ok()?;
         Some(Self {
@@ -230,7 +294,85 @@ impl Drop for Watch {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unchanged_capture_snapshot_is_republished_after_heartbeat() {
+        let now = Instant::now();
+        assert!(heartbeat_due(None, now));
+        assert!(!heartbeat_due(Some(now), now + Duration::from_secs(4)));
+        assert!(heartbeat_due(Some(now), now + SNAPSHOT_HEARTBEAT));
+        assert!(heartbeat_due(Some(now), now + Duration::from_secs(12)));
+    }
     use super::*;
+    #[cfg(feature = "dev-synthetic-smoke")]
+    #[test]
+    fn dev_smoke_only_matches_one_runtime_and_its_current_synthetic_job() {
+        let root = std::env::temp_dir().join("Build-DEV");
+        let mut gw = Gateway::new(root.join("NEXT Capture/NEXT Capture.exe"), false).unwrap();
+        let mut s = json!({"runtimeId":"one","channel":"DEV","engineId":"duluka","encoder":"nvenc",
+            "revision":2,"configRevision":1,"recordingState":"Idle","canStart":true});
+        let args = json!({"runtimeId":"one","expectedRevision":2,"expectedConfigRevision":1,"kind":"ManualRecording"});
+        gw.dev_desktop = false;
+        gw.dev_runtime = None;
+        assert!(!gw.dev_command("Start",&args,&s));
+        gw.dev_runtime = Some("one".into());
+        assert!(gw.dev_command("Start",&args,&s));
+        for cmd in ["UpdateConfig","GetGalleryReceipt","ListGalleryReceipts","Stop"] {
+            assert!(!gw.dev_command(cmd,&args,&s));
+        }
+        for (k,v) in [("runtimeId",json!("two")),("channel",json!("Product")),("canStart",json!(false)),("revision",json!(3))] {
+            let mut changed = s.clone();
+            changed[k] = v;
+            assert!(!gw.dev_command("Start",&args,&changed));
+        }
+        s["recordingState"] = json!("Recording");
+        s["activeJob"] = json!({"jobId":"J","source":"Synthetic"});
+        assert!(gw.dev_command("Stop",&json!({"jobId":"J"}),&s));
+        assert!(!gw.dev_command("Stop",&json!({"jobId":"other"}),&s));
+        s["activeJob"]["source"] = json!("Desktop");
+        assert!(!gw.dev_command("Stop",&json!({"jobId":"J"}),&s));
+    }
+    #[cfg(feature = "dev-manual")]
+    #[test]
+    fn dev_desktop_runtime_is_bound_to_revision_source_and_job() {
+        let path = std::env::temp_dir().join("Build-DEV/NEXT Capture/NEXT Capture.exe");
+        let mut gw = Gateway::new(path,false).unwrap();
+        gw.dev_desktop = true;
+        gw.dev_runtime = Some("one".into());
+        let mut s = json!({"runtimeId":"one","channel":"DEV","engineId":"duluka","encoder":"nvenc",
+            "devManualVideo":true,"revision":3,"configRevision":2,"recordingState":"Idle","canStart":true});
+        let a = json!({"runtimeId":"one","expectedRevision":3,"expectedConfigRevision":2,"kind":"ManualRecording"});
+        assert!(gw.dev_command("Start",&a,&s));
+        assert!(!gw.dev_command("UpdateConfig",&a,&s));
+        let video_args=json!({"runtimeId":"one","expectedConfigRevision":2,"settings":{"engineId":"duluka","encoder":"nvenc","profile":"h264","source":"Desktop","microphone":false,"outputFolder":"Desktop","desktopTest":{"video":{"revision":2,"fps":75,"bitrateMbps":40,"captureCursor":true,"audio":{"systemVolume":100,"micEnabled":false,"micEndpointId":null,"micVolume":100,"micBoostDb":0,"tracks":"Single"}}}}});
+        assert!(gw.dev_command("UpdateConfig",&video_args,&s));
+        let mut intel=s.clone();
+        intel["encoder"]=json!("qsv");
+        assert!(gw.dev_command("Start",&a,&intel));
+        assert!(!gw.dev_command("UpdateConfig",&video_args,&intel));
+        let mut intel_args=video_args.clone();
+        intel_args["settings"]["encoder"]=json!("qsv");
+        assert!(gw.dev_command("UpdateConfig",&intel_args,&intel));
+        assert!(!gw.dev_command("UpdateConfig",&intel_args,&s));
+        intel["encoder"]=json!("software");
+        assert!(!gw.dev_command("Start",&a,&intel));
+        let mut old=video_args.clone();old["settings"]["desktopTest"]["video"].as_object_mut().unwrap().remove("audio");assert!(!gw.dev_command("UpdateConfig",&old,&s));
+        let mut invalid=video_args.clone();invalid["settings"]["desktopTest"]["video"]["audio"]["micBoostDb"]=json!(31);assert!(!gw.dev_command("UpdateConfig",&invalid,&s));
+        let mut mic=video_args.clone();mic["settings"]["microphone"]=json!(true);mic["settings"]["desktopTest"]["video"]["audio"]["micEnabled"]=json!(true);assert!(!gw.dev_command("UpdateConfig",&mic,&s));mic["settings"]["desktopTest"]["video"]["audio"]["micEndpointId"]=json!("fixture-device");assert!(gw.dev_command("UpdateConfig",&mic,&s));
+        for (key,bad) in [("fps",json!(121)),("bitrateMbps",json!(0)),("revision",json!(1))] {
+            let mut invalid=video_args.clone();invalid["settings"]["desktopTest"]["video"][key]=bad;
+            assert!(!gw.dev_command("UpdateConfig",&invalid,&s));
+        }
+        s["activeJob"] = json!({"jobId":"J","source":"Desktop"});
+        s["recordingState"] = json!("Recording");
+        let stop = json!({"jobId":"J"});
+        assert!(!gw.dev_command("UpdateConfig",&video_args,&s));
+        assert!(gw.dev_command("Stop",&stop,&s));
+        assert!(!gw.dev_command("Stop",&json!({"jobId":"old"}),&s));
+        s["activeJob"]["source"] = json!("Synthetic");
+        assert!(!gw.dev_command("Stop",&stop,&s));
+        s["devManualVideo"] = json!(false);
+        assert!(!gw.matches_dev_owner(&s));
+    }
     #[test]
     fn absent_gateway_is_unknown_never_idle() {
         let root = std::env::temp_dir().join("NEXT-capture-absent-TEST");

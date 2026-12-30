@@ -1,0 +1,262 @@
+{
+  "schema_version": 2,
+  "launcher": {
+    "version": "4.10.1001.1",
+    "version_stats": "Global",
+    "server_status": "online",
+    "maintenance": false,
+    "package": {
+      "type": "launcher",
+      "version": "4.10.1001.1",
+      "includes_runtime": true,
+      "runtime_fingerprint": "2e08350c58a9bbb2786a656c7bd3636ee4e502168bec04db9d5b14efa697a62a",
+      "size_bytes": null
+    },
+    "installer": {
+      "channel": "Global",
+      "build_version": "4.10.1001.1",
+      "version": "4.10.1001.1",
+      "download_url": "",
+      "sha256": null,
+      "size_bytes": null
+    },
+    "update": {
+      "required": false,
+      "minimum_version": "4.10.1001.1",
+      "download_url": "",
+      "sha256": null
+    },
+    "message": ""
+  },
+  "setup": {
+    "version": "4.10.1001.1",
+    "update": {
+      "required": false,
+      "minimum_version": "4.10.1001.1",
+      "download_url": "",
+      "sha256": null
+    }
+  },
+  "channels": {
+    "stable": {
+      "version": null,
+      "version_stats": "Stable",
+      "server_status": "offline",
+      "maintenance": false,
+      "services": {
+        "overlay": {
+          "enabled": false,
+          "status": "offline",
+          "message": ""
+        }
+      },
+      "package": {
+        "type": "build",
+        "version": null,
+        "required_launcher_version": null,
+        "runtime_fingerprint": null,
+        "size_bytes": null
+      },
+      "full_package": {
+        "type": "offline_full",
+        "version": null,
+        "includes_launcher": true,
+        "includes_runtime": true,
+        "download_url": "",
+        "sha256": null,
+        "size_bytes": null
+      },
+      "installer": {
+        "channel": "Stable",
+        "build_version": null,
+        "version": null,
+        "download_url": "",
+        "sha256": null,
+        "size_bytes": null
+      },
+      "update": {
+        "required": false,
+        "minimum_version": null,
+        "download_url": "",
+        "sha256": null
+      },
+      "message": ""
+    },
+    "beta": {
+      "version": null,
+      "version_stats": "Beta",
+      "server_status": "offline",
+      "maintenance": false,
+      "services": {
+        "overlay": {
+          "enabled": false,
+          "status": "offline",
+          "message": ""
+        }
+      },
+      "package": {
+        "type": "build",
+        "version": null,
+        "required_launcher_version": null,
+        "runtime_fingerprint": null,
+        "size_bytes": null
+      },
+      "full_package": {
+        "type": "offline_full",
+        "version": null,
+        "includes_launcher": true,
+        "includes_runtime": true,
+        "download_url": "",
+        "sha256": null,
+        "size_bytes": null
+      },
+      "installer": {
+        "channel": "Beta",
+        "build_version": null,
+        "version": null,
+        "download_url": "",
+        "sha256": null,
+        "size_bytes": null
+      },
+      "update": {
+        "required": false,
+        "minimum_version": null,
+        "download_url": "",
+        "sha256": null
+      },
+      "message": ""
+    },
+    "obt": {
+      "version": null,
+      "version_stats": "OBT",
+      "server_status": "offline",
+      "maintenance": false,
+      "services": {
+        "overlay": {
+          "enabled": false,
+          "status": "offline",
+          "message": ""
+        }
+      },
+      "package": {
+        "type": "build",
+        "version": null,
+        "required_launcher_version": null,
+        "runtime_fingerprint": null,
+        "size_bytes": null
+      },
+      "full_package": {
+        "type": "offline_full",
+        "version": null,
+        "includes_launcher": true,
+        "includes_runtime": true,
+        "download_url": "",
+        "sha256": null,
+        "size_bytes": null
+      },
+      "installer": {
+        "channel": "OBT",
+        "build_version": null,
+        "version": null,
+        "download_url": "",
+        "sha256": null,
+        "size_bytes": null
+      },
+      "update": {
+        "required": false,
+        "minimum_version": null,
+        "download_url": "",
+        "sha256": null
+      },
+      "message": ""
+    },
+    "cbt_test": {
+      "version": "4.10.1001.1",
+      "version_stats": "CBTTEST",
+      "server_status": "online",
+      "maintenance": false,
+      "services": {
+        "overlay": {
+          "enabled": true,
+          "status": "online",
+          "message": ""
+        }
+      },
+      "package": {
+        "type": "build",
+        "version": "4.10.1001.1",
+        "required_launcher_version": "4.10.1001.1",
+        "runtime_fingerprint": "2e08350c58a9bbb2786a656c7bd3636ee4e502168bec04db9d5b14efa697a62a",
+        "size_bytes": null
+      },
+      "full_package": {
+        "type": "offline_full",
+        "version": "4.10.1001.1",
+        "includes_launcher": true,
+        "includes_runtime": true,
+        "download_url": "",
+        "sha256": null,
+        "size_bytes": null
+      },
+      "installer": {
+        "channel": "CBTTEST",
+        "build_version": "4.10.1001.1",
+        "version": "4.10.1001.1",
+        "download_url": "",
+        "sha256": null,
+        "size_bytes": null
+      },
+      "update": {
+        "required": false,
+        "minimum_version": "4.10.1001.1",
+        "download_url": "",
+        "sha256": null
+      },
+      "message": ""
+    },
+    "cbt1": {
+      "version": null,
+      "version_stats": "CBT1",
+      "server_status": "offline",
+      "maintenance": false,
+      "services": {
+        "overlay": {
+          "enabled": false,
+          "status": "offline",
+          "message": ""
+        }
+      },
+      "package": {
+        "type": "build",
+        "version": null,
+        "required_launcher_version": null,
+        "runtime_fingerprint": null,
+        "size_bytes": null
+      },
+      "full_package": {
+        "type": "offline_full",
+        "version": null,
+        "includes_launcher": true,
+        "includes_runtime": true,
+        "download_url": "",
+        "sha256": null,
+        "size_bytes": null
+      },
+      "installer": {
+        "channel": "CBT1",
+        "build_version": null,
+        "version": null,
+        "download_url": "",
+        "sha256": null,
+        "size_bytes": null
+      },
+      "update": {
+        "required": false,
+        "minimum_version": null,
+        "download_url": "",
+        "sha256": null
+      },
+      "message": ""
+    }
+  }
+}

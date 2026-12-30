@@ -211,7 +211,13 @@ impl Mux {
         duration: u64,
         reserve: u64,
     ) -> Result<Self> {
+        let mut mux = Self::prepare(dir,plan,first,reserve,false,30,2_000_000)?;
+        mux.video(first,pts,duration)?;
+        Ok(mux)
+    }
+    fn prepare(dir:&Path, plan:Plan, first:&[u8], reserve:u64, manual_audio:bool, fps:u32, bitrate:u32)->Result<Self> {
         plan.validate()?;
+        require((30..=120).contains(&fps) && (1_000_000..=120_000_000).contains(&bitrate),"video settings")?;
         let sequence = header(first)?;
         let rt = Runtime::start()?;
         fs::create_dir(dir)?;
@@ -219,13 +225,21 @@ impl Mux {
         space(&stage, reserve, first.len())?;
         let url = media_path(&stage)?;
         unsafe {
-            let writer = MFCreateSinkWriterFromURL(PCWSTR(url.as_ptr()), None, None)?;
+            let mut attrs = None;
+            if manual_audio {
+                // A static DXGI image may have no successor packet yet. Never
+                // wait for it synchronously on the single session pump.
+                MFCreateAttributes(&mut attrs,1)?;
+                attrs.as_ref().ok_or(Error::Invalid("writer attributes"))?
+                    .SetUINT32(&MF_SINK_WRITER_DISABLE_THROTTLING,1)?;
+            }
+            let writer = MFCreateSinkWriterFromURL(PCWSTR(url.as_ptr()), None, attrs.as_ref())?;
             let h = media(MFMediaType_Video, MFVideoFormat_H264)?;
             h.SetUINT64(&MF_MT_FRAME_SIZE, plan.size())?;
-            h.SetUINT64(&MF_MT_FRAME_RATE, (30u64 << 32) | 1)?;
+            h.SetUINT64(&MF_MT_FRAME_RATE, (u64::from(fps) << 32) | 1)?;
             h.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, (1u64 << 32) | 1)?;
             h.SetUINT32(&MF_MT_INTERLACE_MODE, 2)?;
-            h.SetUINT32(&MF_MT_AVG_BITRATE, 2_000_000)?;
+            h.SetUINT32(&MF_MT_AVG_BITRATE, bitrate)?;
             h.SetBlob(&MF_MT_MPEG_SEQUENCE_HEADER, &sequence)?;
             let video = writer.AddStream(&h)?;
             let mut streams = [None; 2];
@@ -241,7 +255,7 @@ impl Mux {
                 )?;
             }
             writer.BeginWriting()?;
-            let mut mux = Self {
+            let mux = Self {
                 writer,
                 _runtime: rt,
                 stage,
@@ -254,7 +268,6 @@ impl Mux {
                 reserve,
                 failed: false,
             };
-            mux.video(first, pts, duration)?;
             Ok(mux)
         }
     }

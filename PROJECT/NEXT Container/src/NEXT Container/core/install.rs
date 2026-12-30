@@ -66,6 +66,7 @@ unsafe extern "system" {
     ) -> H;
     fn QueryServiceConfigW(svc: H, cfg: *mut ScmConfig, size: u32, needed: *mut u32) -> i32;
     fn QueryServiceStatus(svc: H, status: *mut ScmStatus) -> i32;
+    fn QueryServiceStatusEx(svc:H,level:u32,buffer:*mut u8,bytes:u32,needed:*mut u32)->i32;
     fn ChangeServiceConfigW(
         svc: H,
         kind: u32,
@@ -92,7 +93,7 @@ unsafe extern "system" {
     fn LocalFree(p: H) -> H;
     fn WaitNamedPipeW(name: *const u16, timeout: u32) -> i32;
     fn CreateMutexW(attr: *const c_void, owner: i32, name: *const u16) -> isize;
-    fn GetLastError() -> u32;
+    fn GetLastError() -> u32;fn WaitForSingleObject(handle:isize,ms:u32)->u32;fn ReleaseMutex(handle:isize)->i32;
 }
 #[link(name = "shell32")]
 unsafe extern "system" {
@@ -276,6 +277,32 @@ fn start_service(svc: &Sc) -> io::Result<()> {
     }
     Ok(())
 }
+
+pub(super) struct CaptureTransitionLease(isize);
+impl Drop for CaptureTransitionLease{fn drop(&mut self){unsafe{ReleaseMutex(self.0);CloseHandle(self.0);}}}
+pub(super) fn capture_transition_lease(timeout:u32)->io::Result<CaptureTransitionLease>{
+ let name=wide(r"Local\Duluka.ShadowPlay.Next.CaptureTransition.v1");
+ let mutex=unsafe{CreateMutexW(ptr::null(),0,name.as_ptr())};if mutex==0{return Err(io::Error::last_os_error())}
+ let status=unsafe{WaitForSingleObject(mutex,timeout)};
+ if status!=0&&status!=0x80{unsafe{CloseHandle(mutex);}return Err(msg("Capture lifecycle transition is busy; retry."))}
+ Ok(CaptureTransitionLease(mutex))
+}
+pub(super) fn capture_service_owns(root:&Path)->io::Result<bool>{
+ let scm=handle(unsafe{OpenSCManagerW(ptr::null(),ptr::null(),1)})?;
+ let svc=match handle(unsafe{OpenServiceW(scm.0,wide(SERVICE).as_ptr(),0x5)}){Ok(h)=>h,Err(e)if e.raw_os_error()==Some(1060)=>return Ok(false),Err(e)=>return Err(e)};
+ let i=query(&svc)?;Ok(i.0==RUNNING&&i.4==16&&owns(&i.2,&i.3,&root.join("NEXT Container").join("NEXT Container.exe")))
+}
+
+pub(super) fn build_service_pid(root:&Path)->io::Result<u32>{
+ let scm=handle(unsafe{OpenSCManagerW(ptr::null(),ptr::null(),1)})?;
+ let svc=handle(unsafe{OpenServiceW(scm.0,wide(SERVICE).as_ptr(),0x5)})?;
+ let i=query(&svc)?;
+ if i.0!=RUNNING||i.4!=16||!owns(&i.2,&i.3,&root.join("NEXT Container").join("NEXT Container.exe")){return Err(msg("Build gate service identity mismatch"))}
+ let mut info=[0u32;9];let mut n=0;
+ ok(unsafe{QueryServiceStatusEx(svc.0,0,info.as_mut_ptr().cast(),36,&mut n)})?;
+ if info[0]!=16||info[1]!=RUNNING||info[7]==0{return Err(msg("Build gate service not running"))}Ok(info[7])
+}
+
 fn exact_path(a: &Path,b: &Path)->bool { a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy()) }
 struct Sc(H);
 impl Drop for Sc {
@@ -606,7 +633,7 @@ fn startup_task(exe: &Path, sid: &str, mode: &str, previous: Option<&Path>, star
         .output()?;
     match output.status.code() {
         Some(0) => Ok(true),
-        Some(3) if mode == "query" || mode == "recover-query" => Ok(false),
+        Some(3) if mode == "query" || mode == "recover-query" || mode == "switch-query" => Ok(false),
         Some(5) => Err(io::Error::new(io::ErrorKind::PermissionDenied, String::from_utf8_lossy(&output.stderr).trim().to_owned())),
         _ => {
             let detail = String::from_utf8_lossy(&output.stderr);
@@ -614,17 +641,26 @@ fn startup_task(exe: &Path, sid: &str, mode: &str, previous: Option<&Path>, star
         }
     }
 }
+fn isolated_channel_payload(sid:&str,prior_token:&[u8])->io::Result<(Vec<u8>,Vec<u8>)>{
+    let cfg=serde_json::to_vec_pretty(&json!({"Control":{"AllowedClientSid":sid}})).map_err(io::Error::other)?;
+    let token=token_bytes()?.into_bytes();
+    if !token_ok(&token)||token==prior_token{return Err(msg("Could not generate an independent control token."));}
+    Ok((cfg,token))
+}
+fn tokens_equivalent(a:&[u8],b:&[u8])->bool{token_ok(a)&&token_ok(b)&&std::str::from_utf8(a).unwrap().trim()==std::str::from_utf8(b).unwrap().trim()}
 type InstalledService=(u32,u32,String,String,u32);
 fn migrate_service(svc:&Sc, info:&InstalledService, old:&Path, new:&Path, prior:&Paths, target:&Paths, sid:&str, require_preprovisioned_target:bool)->io::Result<()> {
+    let _capture_transition=capture_transition_lease(5000)?;
     if ![STOPPED,RUNNING].contains(&info.0) {return Err(msg("Wait for NEXT Container to finish changing state."));}
     let old_token=read(&prior.control_token(),80)?.filter(|b|token_ok(b)).ok_or_else(||msg("Previous account token is invalid."))?;
-    let old_cfg=read(&prior.config(),1024*1024)?.ok_or_else(||msg("Previous account configuration is missing."))?;
+    let old_cfg=read_json(&prior.config())?;if configured_client(&old_cfg)?!=Some(sid){return Err(msg("Previous account ownership changed during switch."));}
     let target_cfg=read_json(&target.config())?;
     let target_sid=configured_client(&target_cfg)?;
     if target_sid.is_some_and(|v|v!=sid) {return Err(msg("Target data belongs to another account."));}
     // Preflight task ownership (only prior exact worker or new exact worker).
-    startup_task(new,sid,"query",Some(old),false)?;
+    startup_task(new,sid,"switch-query",Some(old),false)?;
     let mut created:Vec<(PathBuf,Vec<u8>)>=Vec::new();
+    let mut rotated:Vec<(PathBuf,Vec<u8>,Vec<u8>)>=Vec::new();
     let result=(||{
       if !exact_path(&prior.shared,&target.shared) {
         fs::create_dir_all(&target.shared)?;reject_link(&target.shared)?;
@@ -632,25 +668,31 @@ fn migrate_service(svc:&Sc, info:&InstalledService, old:&Path, new:&Path, prior:
         let token=read(&target.control_token(),80)?;
         match (state,token) {
            (None,None) if !require_preprovisioned_target=>{
-             for (path,bytes) in [(target.config(),old_cfg),(target.control_token(),old_token)] {
+             let (new_cfg,new_token)=isolated_channel_payload(sid,&old_token)?;
+             for (path,bytes) in [(target.config(),new_cfg),(target.control_token(),new_token)] {
                safe_create(&path,&bytes)?;created.push((path,bytes));
              }
            },
-           (Some(state),Some(t)) if target_sid==Some(sid)&&token_ok(&t)=>{let current:Value=serde_json::from_slice(&state).map_err(io::Error::other)?;if configured_client(&current)?!=Some(sid){return Err(msg("Target account ownership changed during setup."));}},
+                      (Some(state),Some(t)) if target_sid==Some(sid)&&token_ok(&t)=>{
+             let current:Value=serde_json::from_slice(&state).map_err(io::Error::other)?;if configured_client(&current)?!=Some(sid){return Err(msg("Target account ownership changed during setup."));}
+             // Repair a previously cloned token only in the inactive target bank.
+             // Never change the running prior bank or overwrite target settings.
+             if tokens_equivalent(&t,&old_token){
+               let (_,replacement)=isolated_channel_payload(sid,&old_token)?;
+               let path=target.control_token();safe_write(&path,&replacement)?;
+               rotated.push((path,t,replacement));
+             }
+           },
            _=>return Err(msg("Target account provisioning is incomplete; repair it before migration.")),
         }
-        if !require_preprovisioned_target && read(&target.launcher_config(),1024*1024)?.is_none() {
-           if let Some(value)=read_json(&prior.launcher_config())?.pointer("/OSC/Enabled").and_then(Value::as_bool) {
-              let bytes=serde_json::to_vec_pretty(&json!({"OSC":{"Enabled":value}})).map_err(io::Error::other)?;
-              let path=target.launcher_config();safe_create(&path,&bytes)?;created.push((path,bytes));
-           }
-        }
+        // A new channel starts with its own settings and fresh token. Existing target settings remain untouched.
       }
       grant_service_read(new)?;
       let now=query(svc)?;
       if now.2!=info.2 || now.3!=info.3 || now.4!=info.4 || now.1!=info.1 {return Err(msg("Service identity changed during setup; refused."));}
       if now.0!=info.0 {return Err(msg("Service state changed during setup; retry."));}
       if info.0==RUNNING {stop_service(svc)?;}
+      startup_task(new,sid,"switch-query",Some(old),false)?;
       let stopped=query(svc)?;
       if stopped.0!=STOPPED || stopped.1!=info.1 || stopped.2!=info.2 || stopped.3!=info.3 || stopped.4!=info.4 {return Err(msg("Service changed while stopping; refused."));}
       change_binary(svc,&format!("\"{}\" --service",new.display()))?;
@@ -674,6 +716,10 @@ fn migrate_service(svc:&Sc, info:&InstalledService, old:&Path, new:&Path, prior:
        // If service ownership cannot be restored, retain candidate config for
        // manual recovery rather than deleting data a running service may use.
        if let Err(recovery)=rollback {return Err(io::Error::other(format!("Migration failed: {err}; rollback failed: {recovery}")));}
+       for (file,original,replacement) in rotated.into_iter().rev(){
+          if read(&file,80)?.as_deref()==Some(replacement.as_slice()){safe_write(&file,&original)?;}
+          else{return Err(msg("Migration failed and target token changed again; retain data for manual recovery."));}
+       }
        for (file,bytes) in created.into_iter().rev() {
           if read(&file,1024*1024)?.as_deref()==Some(bytes.as_slice()) {let _=fs::remove_file(file);}
        }
@@ -1015,6 +1061,16 @@ mod tests {
         assert!(!token_ok("Q".repeat(64).as_bytes()));
         assert!(configured_client(&json!({"Control":false})).is_err());
         assert!(configured_client(&json!({"Control":{"AllowedClientSid":1}})).is_err());
+    }
+    #[test]
+    fn dynamic_switch_initializes_independent_channel() {
+        let sid="S-1-5-21-1-2-3-1001";
+        let old=token_bytes().unwrap();
+        let (cfg,token)=isolated_channel_payload(sid,old.as_bytes()).unwrap();
+        let cfg:Value=serde_json::from_slice(&cfg).unwrap();
+        assert_eq!(configured_client(&cfg).unwrap(),Some(sid));
+        assert_eq!(cfg.as_object().unwrap().len(),1);
+        assert!(token_ok(&token));assert_ne!(token,old.as_bytes());assert!(tokens_equivalent(old.as_bytes(),old.as_bytes()));assert!(!tokens_equivalent(&token,old.as_bytes()));
     }
     #[test]
     fn generated_tokens_are_valid_and_distinct() {

@@ -49,7 +49,7 @@ fn resolve<'a>(
         || policy.encoders.iter().any(|e| {
             !matches!(
                 e.as_str(),
-                "nvenc" | "libx264" | "h264_nvenc" | "h264_qsv" | "h264_amf"
+                "nvenc" | "qsv" | "libx264" | "h264_nvenc" | "h264_qsv" | "h264_amf"
             )
         })
     {
@@ -69,7 +69,7 @@ fn resolve<'a>(
             verified.contains(name)
                 && match config.encoder.as_deref() {
                     Some(selected) => selected == *name,
-                    None => *name != "nvenc",
+                    None => !matches!(*name, "nvenc" | "qsv"),
                 }
         })
         .ok_or(if manual {
@@ -102,7 +102,7 @@ impl Runtime {
             .adapter_state(&config.engine_id, config.encoder.as_deref())
             == crate::session::EngineState::Ready
         {
-            &["nvenc"]
+            if config.encoder.as_deref()==Some("qsv") { &["qsv"] } else { &["nvenc"] }
         } else {
             &[]
         };

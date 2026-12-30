@@ -2,6 +2,28 @@
 
 29 December 2026 ICT · [Roadmap](../05-Roadmap.md) · [Gateway restart](../P14/README.md)
 
+## RecordToggle and Overlay reopen (29 December 2026, 16:33 ICT)
+
+**Installed DEV.** With the original idle owner, SPHelper reported Alt+Z for OpenShare and Alt+F9 for RecordToggle. Windows keyboard input opened and closed the installed Overlay twice. NEXT OSC128 received foreground focus on both opens. Alt+F9 was sent with the Overlay focused. Capture stayed Idle with engine_unavailable, canStart false and no active job. A separate RecordToggle request through the Container control pipe returned overlay_not_applied. The Overlay was restored to closed and the original runtime, PID and revision were retained. This is a negative recording check on DEV.
+
+**Isolated active recording.** Set `NEXT_P15_CEF_MODE=hotkey-reopen` on the disposable CEF fixture described below. The coordinator sends RecordToggle and OpenShare to the TEST Backend with the current hotkey configuration cursor. The proxy blocks renderer recording commands. The test must see Stop, then no recording buttons with the menu closed, then Stop again on reopen. It checks the same runtime, configuration revision, job, session, source and start time while the owner clock advances. The second RecordToggle must end the clip before the 60-frame automatic limit. This tests the hotkey handlers without sending OS keys to the isolated fixture.
+
+Two synthetic CEF runs passed with Gallery enabled. The first run used freshly built Capture and Worker binaries. The confirmation used SHA-256 matched copies of the installed DEV Capture and Worker in a fresh TEST package. The latter observed 373, 591 and 1010 ms before, during and after dismissal. Both saved one verified 45/45 frame MP4 (1500 ms, no audio), showed Recording saved, and returned to Idle. Only the confirmation required the configuration cursor. Evidence is in `Build/Build-Validation/NEXT-Capture-P15-Hotkey-Reopen-1229-1633/`.
+
+The installed owner deliberately rejects Synthetic outside TEST. End-to-end Windows shortcuts during active recording in the installed channel remain unverified. No installed binaries or settings changed.
+
+## Settings, Record and Stop in one CEF session (29 December 2026, 16:25 ICT)
+
+The native Video capture page now reads the TEST subfolder from the owner. The editor is available only for an idle, ready Synthetic Duluka NVENC/H.264 session without audio. The Helper and Backend accept only the folder name, runtime ID and expected configuration revision. The Backend preserves the verified plan and sends one UpdateConfig to the owner. The UI shows Saved only after matching acknowledgement and owner readback. An unknown completion requires reopening the page. Product destinations remain under Gallery control.
+
+Use the existing P15 fixture and disposable package with `NEXT_P15_CEF_MODE=settings-controls` and `NEXT_P15_CEF_FIXTURE` pointing to the isolated CEF executable. The runner clicks Settings and Video capture, tests rejected names, edits the field with keyboard input, clicks Save, navigates back and clicks the real Record and Stop controls. It checks the revision on the recording, owner config on disk, runtime, job, session, actual MP4 location, decoded frames and reset to Start.
+
+For the optional Gallery check, use Build-GalleryFixture.ps1 beside the TEST Backend as in P16 and set NEXT_CAPTURE_GALLERY_TEST and NEXT_CAPTURE_GALLERY_THUMB_TEST to 1. The fixture independently selects the matching TEST directory for Gallery before opening CEF. Saving this field does not change installed Gallery preferences.
+
+Two isolated CEF 128 runs changed revision 2 to 3 once, saved to P15-CEF-Clips and returned to Idle. FullDecode passed for 33/33 frames (1100 ms) and 22/22 frames (733 ms), both without audio. Each produced one verified result, the original Recording saved notification, one matching Recent item and a 70×70 thumbnail. The native counter was visible on Stop. A separate timer observation reached 00:00:01 but ran to the 60-frame limit, so it is excluded from Stop acceptance.
+
+Evidence in `Build/Build-Validation/NEXT-Capture-P15-CEF-Settings-1229-1625/` includes the two runs, UI captures, logs and synthetic media. The separate one-second image is timer-only. No installed session, real desktop or audio capture, direct route or global shortcut was exercised.
+
 ## What the test proves
 
 The [Windows runner](Test-Bridge.ps1) builds isolated Release test hosts for NEXT Container, NEXT Backend and NEXT Helper. The [Node coordinator](../../tests/p15/bridge.cjs) copies the Capture executable and its synthetic Worker into a fresh TEST package, creates an empty data directory and starts the three hosts on ephemeral loopback ports. It uses the real ControlApi, Watch, ContainerEvents receiver, Helper proxy and Backend hotkey handler. The Backend uses its normal test state and a test-only gateway address. Production ports and the installed user chain remain untouched.

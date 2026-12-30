@@ -26,6 +26,9 @@ mod overlay;
 mod control_pipe;
 
 #[cfg(windows)]
+mod build_gate;
+
+#[cfg(windows)]
 mod overlay_control;
 
 #[cfg(windows)]

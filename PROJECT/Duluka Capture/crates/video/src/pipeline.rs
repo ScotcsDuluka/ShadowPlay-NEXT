@@ -1,4 +1,4 @@
-//! Direct3D surfaces and a synchronous NVENC encoder. No desktop capture on discovery.
+//! Direct3D surfaces and a synchronous hardware encoder. No desktop capture on discovery.
 use duluka_session::{Binding, Engine};
 use std::{ffi::c_void, ptr::null_mut};
 use windows::{
@@ -18,6 +18,8 @@ pub enum Error {
     Windows(windows::core::Error),
     Session(duluka_session::Error),
     Nvenc(i32),
+    #[cfg(feature="qsv")]
+    Qsv(i32),
     Target,
     Format,
     Packet,
@@ -36,7 +38,7 @@ impl From<duluka_session::Error> for Error {
 }
 pub type Result<T> = std::result::Result<T, Error>;
 unsafe extern "C" {
-    fn dl_open(abi: u32, texture: *mut c_void, luid: u64, out: *mut *mut c_void) -> i32;
+    fn dl_open_configured(abi: u32, texture: *mut c_void, luid: u64, fps:u32, bitrate_mbps:u32, out: *mut *mut c_void) -> i32;
     fn dl_encode(
         e: *mut c_void,
         pts: u64,
@@ -46,6 +48,12 @@ unsafe extern "C" {
         stamp: *mut u64,
     ) -> i32;
     fn dl_close(e: *mut *mut c_void) -> i32;
+    #[cfg(feature="qsv")]
+    fn dl_qsv_open(texture:*mut c_void,luid:u64,fps:u32,mbps:u32,out:*mut *mut c_void)->i32;
+    #[cfg(feature="qsv")]
+    fn dl_qsv_packet(e:*mut c_void,op:u32,pts:u64,data:*mut *const u8,len:*mut u32,stamp:*mut u64)->i32;
+    #[cfg(feature="qsv")]
+    fn dl_qsv_close(e:*mut *mut c_void)->i32;
 }
 fn check(rc: i32) -> Result<()> {
     if rc == 0 {
@@ -54,19 +62,30 @@ fn check(rc: i32) -> Result<()> {
         Err(Error::Nvenc(rc))
     }
 }
-struct Encoder(*mut c_void);
+struct Encoder(*mut c_void, #[cfg(feature="qsv")] bool);
 impl Encoder {
-    fn new(surface: &ID3D11Texture2D, luid: u64) -> Result<Self> {
+    fn new(surface: &ID3D11Texture2D, luid: u64, fps:u32, bitrate_mbps:u32) -> Result<Self> {
         let mut ptr = null_mut();
         // SAFETY: C++ retains a COM reference and owns the returned opaque handle.
-        check(unsafe { dl_open(1, surface.as_raw(), luid, &mut ptr) })?;
+        #[cfg(feature="qsv")]
+        if encoder_for_luid(luid)? == "qsv" {
+            let rc = unsafe { dl_qsv_open(surface.as_raw(),luid,fps,bitrate_mbps,&mut ptr) };
+            if rc != 0 || ptr.is_null() {return Err(Error::Qsv(rc));}
+            return Ok(Self(ptr,true));
+        }
+        check(unsafe { dl_open_configured(1, surface.as_raw(), luid, fps, bitrate_mbps, &mut ptr) })?;
         if ptr.is_null() {
             return Err(Error::Closed);
         }
-        Ok(Self(ptr))
+        Ok(Self(ptr, #[cfg(feature="qsv")] false))
     }
     fn close(&mut self) -> Result<()> {
         if !self.0.is_null() {
+            #[cfg(feature="qsv")]
+            if self.1 {
+                let rc = unsafe { dl_qsv_close(&mut self.0) };
+                return if rc == 0 {Ok(())} else {Err(Error::Qsv(rc))};
+            }
             check(unsafe { dl_close(&mut self.0) })?
         }
         Ok(())
@@ -88,6 +107,7 @@ pub struct Pipeline {
     context: ID3D11DeviceContext,
     device: ID3D11Device,
     size: (u32, u32),
+    fps: u32,
     last: Option<u64>,
 }
 fn adapters() -> Result<Vec<(u64, IDXGIAdapter1)>> {
@@ -101,7 +121,7 @@ fn adapters() -> Result<Vec<(u64, IDXGIAdapter1)>> {
                 Err(e) => return Err(e.into()),
             };
             let d = a.GetDesc1()?;
-            if d.VendorId == 0x10de && d.Flags & 2 == 0 {
+            if (d.VendorId == 0x10de || (cfg!(feature="qsv") && d.VendorId == 0x8086)) && d.Flags & 2 == 0 {
                 let l = d.AdapterLuid;
                 list.push((((l.HighPart as u64) << 32) | u64::from(l.LowPart), a));
             }
@@ -110,10 +130,27 @@ fn adapters() -> Result<Vec<(u64, IDXGIAdapter1)>> {
     Ok(list)
 }
 pub fn nvidia_luids() -> Result<Vec<u64>> {
-    Ok(adapters()?.into_iter().map(|a| a.0).collect())
+    let mut ids = Vec::new();
+    for (id, a) in adapters()? {
+        if unsafe { a.GetDesc1()? }.VendorId == 0x10de { ids.push(id); }
+    }
+    Ok(ids)
+}
+pub fn encoder_for_luid(luid:u64) -> Result<&'static str> {
+    let (_, a) = adapters()?.into_iter().find(|a| a.0 == luid).ok_or(Error::Target)?;
+    match unsafe { a.GetDesc1()? }.VendorId {
+        0x10de => Ok("nvenc"),
+        #[cfg(feature="qsv")]
+        0x8086 => Ok("qsv"),
+        _ => Err(Error::Target),
+    }
 }
 impl Pipeline {
     pub fn new(luid: u64, width: u32, height: u32) -> Result<Self> {
+        Self::new_configured(luid,width,height,30,0)
+    }
+    pub fn new_configured(luid:u64,width:u32,height:u32,fps:u32,bitrate_mbps:u32)->Result<Self>{
+        if !(30..=120).contains(&fps) || bitrate_mbps>120 {return Err(Error::Format)}
         if !(128..=4096).contains(&width)
             || !(128..=4096).contains(&height)
             || (width | height) & 1 != 0
@@ -130,7 +167,9 @@ impl Pipeline {
                 &adapter,
                 D3D_DRIVER_TYPE_UNKNOWN,
                 HMODULE::default(),
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                if adapter.GetDesc1()?.VendorId == 0x8086 {
+                    D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT
+                } else { D3D11_CREATE_DEVICE_BGRA_SUPPORT },
                 None,
                 D3D11_SDK_VERSION,
                 Some(&mut dev),
@@ -154,13 +193,14 @@ impl Pipeline {
             };
             device.CreateTexture2D(&desc, None, Some(&mut surface))?;
             let surface = surface.ok_or(Error::Target)?;
-            let encoder = Encoder::new(&surface, luid)?;
+            let encoder = Encoder::new(&surface, luid, fps, bitrate_mbps)?;
             Ok(Self {
                 encoder,
                 surface,
                 context,
                 device,
                 size: (width, height),
+                fps,
                 last: None,
             })
         }
@@ -181,7 +221,54 @@ impl Pipeline {
         }
         Ok(())
     }
+    #[cfg(feature="qsv")]
+    fn qsv_packet(&mut self, op:u32, pts:u64) -> Result<Option<Packet>> {
+        if self.encoder.0.is_null() { return Err(Error::Closed); }
+        if op != 2 && self.last.is_some_and(|p| p>=pts) { return Err(Error::Packet); }
+        let (mut data,mut len,mut stamp)=(std::ptr::null(),0,0);
+        // Only a completed slot is borrowed, until the next native call.
+        let rc=unsafe { dl_qsv_packet(self.encoder.0,op,pts,&mut data,&mut len,&mut stamp) };
+        if rc!=0 {
+            let _=self.encoder.close();
+            return Err(Error::Qsv(rc));
+        }
+        if op!=2 {self.last=Some(pts);}
+        if len==0 {return Ok(None);}
+        if data.is_null() || len>8*1024*1024 {return Err(Error::Packet);}
+        let bytes=unsafe {std::slice::from_raw_parts(data,len as usize)}.to_vec();
+        Ok(Some(Packet{pts:stamp,bytes}))
+    }
+    fn submit(&mut self, pts:u64) -> Result<Option<Packet>> {
+        #[cfg(feature="qsv")]
+        if self.encoder.1 {return self.qsv_packet(1,pts);}
+        self.encode(pts).map(Some)
+    }
+    /// Exercise delayed first output on a disposable, owned surface.
+    pub fn preflight(&mut self) -> Result<()> {
+        #[cfg(feature="qsv")]
+        if self.encoder.1 {
+            let packet = match self.submit_marker(0,85)? {
+                Some(p) => p,
+                None => self.drain_packet()?.ok_or(Error::Packet)?,
+            };
+            if packet.pts!=0 || packet.bytes.is_empty() || self.drain_packet()?.is_some() {
+                return Err(Error::Packet);
+            }
+            return Ok(());
+        }
+        self.synthetic(0).map(|_| ())
+    }
+    /// End input and receive one owned packet per call, through confirmed EOF.
+    pub fn drain_packet(&mut self) -> Result<Option<Packet>> {
+        #[cfg(feature="qsv")]
+        if self.encoder.1 {return self.qsv_packet(2,0);}
+        Ok(None)
+    }
     fn encode(&mut self, pts: u64) -> Result<Packet> {
+        #[cfg(feature="qsv")]
+        if self.encoder.1 {
+            return self.qsv_packet(0,pts)?.filter(|p|p.pts==pts).ok_or(Error::Packet);
+        }
         if self.encoder.0.is_null() {
             return Err(Error::Closed);
         }
@@ -192,7 +279,8 @@ impl Pipeline {
         let (mut len, mut stamp) = (0, 0);
         // SAFETY: synchronous call, no borrowed pointers survive it. Only initialized bytes are exposed.
         unsafe {
-            let rc = dl_encode(
+            let encode = dl_encode;
+            let rc = encode(
                 self.encoder.0,
                 pts,
                 bytes.as_mut_ptr(),
@@ -202,6 +290,8 @@ impl Pipeline {
             );
             if rc != 0 {
                 let _ = self.encoder.close();
+                #[cfg(feature="qsv")]
+                if self.encoder.1 {return Err(Error::Qsv(rc));}
                 return Err(Error::Nvenc(rc));
             }
             if len == 0 || len as usize > bytes.capacity() || stamp != pts {
@@ -216,8 +306,27 @@ impl Pipeline {
         self.encoder.close()
     }
     pub fn synthetic(&mut self, frame: u32) -> Result<Packet> {
-        let pts = duluka_session::ticks(frame.into(), 30)?;
+        let pts = duluka_session::ticks(frame.into(), self.fps.into())?;
         self.synthetic_at(frame, pts)
+    }
+    /// Draw the marker directly on an owned texture. No CPU upload and no duplication.
+    #[cfg(feature="qsv")]
+    pub fn submit_marker(&mut self, index:u32, frame:u32) -> Result<Option<Packet>> {
+        use windows::Win32::Foundation::RECT;
+        let pts = duluka_session::ticks(index.into(), self.fps.into())?;
+        let (width,height) = self.size;
+        unsafe {
+            let context: ID3D11DeviceContext1 = self.context.cast()?;
+            let mut rtv = None;
+            self.device.CreateRenderTargetView(&self.surface,None,Some(&mut rtv))?;
+            let rtv = rtv.ok_or(Error::Format)?;
+            for i in 0..8 {
+                let rect = RECT{left:(width*i/8) as i32,top:0,right:(width*(i+1)/8) as i32,bottom:height as i32};
+                let c = if frame & (1<<i) != 0 {238.0/255.0} else {32.0/255.0};
+                context.ClearView(&rtv,&[c,c,c,1.0],Some(&[rect]));
+            }
+        }
+        self.submit(pts)
     }
     /// Owned synthetic texture with explicit PTS for variable-timeline validation.
     pub fn synthetic_at(&mut self, frame: u32, pts: u64) -> Result<Packet> {
@@ -262,8 +371,8 @@ mod hardware_tests {
         for luid in ids {
             let mut p = Pipeline::new(luid, 640, 360)?;
             assert!(matches!(
-                Encoder::new(&p.surface, luid ^ 1),
-                Err(Error::Nvenc(3))
+                Encoder::new(&p.surface, luid ^ 1, 30, 0),
+                Err(Error::Nvenc(3) | Error::Target)
             ));
             p.synthetic(0)?;
             // Force a post-lock failure. The encoder must still unlock, unmap and close.

@@ -65,23 +65,26 @@ impl SessionManager {
     )->Result<()> {
         let mut next=self.active.clone().ok_or("stale_event")?;
         if next.binding()?!=*binding || next.row.recording_state!=R::Verifying
-            || self.owner.channel!="TEST" || next.row.config.source!="Desktop"
+            || (self.owner.channel!="TEST" && !self.manual_video()) || next.row.config.source!="Desktop"
             || next.row.config.desktop_test.as_ref()!=Some(target) {
             return Err("stale_event");
         }
-        if !target.valid() || !(2..=duluka_control::MAX_DESKTOP_TEST_FRAMES).contains(&frames)
-            || decoded!=frames || audio_tracks!=0 || end_100ns==0
-            || end_100ns>target.duration_ms.saturating_mul(10_000)+2_500_000
-            || !(1..=2_500_000).contains(&max_hold) || recreated>2 || (target.recreate_after_frames.is_some() && recreated != 1) || identity.is_none()
-            || !scene_hits.iter().all(|n|*n>0)||scene_hits[0].checked_add(scene_hits[1])!=Some(frames) {
+        let manual = self.manual_video();
+        if !target.valid() || frames < 2 || (!manual && frames > duluka_control::MAX_DESKTOP_TEST_FRAMES)
+            || decoded!=frames || audio_tracks!=(if manual {next.row.config.manual_audio_tracks()} else {0}) || end_100ns==0
+            || end_100ns > i64::MAX as u64 || (!manual && end_100ns>target.duration_ms.saturating_mul(10_000)+2_500_000)
+            || max_hold == 0 || (!manual && max_hold>2_500_000) || recreated>2 || (target.recreate_after_frames.is_some() && recreated != 1) || identity.is_none()
+            || (if self.manual_video() {scene_hits != [0,0]} else {
+                !scene_hits.iter().all(|n|*n>0)||scene_hits[0].checked_add(scene_hits[1])!=Some(frames)
+            }) {
             return Err("invalid_media");
         }
         let now=self.clock.now();
         if next.deadline.is_some_and(|t|now.ms>=t){return Err("verification_timeout")}
-        next.row.finish(Outcome::Saved,"verified_desktop_test",&now);
+        next.row.finish(Outcome::Saved,if self.manual_video() {"verified_dev_video"} else {"verified_desktop_test"},&now);
         Self::attach_proof(&mut next.row,frames,decoded,end_100ns,audio_tracks)?;
         let verification=&mut next.row.result.as_mut().ok_or("invalid_result")?.verification;
-        verification.scene_hits=Some(scene_hits);
+        if !self.manual_video(){verification.scene_hits=Some(scene_hits);}
         if recreated>0{verification.source_recreations=Some(recreated);}
         next.row.media_identity=identity;
         self.commit(next,&now)
@@ -344,7 +347,11 @@ impl SessionManager {
                 row.stage = Stage::Verifying;
                 row.ended_at = Some(now.utc.clone());
                 next.ended = Some(now.ms);
-                next.deadline = Some(now.ms + VERIFY_MS);
+                // Full decode time scales with the clip. Start this timer only after finalization.
+                let extra = if self.manual_video() {
+                    now.ms.saturating_sub(next.started.unwrap_or(now.ms))
+                } else {0};
+                next.deadline = Some(now.ms.saturating_add(VERIFY_MS).saturating_add(extra));
                 action = Some(Action::Verify(binding.clone()));
             }
             (R::Verifying, Signal::VerificationUnavailable) => {

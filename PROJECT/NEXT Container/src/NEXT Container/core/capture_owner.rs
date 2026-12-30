@@ -11,10 +11,60 @@ fn check_exe(path:&Path)->io::Result<()>{
     for part in path.ancestors(){super::paths::reject_link(part)?;}
     Ok(())
 }
+
+fn capture_program(name:&str)->bool{["NEXT Capture.exe","Duluka-Capture-Manual.exe","Duluka-Capture-Worker.exe"].iter().any(|x|name.eq_ignore_ascii_case(x))}
+type ProcHandle=isize;
+#[repr(C)]struct ProcessEntry{size:u32,usage:u32,pid:u32,heap:usize,module:u32,threads:u32,parent:u32,priority:i32,flags:u32,exe:[u16;260]}
+#[link(name="kernel32")]unsafe extern "system"{
+ fn CreateToolhelp32Snapshot(flags:u32,pid:u32)->ProcHandle;
+ fn Process32FirstW(snapshot:ProcHandle,entry:*mut ProcessEntry)->i32;
+ fn Process32NextW(snapshot:ProcHandle,entry:*mut ProcessEntry)->i32;
+ fn OpenProcess(access:u32,inherit:i32,pid:u32)->ProcHandle;
+ fn QueryFullProcessImageNameW(process:ProcHandle,flags:u32,name:*mut u16,size:*mut u32)->i32;
+ fn CloseHandle(handle:ProcHandle)->i32;
+ fn GetLastError()->u32;
+}
+struct Handle(ProcHandle);impl Drop for Handle{fn drop(&mut self){unsafe{CloseHandle(self.0);}}}
+fn name_utf16(data:&[u16])->String{String::from_utf16_lossy(&data[..data.iter().position(|c|*c==0).unwrap_or(data.len())])}
+fn same_path(a:&Path,b:&Path)->bool{a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())}
+#[derive(Debug,PartialEq)]enum CapturePresence{SameController,SameEngine,OtherBuild,Unknown}
+fn presence(root:&Path,path:Option<&Path>)->CapturePresence{
+ let Some(p)=path else{return CapturePresence::Unknown};
+ let folder=root.join("NEXT Capture");
+ if same_path(p,&folder.join("NEXT Capture.exe")){CapturePresence::SameController}
+ else if same_path(p,&folder.join("Duluka-Capture-Manual.exe"))||same_path(p,&folder.join("Duluka-Capture-Worker.exe")){CapturePresence::SameEngine}
+ else{CapturePresence::OtherBuild}
+}
+fn ensure_no_other_capture(root:&Path)->io::Result<()>{unsafe{
+ let snapshot=CreateToolhelp32Snapshot(2,0);if snapshot==-1{return Err(io::Error::last_os_error())}let snapshot=Handle(snapshot);
+ let mut row:ProcessEntry=std::mem::zeroed();row.size=std::mem::size_of::<ProcessEntry>() as u32;
+ let mut has=Process32FirstW(snapshot.0,&mut row);
+ if has==0{return Err(io::Error::last_os_error())}
+ while has!=0{
+  let image=name_utf16(&row.exe);if capture_program(&image){
+   let process=OpenProcess(0x1000,0,row.pid);
+   let actual=if process!=0{let process=Handle(process);let mut path=vec![0u16;32768];let mut n=path.len() as u32;if QueryFullProcessImageNameW(process.0,0,path.as_mut_ptr(),&mut n)!=0{Some(PathBuf::from(String::from_utf16_lossy(&path[..n as usize])))}else{None}}else{None};
+   match presence(root,actual.as_deref()){
+    CapturePresence::SameController=>return Err(error("Capture controller still starting or exiting")),
+    CapturePresence::SameEngine=>return Err(error("Capture engine awaits its controller or safe exit")),
+    CapturePresence::OtherBuild=>return Err(error("Another build has a Capture process; close it before starting this owner")),
+    CapturePresence::Unknown=>return Err(error("Existing Capture process identity cannot be verified")),
+   }
+  }
+  has=Process32NextW(snapshot.0,&mut row);
+ }
+ if GetLastError()!=18{return Err(io::Error::last_os_error())}Ok(())
+}}
+
 /// A responsive owner or held lease must be left alone, including Unknown.
 /// No broad process search, no caller-supplied command line, no test arm.
-pub(super) fn spawn_if_absent(root:&Path)->io::Result<Option<Child>>{
+#[cfg(test)]pub(super) fn spawn_if_absent(root:&Path)->io::Result<Option<Child>>{spawn_if_authorized(root,||true)}
+fn spawn_if_authorized(root:&Path,allowed:impl Fn()->bool)->io::Result<Option<Child>>{
+    if !allowed(){return Err(error("Build access denied"))}
     let path=expected(root);check_exe(&path)?;
+    let sandbox=std::env::var_os("SHADOWPLAY_NEXT_DATA").is_some();
+    let _transition=if sandbox{None}else{Some(super::install::capture_transition_lease(250)?)};
+    if !sandbox&&!super::install::capture_service_owns(root)?{return Err(error("Capture startup not authorized by active Container service"))}
     let gateway=GatewayClient::new(path.clone()).map_err(error)?;
     if gateway.owner_present().map_err(error)? {return Ok(None)}
     match gateway.call("owner-check","Health",json!({})){
@@ -25,29 +75,50 @@ pub(super) fn spawn_if_absent(root:&Path)->io::Result<Option<Child>>{
     // Check again after the bounded Health request; the Capture mutex also
     // atomically prevents duplicates if another owner wins the remaining race.
     if gateway.owner_present().map_err(error)? {return Ok(None)}
+    if !sandbox{ensure_no_other_capture(root)?;if !super::install::capture_service_owns(root)?{return Err(error("Active Container changed before Capture startup"))}}
+    if !allowed(){return Err(error("Build access expired before Capture startup"))}
     let child=Command::new(&path).current_dir(path.parent().ok_or_else(||error("owner_path"))?)
         .creation_flags(0x08000000).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
         .env_remove("DULUKA_DESKTOP_TEST_SCOPE").env_remove("NEXT_CAPTURE_GALLERY_TEST")
         .spawn()?;
     Ok(Some(child))
 }
-pub(super) fn watch(root:PathBuf,enabled:Arc<AtomicBool>,log:impl Fn(String)+Send+'static){
+/// Only the exact owner of the active service may request idle retirement.
+fn request_idle_exit(root:&Path,enabled:&AtomicBool)->io::Result<bool>{
+    if enabled.load(Ordering::Acquire){return Ok(false)}
+    let gateway=GatewayClient::new(expected(root)).map_err(error)?;
+    if !gateway.owner_present().map_err(error)?{return Ok(false)}
+    let _transition=super::install::capture_transition_lease(250)?;
+    if enabled.load(Ordering::Acquire)||!super::install::capture_service_owns(root)?{return Ok(false)}
+    let response=gateway.call("owner-close-check","Status",json!({})).map_err(error)?;
+    let s=&response["data"];
+    if response["status"]!="Ok"||s["recordingState"]!="Idle"||!s["activeJob"].is_null(){return Ok(false)}
+    if enabled.load(Ordering::Acquire){return Ok(false)}
+    let reply=gateway.call("owner-close-idle","ShutdownIdle",json!({"runtimeId":s["runtimeId"],"expectedRevision":s["revision"]})).map_err(error)?;
+    Ok(reply["status"]=="Ok")
+}
+pub(super) fn watch(root:PathBuf,enabled:Arc<AtomicBool>,permit:super::build_gate::Permit,log:impl Fn(String)+Send+'static){
     thread::spawn(move||{
         let mut child:Option<Child>=None;let mut previous_error=None;
         loop{
+            if !permit.allowed(){enabled.store(false,Ordering::Release);}
             if let Some(c)=child.as_mut(){match c.try_wait(){
                 Ok(Some(code))=>{log(format!("Capture owner exited: {code}"));child=None;},
-                Ok(None)=>{thread::sleep(Duration::from_secs(5));continue},
+                Ok(None)=>{if !enabled.load(Ordering::Acquire){match request_idle_exit(&root,&enabled){Ok(true)=>{log("Capture owner accepted idle shutdown".to_owned());previous_error=None},Ok(false)=>{},Err(e)=>{let msg=e.to_string();if previous_error.as_ref()!=Some(&msg){log(format!("Capture idle shutdown unavailable: {msg}"));previous_error=Some(msg)}}}thread::sleep(Duration::from_secs(1));}else{thread::sleep(Duration::from_secs(1));}continue},
                 Err(e)=>{log(format!("Capture owner status unavailable: {e}"));thread::sleep(Duration::from_secs(5));continue},
             }}
-            if enabled.load(Ordering::Acquire){
-                match spawn_if_absent(&root){
+            if !permit.allowed(){enabled.store(false,Ordering::Release);}
+            if enabled.load(Ordering::Acquire)&&permit.allowed(){
+                match spawn_if_authorized(&root,||enabled.load(Ordering::Acquire)&&permit.allowed()){
                     Ok(Some(c))=>{log(format!("started independent Capture owner pid={} (no Start)",c.id()));child=Some(c);previous_error=None;},
                     Ok(None)=>previous_error=None,
                     Err(e)=>{let msg=e.to_string();if previous_error.as_ref()!=Some(&msg){log(format!("Capture owner startup unavailable: {msg}"));previous_error=Some(msg)}}
                 }
             }
-            thread::sleep(Duration::from_secs(5));
+            if !enabled.load(Ordering::Acquire) {
+                match request_idle_exit(&root,&enabled){Ok(true)=>{log("Reattached Capture owner accepted idle shutdown".to_owned());previous_error=None},Ok(false)=>{},Err(e)=>{let msg=e.to_string();if previous_error.as_ref()!=Some(&msg){log(format!("Capture idle shutdown unavailable: {msg}"));previous_error=Some(msg)}}}
+                thread::sleep(Duration::from_secs(1));
+            }else{thread::sleep(Duration::from_secs(5));}
         }
     });
 }
@@ -55,6 +126,13 @@ pub(super) fn watch(root:PathBuf,enabled:Arc<AtomicBool>,log:impl Fn(String)+Sen
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test] fn scoped_capture_presence(){
+        let root=Path::new(r"C:\Build-DEV");
+        assert_eq!(presence(root,Some(&root.join("NEXT Capture").join("NEXT Capture.exe"))),CapturePresence::SameController);
+        assert_eq!(presence(root,Some(&root.join("NEXT Capture").join("Duluka-Capture-Manual.exe"))),CapturePresence::SameEngine);
+        assert_eq!(presence(root,Some(Path::new(r"C:\Product\NEXT Capture\NEXT Capture.exe"))),CapturePresence::OtherBuild);
+        assert_eq!(presence(root,None),CapturePresence::Unknown);assert!(!capture_program("unrelated.exe"));
+    }
     #[test]
     #[ignore="Explicit isolated installed-like TEST package, no capture"]
     fn actual_owner_startup_dedup_and_reattach(){

@@ -1,0 +1,3 @@
+# NEXT Setup UI Preview
+Visual-only interactive installer prototype. Uses the live Launcher ui/app.css theme tokens and the Launcher welcome brand image. No application payload, install operations, service calls, file deployment or credential handling. Existing Setup.cs and Build-Setup.ps1 remain untouched.
+Build with Build-Preview.ps1; open Build/Build-Validation/NEXT-Setup-UI-Preview/NEXT Setup UI Preview.exe. The UI-only progress is explicitly simulated.

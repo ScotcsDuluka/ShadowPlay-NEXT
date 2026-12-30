@@ -45,10 +45,13 @@ test('native Custom selection, HUD font and interval persist',async()=>{
     assert.equal(next.font,1);assert.equal(next.rate,3);
     assert.equal(data.activeMetricSetId,9999);assert.deepEqual([...data.customMetrics],['gpuTemp']);
 });
-test('PawnIO inspects status only',async()=>{
-    const {ui,calls}=load();await ui.check();assert.equal(ui.plugin,'Not installed');
-    assert.equal(calls.length,1);assert.equal(calls[0].url,'/__crimson/sdk-plugins');
-    assert.equal(calls[0].body,undefined);
+test('Statistics leaves provider management to the native Settings route',()=>{
+    const {ui,calls}=load();assert.equal(ui.check,undefined);assert.equal(ui.togglePlugin,undefined);
+    assert.equal(calls.some(call=>call.url.includes("plugin")),false);
+    const manifest=require('../Module/NativeUI/native-overlay-edits.json');
+    const perf=manifest.additionalBundles.flatMap(b=>b.edits).find(e=>e.label==='SDK igo-performance');
+    assert.doesNotMatch(perf.replacement,/PawnIO|togglePlugin|__nextStatsUi\.plugin/);
+    assert.match(perf.replacement,/Update interval/);
 });
 
 test('old RAM selection migrates to GB display with all other preferences preserved',()=>{
@@ -78,4 +81,13 @@ test('ROG font baseline and cross-axis centering are scoped to HUD and retain na
         assert.equal(ctx.cefQuery({request:JSON.stringify({command:'QUERY_IPC_EXTENSION_MESSAGE',module,method,payload:{enable:true}})}),42);
     }
     assert.equal(forwarded.length,4);
+});
+
+test('all new measured numeric sensor rows are selectable and hide unsupported readings',()=>{
+    const {ui}=load(),types={CPU:1,GPU:2},desc=ui.descriptors(types);
+    for(const id of ['cpuBaseClock','cpuEffectiveMHz','cpuCores','cpuThreads','cpuSockets','cpuL2KiB','cpuL3KiB','ramTotalGiB','ramAvailableGiB','vramTotalMiB','sharedUsedMiB','sharedTotalMiB']){
+        const row=desc.find(r=>r.metricId===id);assert.ok(row,id);assert.ok(ui.ids.includes(id),id);
+        row.value=undefined;ui.visibility(row);assert.equal(row.visible,false,id);
+        row.value=0;ui.visibility(row);assert.equal(row.visible,true,id);
+    }
 });

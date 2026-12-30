@@ -1,0 +1,42 @@
+[
+  {
+    "path": "PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\src\\capture_ui.rs",
+    "baseline_sha": "9C9CF8CCD6953CFEEFFF0438A6EFE2FC9BE178EDE87F940371503F42C68F77CF",
+    "candidate_sha": "144469F0BF4D87731BDBCBE136F3B6C9D11E492774786E28477CC669624B1FDF"
+  },
+  {
+    "path": "PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\src\\gallery_capture.rs",
+    "baseline_sha": "CDA60F2FE5DF3234F647C0AB9B328A21F8E17146324AD2C0E25E676D6CBEEAFD",
+    "candidate_sha": "5B2F71E66C0D55971C5DA937FBFD5567CEE5557056CB510DE428225B94D4BDB0"
+  },
+  {
+    "path": "PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\NEXT Backend\\src\\gallery_inventory.rs",
+    "baseline_sha": "80BA8C34D8C499D544F01EB9338474C38F978C0BFCD0CD21ED949841C2F07C96",
+    "candidate_sha": "4DB9D03E5155C68275C1A0E7C76FD4A3E7EA557F10DC3EAEE6B7752497328043"
+  },
+  {
+    "path": "PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\NEXT Helper\\src\\main.rs",
+    "baseline_sha": "E262ADF3BDD4D1E911B489B7F2703CE9A4EE2D7745FAAC52A318BC53FE7A697E",
+    "candidate_sha": "6AC8E43DE275FAD3DADE291333F6390D4BE0DAC6788B539E6CAD7484EF1B8A88"
+  },
+  {
+    "path": "PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\src\\Module\\NativeUI\\build-manifest.cjs",
+    "baseline_sha": "80B6E1BB4BFD3D91E7325297293616A9D517EEDE52BD5897D22F1DC14D3AF31F",
+    "candidate_sha": "901863AB98EC3449CB4BE8BFBA80F0CC8E552E05938AA763662C2C652D2A7A04"
+  },
+  {
+    "path": "PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\src\\Module\\NativeUI\\native-product-display.cjs",
+    "baseline_sha": null,
+    "candidate_sha": "3158563B1B1C1BE083AE96FCFDE63DACC99AB59BE70F31471DBE7DE7A75449B2"
+  },
+  {
+    "path": "PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\src\\Module\\NativeUI\\native-overlay-edits.json",
+    "baseline_sha": "40251DF77B911EE41DF4EF0E9692BCE5D33BD11FA60C0B3142D8727D46DCD94E",
+    "candidate_sha": "2BEA70F7214340FB7C51A7B1D0093A4A2B54C501FE9DE7754E90C8BBDDDA9F21"
+  },
+  {
+    "path": "PROJECT\\Overlay On-Screen Control\\OSC\\NEXT Overlay\\Backend\\src\\tests\\native-product-display.test.cjs",
+    "baseline_sha": null,
+    "candidate_sha": "D4C6E560BCADC973B218CA3F7DA38852C54FD49470DA98AEA45235D83E5F9F67"
+  }
+]

@@ -1,5 +1,7 @@
 //! Explicitly selected WASAPI endpoints and session-aligned PCM tracks.
 mod manager;
+mod mix;
+pub use mix::{MixSettings, StereoMixer, apply_gain};
 mod sync;
 #[cfg(feature = "tone-fixture")]
 pub mod tone_fixture;
@@ -7,7 +9,7 @@ mod wasapi;
 pub use duluka_session::Track;
 pub use manager::*;
 pub use sync::{Quality, Report};
-pub use wasapi::Wasapi;
+pub use wasapi::{CaptureEndpoint, Wasapi};
 #[derive(Debug, PartialEq, Eq)]
 pub enum FormatError {
     ZeroChannels,

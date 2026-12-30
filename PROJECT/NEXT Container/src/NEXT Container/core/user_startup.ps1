@@ -19,7 +19,21 @@ try {
  if ((Resolve-Sid $account) -ne $sid) {throw 'Desktop account SID could not be resolved.'}
  $previous=$env:SPN_TASK_PREVIOUS_EXE
  if ($previous) {$previous=[IO.Path]::GetFullPath($previous);if([IO.Path]::GetFileName($previous) -ine 'NEXT Container User.exe'){throw 'Invalid previous worker.'}}
- $shouldStart=$env:SPN_TASK_START -ne '0'
+ function Assert-PriorRuntimeClosed([string]$PreviousWorker,[string]$NextWorker){
+ if (!$PreviousWorker -or $PreviousWorker -ieq $NextWorker){return}
+ $priorRoot=[IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($PreviousWorker))
+ $priorLauncher=Join-Path $priorRoot 'Launcher.exe'
+ if (@(Get-CimInstance Win32_Process -Filter "Name='Launcher.exe'" | Where-Object ExecutablePath -ieq $priorLauncher).Count){throw 'Close the previous package Launcher before switching packages. Existing service is unchanged.'}
+ $capturePaths=@('NEXT Capture.exe','Duluka-Capture-Manual.exe','Duluka-Capture-Worker.exe')|ForEach-Object {Join-Path (Join-Path $priorRoot 'NEXT Capture') $_}
+ $captures=@(Get-CimInstance Win32_Process -Filter "Name='NEXT Capture.exe' OR Name='Duluka-Capture-Manual.exe' OR Name='Duluka-Capture-Worker.exe'")
+ foreach($capture in $captures){
+  if ([string]::IsNullOrWhiteSpace($capture.ExecutablePath)){throw 'Capture process ownership is unknown. Close the previous recording owner before switching.'}
+  if($capturePaths -icontains $capture.ExecutablePath){throw 'Capture from the previous build is still running. Close it safely before switching; no recording or service was stopped.'}
+ }
+}
+
+ if ($mode -eq 'switch-query'){Assert-PriorRuntimeClosed $previous $worker}
+$shouldStart=$env:SPN_TASK_START -ne '0'
  $old=Get-ScheduledTask -TaskPath $taskPath -ErrorAction Stop | Where-Object TaskName -ieq $taskName
  if ($old) {
   $actions=@($old.Actions)
@@ -39,10 +53,10 @@ if ($mode -eq 'remove') {
    Unregister-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Confirm:$false
    exit 0
   }
-  if ($valid -and (!$previous -or $previous -ieq $worker -or $mode -eq 'query')) { exit 0 }
+  if ($valid -and (!$previous -or $previous -ieq $worker -or $mode -eq 'query' -or $mode -eq 'switch-query')) { exit 0 }
  }
  if ($mode -eq 'remove') { exit 0 }
- if ($mode -eq 'query' -or $mode -eq 'recover-query') { exit 3 }
+ if ($mode -eq 'query' -or $mode -eq 'recover-query' -or $mode -eq 'switch-query') { exit 3 }
  if ($mode -ne 'ensure') { throw 'Unknown task setup operation.' }
  # If changing packages, refuse to race a still-open prior Launcher. Only the
  # previously verified exact path and same desktop SID may be stopped.
@@ -53,6 +67,7 @@ if ($mode -eq 'remove') {
   if (@(Get-CimInstance Win32_Process -Filter "Name='Launcher.exe'" | Where-Object ExecutablePath -ieq $priorLauncher).Count) {
    throw 'Close the previous package Launcher before switching packages.'
   }
+  Assert-PriorRuntimeClosed $previous $worker
   $oldWorker=@(Get-CimInstance Win32_Process -Filter "Name='NEXT Container User.exe'" | Where-Object ExecutablePath -ieq $previous)
   foreach($p in $oldWorker){if((Invoke-CimMethod -InputObject $p -MethodName GetOwnerSid).Sid -ne $sid){throw 'Previous worker has an unexpected account.'}}
  }

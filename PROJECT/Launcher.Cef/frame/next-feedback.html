@@ -1,0 +1,18 @@
+<!doctype html>
+<html class="isLtr" lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Feedback</title><link rel="stylesheet" href="styles.53400d8fd87f41bd.css"><link rel="stylesheet" href="next-feedback.css"><script src="next-feedback.js" defer></script>
+</head><body><main class="next-feedback-form">
+<h2 class="font-header6" data-msg="title">Send feedback</h2>
+<p class="font-body2" data-msg="intro">Share your thoughts with Duluka Studios.</p>
+<form id="feedback-form">
+<label for="category" class="font-body2" data-msg="category">Category</label>
+<select id="category" class="font-body2 geometry-rounded-md"><option value="general" data-msg="general">General feedback</option><option value="bug" data-msg="bug">Report an issue</option><option value="feature" data-msg="feature">Feature request</option></select>
+<label for="message" class="font-body2" data-msg="message">Feedback</label>
+<textarea id="message" class="font-body2 geometry-rounded-md" minlength="3" maxlength="2000" required rows="7" spellcheck="true" autocomplete="off"></textarea>
+<div class="font-body3 count" id="count">0 / 2000</div>
+<label id="online-row" class="font-body2 consent" hidden><input id="online" type="checkbox"><span data-msg="online">Send online to Duluka Studios using this signed-in account.</span></label><label class="font-body2 consent"><input id="consent" type="checkbox" required><span data-msg="consent">I agree to submit only the feedback above. No diagnostics are attached automatically.</span></label>
+<p id="status" class="font-body2" role="status" aria-live="polite" data-msg="checking">Checking availability...</p>
+<div class="actions"><button type="button" id="close" class="font-button2" data-msg="cancel">Cancel</button><button id="submit" type="submit" class="font-button2" disabled data-msg="send">Send</button></div>
+</form></main></body></html>

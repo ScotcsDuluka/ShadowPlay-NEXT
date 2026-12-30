@@ -1,0 +1,12 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const mount=require('../launcher-home.cjs');
+const {catalogModel,mergeRecent}=mount({modelOnly:true});
+const catalog=JSON.parse(fs.readFileSync(path.join(__dirname,'../launcher-home-catalog.json'),'utf8').replace(/^\uFEFF/,''));
+const m=catalogModel(catalog),first=catalog.entries[0],second=catalog.entries[1];
+const recent=mergeRecent([{id:'invalid',lastSeen:1}],[{exePath:'C:\\Game\\'+first.executableNames[0].toUpperCase()},{exePath:'C:\\Game\\Unknown.exe'}],m,1000);
+assert.deepEqual(recent,[{id:first.gameId,lastSeen:1000}]);
+assert.deepEqual(mergeRecent(recent,[{exePath:'D:\\'+second.executableNames[0]}],m,2000).map(r=>r.id),[second.gameId,first.gameId]);
+assert.equal(mergeRecent(recent,[],catalogModel({entries:[]}),2000).length,0);
+assert.equal(mergeRecent([],[{exePath:'C:\\Game\\same.exe'}],catalogModel({entries:[{gameId:'1',displayName:'1',executableNames:['same.exe']},{gameId:'2',displayName:'2',executableNames:['same.exe']}]}),1000).length,0);
+console.log('HOME_MODEL_PASS',m.byId.size);

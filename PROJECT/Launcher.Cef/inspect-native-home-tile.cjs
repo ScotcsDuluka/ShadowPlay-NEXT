@@ -1,0 +1,4 @@
+const fs=require('fs'),s=fs.readFileSync(process.argv[2]+'/www/588.30ba9be69043751f.js','utf8');
+for(const k of ['selectors:[["nv-app-program-tile"]]','selectors:[["nv-app-base-tile"]]','selectors:[["nv-app-card"]]']){const i=s.indexOf(k),head=s.slice(0,i),matches=[...head.matchAll(/(?:let|const|var|,)\s*(\w+)=\(\(\)=>\{class n/g)];const last=matches.at(-1);console.log(k,last?.[0],last?.index,head.slice(last?.index,last?.index+220))}
+console.log('selectors:',[...s.matchAll(/selectors:\[\["([^"]+)"\]/g)].map(x=>x[1]).join(' | '));
+const i=s.indexOf('function Re(n,o)');console.log(s.slice(i,i+2500));

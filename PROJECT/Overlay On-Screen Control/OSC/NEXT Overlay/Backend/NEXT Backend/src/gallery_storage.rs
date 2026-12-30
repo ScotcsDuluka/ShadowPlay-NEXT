@@ -4,7 +4,12 @@ use serde_json::{json,Value};
 use std::{fs,io,net::TcpStream,path::{Component,PathBuf},sync::Arc,time::{Duration,Instant}};
 #[path="gallery_inventory.rs"] mod gallery_inventory;
 #[path="gallery_capture.rs"] mod gallery_capture;
-pub(super) fn watch_capture(state:Arc<SharedState>){gallery_capture::watch(state);}
+pub(crate) static DEV_STATE:std::sync::OnceLock<std::sync::Weak<SharedState>>=std::sync::OnceLock::new();
+pub(super) fn watch_capture(state:Arc<SharedState>){
+ let _=DEV_STATE.set(Arc::downgrade(&state));
+ gallery_capture::watch(state);
+}
+pub(super) use gallery_inventory::manual::{prepare_stop,after_stop};
 const KEY:&str="galleryStorage";
 const MIB:u64=1024*1024;
 const MAX_ENTRIES:usize=4096;
@@ -137,7 +142,7 @@ pub fn handle(stream:&mut TcpStream,request:&Request,state:&Arc<SharedState>,met
  let result:Result<Value,(u16,&'static str)>=match method{
   "EnumerateDrives"=>Ok(json!({"drives":windows::drives().into_iter().map(|(name,kind)|json!({"name":name,"type":kind})).collect::<Vec<_>>()})),
   "GetFolderListing" if body["shouldGetOnlyNv"].as_bool()!=Some(true)=>folder_list(&body),
-  "GetFolderListing"|"GetFolderCRC"|"GetRecentUGC"|"GetAppStats"|"GetAppUGC"|"GetFileMetadata"|"GetThumbnail"|"GetImageFileDimensions"=>{
+  "GetFolderListing"|"GetFolderCRC"|"GetRecentUGC"|"GetAppStats"|"GetAppUGC"|"OpenFileLocation"|"GetFileMetadata"|"GetThumbnail"|"GetImageFileDimensions"=>{
    let doc=state.runtime.lock().map_err(|_|io::Error::other("Overlay state lock"))?.store.snapshot();
    let pref=prefs(&doc);
    gallery_inventory::handle(pref["path"].as_str().unwrap_or(""),method,&body)

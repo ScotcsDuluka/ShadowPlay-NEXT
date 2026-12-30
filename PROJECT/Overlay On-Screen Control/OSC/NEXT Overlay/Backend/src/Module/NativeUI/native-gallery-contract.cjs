@@ -1,6 +1,26 @@
 'use strict';
-// Native Angular Gallery/Preview remains unchanged; adapt only its resource URL to the NEXT loopback file boundary.
+// Preserve vendor bytes; adapt Gallery actions to the local authenticated IPC.
 module.exports=function(add){
+ // Both entry points must preserve the file name. The old directory-only
+ // command closed the UI even when the host did not implement it.
+ for (const [label,anchor,file,ns] of [
+  ['selection','let ft=this.gallerySelection.fullFilename;const ht=ft.lastIndexOf(this.dirSeparator);','this.gallerySelection.fullFilename','I'],
+  ['preview','let et=this.fullFilename;const St=this.osService.getDirSeparator(),Gt=et.lastIndexOf(St);','this.fullFilename','P']
+ ]) {
+  const reveal=`if(window.__CRIMSON_CONFIG__?.nativeStorageReal===true){
+   const file=${file};
+   if(!file||this.__nextRevealing)return;
+   this.__nextRevealing=true;
+   const failed=()=>{this.__nextRevealing=false;this.logger.error("Gallery file location unavailable")};
+   const cmd={...${ns}.Ts.Common.Gallery.GetFileMetadata,method:"OpenFileLocation"};
+   this.bridgeService.executeCommand(cmd,{file}).subscribe({
+    next:r=>{if(!r?.opened)return failed();this.__nextRevealing=false;this.oscDisplayService.closeOSC();this.telemetryIgo.sendGalleryOpenedFileLocation()},
+    error:failed,complete:()=>{this.__nextRevealing=false}
+   });
+   return;
+  }`;
+  add('native Gallery reveal '+label,anchor,reveal+anchor);
+ }
  add('native Gallery nvfile compatibility resource bridge',
   'this.fileSrc=O.fg+et.fullFilename,this.fullFilename=et.fullFilename',
   'this.fileSrc=window.__CRIMSON_CONFIG__?.nativeStorageReal===!0?"/__crimson/gallery-media?file="+encodeURIComponent(et.fullFilename):O.fg+et.fullFilename,this.fullFilename=et.fullFilename');

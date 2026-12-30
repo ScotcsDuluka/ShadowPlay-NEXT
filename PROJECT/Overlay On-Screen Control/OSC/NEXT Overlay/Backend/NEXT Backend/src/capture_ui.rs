@@ -19,7 +19,7 @@ fn request_id() -> String {
         IDS.fetch_add(1, Ordering::Relaxed)
     )
 }
-fn http(method: &str, path: &str, body: Value) -> Result<Value, &'static str> {
+pub(crate) fn http(method: &str, path: &str, body: Value) -> Result<Value, &'static str> {
     let addr: SocketAddr = "127.0.0.1:59012"
         .parse()
         .map_err(|_| "gateway_unavailable")?;
@@ -34,6 +34,7 @@ fn http(method: &str, path: &str, body: Value) -> Result<Value, &'static str> {
     stream
         .set_write_timeout(Some(timeout))
         .map_err(|_| "gateway_unavailable")?;
+    stream.set_nodelay(true).map_err(|_|"gateway_unavailable")?;
     let bytes = if method == "GET" {
         vec![]
     } else {
@@ -45,7 +46,7 @@ fn http(method: &str, path: &str, body: Value) -> Result<Value, &'static str> {
         .map_err(|_| "gateway_unavailable")?;
     let mut response = vec![];
     stream
-        .take(70 * 1024)
+        .take(if path=="/v1/gpu/profiles" {8*1024*1024} else {70 * 1024})
         .read_to_end(&mut response)
         .map_err(|_| "gateway_timeout")?;
     let split = response
@@ -116,9 +117,39 @@ fn mutation(t: Transport, s: Value, desired: Option<bool>) -> (u16, Value) {
         command = "Stop";
         body = json!({"jobId":job});
     }
+    let publish = if command=="Stop" && s["channel"]=="DEV" && s["devManualVideo"]==true {
+        crate::gallery_storage::prepare_stop(&s)
+    } else {None};
     let req = json!({"requestId":request_id(),"command":command,"body":body});
     match t("POST", "/v1/capture/request", req) {
-        Ok(r) if matches!(r["status"].as_str(), Some("Accepted" | "Ok")) => (200, json!(true)),
+        Ok(r) if matches!(r["status"].as_str(), Some("Accepted" | "Ok")) => {
+            if s["devManualVideo"]==true && s["channel"]=="DEV" {
+                if let Some(state)=crate::gallery_storage::DEV_STATE.get().and_then(|w|w.upgrade()) {
+                    let send=move |value:Value| {
+                        if let Ok(mut rt)=state.runtime.lock(){
+                            let _=crate::push_event(&mut rt,"Duluka","CaptureSnapshot",value.to_string());
+                            state.changed.notify_all();
+                        }
+                    };
+                    if command=="Stop" {
+                        send(json!({"stopAccepted":true,"runtimeId":s["runtimeId"],"jobId":s["activeJob"]["jobId"],"sessionId":s["activeJob"]["sessionId"]}));
+                    } else {
+                        // Short burst until the owner reports actual frames. The normal watch remains authoritative.
+                        std::thread::spawn(move||{
+                            for _ in 0..40 {
+                                std::thread::sleep(Duration::from_millis(8));
+                                let Ok(current)=snapshot(http) else {break};
+                                if current["runtimeId"]!=s["runtimeId"] {break}
+                                if current["recordingState"]=="Recording" {send(ui_snapshot(&current));break}
+                                if !matches!(current["recordingState"].as_str(),Some("Preparing"|"Starting")) {break}
+                            }
+                        });
+                    }
+                }
+            }
+            if let Some(ticket)=publish {crate::gallery_storage::after_stop(ticket);}
+            (200,json!(true))
+        },
         Ok(r) => (
             409,
             json!({"error":"capture_rejected","detail":r["error"],"recordingKnown":true}),
@@ -189,6 +220,13 @@ fn result(t: Transport, s: &Value, p: &Value) -> (u16, Value) {
 }
 // Read only the versioned Capture owner's actual config and capabilities.
 // Reject a raced runtime/config revision instead of displaying old or mock values.
+fn valid_audio(a:&Value)->bool{
+    a.as_object().is_some_and(|v|v.len()==6)
+        &&a["micEnabled"].is_boolean()&&a["systemVolume"].as_u64().is_some_and(|v|v<=100)
+        &&a["micVolume"].as_u64().is_some_and(|v|v<=100)&&a["micBoostDb"].as_u64().is_some_and(|v|v<=30)
+        &&matches!(a["tracks"].as_str(),Some("Single"|"Separate"))
+        &&(a["micEndpointId"].is_null()&&a["micEnabled"]==false||a["micEndpointId"].as_str().is_some_and(|id|!id.is_empty()&&id.len()<=512&&!id.chars().any(char::is_control)))
+}
 fn settings(t: Transport, s: &Value, p: &Value) -> (u16, Value) {
     if !p.is_null() && !p.as_object().is_some_and(|object| object.is_empty()) {
         return (400, json!({"error":"invalid_request","configKnown":false}));
@@ -212,10 +250,148 @@ fn settings(t: Transport, s: &Value, p: &Value) -> (u16, Value) {
         return (409,json!({"error":"capture_capabilities_invalid","configKnown":false}));
     };
     let safe_list=|value:&Value| value.as_array().map(|list|list.iter().filter_map(identity).take(32).map(str::to_owned).collect::<Vec<_>>()).unwrap_or_default();
+    let test_folder = s["channel"] == "TEST" && engine == "duluka" && source == "Synthetic"
+        && d["encoder"] == "nvenc" && profile == "h264" && !system_audio && !microphone
+        && d["schemaVersion"] == 1 && d["productionOutput"].is_null() && d["desktopTest"].is_null()
+        && d["outputFolder"].as_str().is_some_and(folder_name);
+    let editable = test_folder && revision < (1u64 << 53) - 1 && s["recordingState"] == "Idle"
+        && s["activeJob"].is_null() && s["commandReady"] == true && s["canStart"] == true
+        && provider["features"].as_array().is_some_and(|features| features.iter().any(|f| f == "ManualRecording"));
+    let video=&d["desktopTest"]["video"];
+    let video_known=s["channel"]=="DEV" && s["devManualVideo"]==true && engine=="duluka" && source=="Desktop"
+        && video["revision"].as_u64().is_some_and(|n|n>0&&n<(1u64<<53)-1)
+        && video["fps"].as_u64().is_some_and(|n|(30..=120).contains(&n))
+        && video["bitrateMbps"].as_u64().is_some_and(|n|(1..=120).contains(&n));
+    let preferences_known=video_known&&video["captureCursor"].is_boolean()&&valid_audio(&video["audio"])&&video["audio"]["micEnabled"]==microphone;
+    let endpoints:Vec<Value>=if preferences_known {c["micEndpoints"].as_array().map(|a|a.iter().filter(|e|e["id"].as_str().is_some_and(|id|!id.is_empty()&&id.len()<=512&&!id.chars().any(char::is_control))&&e["name"].as_str().is_some_and(|n|!n.is_empty()&&n.len()<=512&&!n.chars().any(char::is_control))&&e["isDefault"].is_boolean()).take(64).map(|e|json!({"id":e["id"],"name":e["name"],"isDefault":e["isDefault"]})).collect()).unwrap_or_default()}else{vec![]};
+    let video_editable=video_known && s["recordingState"]=="Idle" && s["activeJob"].is_null()
+        && s["commandReady"]==true && s["canStart"]==true;
     (200,json!({"configKnown":true,"runtimeId":runtime,"configRevision":revision,"engineId":engine,"encoder":d["encoder"],"source":source,"profile":profile,
-        "systemAudio":system_audio,"microphone":microphone,"engineState":provider["engineState"],"available":s["commandReady"]==true,"editable":false,
+        "systemAudio":system_audio,"microphone":microphone,"engineState":provider["engineState"],"available":s["commandReady"]==true,"editable":editable,
+        "videoKnown":video_known,"videoEditable":video_editable,"videoRevision":if video_known {video["revision"].clone()}else{Value::Null},
+        "fps":if video_known{video["fps"].clone()}else{Value::Null},"bitrateMbps":if video_known{video["bitrateMbps"].clone()}else{Value::Null},
+        "captureCursor":if preferences_known{video["captureCursor"].clone()}else{Value::Null},
+        "audio":if preferences_known{video["audio"].clone()}else{Value::Null},"micEndpoints":endpoints,
+        "outputScale":if source=="Desktop" {"Native"}else{"Not available"},
+        "outputFolder":if test_folder { d["outputFolder"].clone() } else { Value::Null },
         "supportedEncoders":safe_list(&provider["encoders"]),"supportedProfiles":safe_list(&provider["profiles"]),"features":safe_list(&provider["features"])}))
 }
+// Only offer a single TEST subfolder. Product destinations belong to Gallery.
+// The owner enforces Windows device names, directory pinning and the revision CAS.
+fn folder_name(name: &str) -> bool {
+    !name.is_empty() && name.encode_utf16().count() <= 255 && name.trim() == name
+        && !name.ends_with('.') && !name.chars().any(|c| c.is_control() || r#"\/:*?"<>|"#.contains(c))
+}
+
+// Only the DEV owner may change the two explicitly supported numeric fields.
+// Preserve the authenticated target, audio plan, gallery and configRevision.
+fn set_video_settings(t:Transport,s:&Value,p:&Value)->(u16,Value){
+    let (Some(fps),Some(bitrate),Some(revision))=(p["fps"].as_u64().filter(|v|(30..=120).contains(v)),p["bitrateMbps"].as_u64().filter(|v|(1..=120).contains(v)),p["expectedVideoRevision"].as_u64())else{
+        return (400,json!({"error":"invalid_video_settings"}))
+    };
+    if !p.as_object().is_some_and(|v|v.len()==4)||identity(&p["runtimeId"]).is_none(){return (400,json!({"error":"invalid_request"}))}
+    let (code,current)=settings(t,s,&Value::Null);
+    if code!=200{return (code,current)}
+    if current["videoEditable"]!=true || current["runtimeId"]!=p["runtimeId"] || current["videoRevision"].as_u64()!=Some(revision){
+        return (409,json!({"error":"capture_video_locked_or_stale"}))
+    }
+    if current["fps"]==fps && current["bitrateMbps"]==bitrate{return (200,current)}
+    let Ok(cfg)=t("POST","/v1/capture/request",json!({"requestId":request_id(),"command":"GetConfig","body":{}}))else{return fail("capture_config_unavailable")};
+    let mut next=cfg["data"].clone();
+    if cfg["status"]!="Ok" || cfg["runtimeId"]!=current["runtimeId"] || next["configRevision"]!=current["configRevision"]
+        || next["desktopTest"]["video"]["revision"].as_u64()!=Some(revision) || next["desktopTest"]["video"]["fps"]!=current["fps"]
+        || next["desktopTest"]["video"]["bitrateMbps"]!=current["bitrateMbps"] {return (409,json!({"error":"capture_config_stale"}))}
+    let Some(fields)=next.as_object_mut()else{return fail("capture_config_invalid")};
+    fields.remove("schemaVersion");fields.remove("configRevision");fields.remove("productionOutput");
+    let Some(plan)=next["desktopTest"].as_object_mut()else{return fail("capture_config_invalid")};
+    let Some(new_revision)=revision.checked_add(1)else{return fail("capture_config_invalid")};
+    let Some(video)=plan.get_mut("video").and_then(Value::as_object_mut)else{return fail("capture_config_invalid")};
+    video.insert("revision".into(),json!(new_revision));video.insert("fps".into(),json!(fps));video.insert("bitrateMbps".into(),json!(bitrate));
+    let Ok(reply)=t("POST","/v1/capture/request",json!({"requestId":request_id(),"command":"UpdateConfig","body":{
+        "runtimeId":current["runtimeId"],"expectedConfigRevision":current["configRevision"],"settings":next
+    }}))else{return fail("capture_video_unconfirmed")};
+    if reply["status"]!="Ok"{return (409,json!({"error":"capture_video_rejected"}))}
+    let Ok(fresh)=snapshot(t)else{return fail("capture_video_unconfirmed")};
+    let (code,saved)=settings(t,&fresh,&Value::Null);
+    if code!=200 || saved["runtimeId"]!=current["runtimeId"] || saved["configRevision"]!=current["configRevision"]
+       || saved["videoRevision"]!=new_revision || saved["fps"]!=fps || saved["bitrateMbps"]!=bitrate
+       || reply["runtimeId"]!=current["runtimeId"] || reply["data"]["desktopTest"]["video"]!=next["desktopTest"]["video"]{
+        return fail("capture_video_unconfirmed")
+    }
+    (200,saved)
+}
+fn set_capture_preferences(t:Transport,s:&Value,p:&Value)->(u16,Value){
+    let audio=&p["audio"];let cursor=&p["captureCursor"];
+    let Some(revision)=p["expectedVideoRevision"].as_u64()else{return (400,json!({"error":"invalid_request"}))};
+    if !p.as_object().is_some_and(|v|v.len()==4)||identity(&p["runtimeId"]).is_none()||!cursor.is_boolean()||!valid_audio(audio){return (400,json!({"error":"invalid_capture_preferences"}))}
+    let (code,current)=settings(t,s,&Value::Null);
+    if code!=200{return (code,current)}
+    if current["videoEditable"]!=true||current["runtimeId"]!=p["runtimeId"]||current["videoRevision"].as_u64()!=Some(revision)||!valid_audio(&current["audio"])||!current["captureCursor"].is_boolean(){
+        return (409,json!({"error":"capture_preferences_locked_or_stale"}))
+    }
+    if current["audio"]==*audio&&current["captureCursor"]==*cursor{return(200,current)}
+    if audio["micEnabled"]==true && (current["audio"]["micEnabled"]!=true||audio["micEndpointId"]!=current["audio"]["micEndpointId"])
+        && !current["micEndpoints"].as_array().is_some_and(|list|list.iter().any(|d|d["id"]==audio["micEndpointId"])){
+        return(409,json!({"error":"mic_endpoint_unavailable"}))
+    }
+    let Ok(cfg)=t("POST","/v1/capture/request",json!({"requestId":request_id(),"command":"GetConfig","body":{}}))else{return fail("capture_config_unavailable")};
+    let mut next=cfg["data"].clone();let video=&next["desktopTest"]["video"];
+    if cfg["status"]!="Ok"||cfg["runtimeId"]!=current["runtimeId"]||next["configRevision"]!=current["configRevision"]
+        ||video["revision"].as_u64()!=Some(revision)||video["fps"]!=current["fps"]||video["bitrateMbps"]!=current["bitrateMbps"]
+        ||video["captureCursor"]!=current["captureCursor"]||video["audio"]!=current["audio"]{return(409,json!({"error":"capture_config_stale"}))}
+    let Some(fields)=next.as_object_mut()else{return fail("capture_config_invalid")};
+    fields.remove("schemaVersion");fields.remove("configRevision");fields.remove("productionOutput");
+    let Some(new_revision)=revision.checked_add(1)else{return fail("capture_config_invalid")};
+    next["desktopTest"]["video"]["revision"]=json!(new_revision);
+    next["desktopTest"]["video"]["captureCursor"]=cursor.clone();
+    next["desktopTest"]["video"]["audio"]=audio.clone();
+    next["microphone"]=audio["micEnabled"].clone();
+    let Ok(reply)=t("POST","/v1/capture/request",json!({"requestId":request_id(),"command":"UpdateConfig","body":{"runtimeId":current["runtimeId"],"expectedConfigRevision":current["configRevision"],"settings":next}}))else{return fail("capture_preferences_unconfirmed")};
+    if reply["status"]!="Ok"{return(409,json!({"error":"capture_preferences_rejected"}))}
+    let Ok(fresh)=snapshot(t)else{return fail("capture_preferences_unconfirmed")};
+    let (code,saved)=settings(t,&fresh,&Value::Null);
+    if code!=200||saved["runtimeId"]!=current["runtimeId"]||saved["configRevision"]!=current["configRevision"]||saved["videoRevision"]!=new_revision
+        ||saved["fps"]!=current["fps"]||saved["bitrateMbps"]!=current["bitrateMbps"]||saved["captureCursor"]!=*cursor||saved["audio"]!=*audio
+        ||reply["runtimeId"]!=current["runtimeId"]||reply["data"]["desktopTest"]["video"]!=next["desktopTest"]["video"]{return fail("capture_preferences_unconfirmed")}
+    (200,saved)
+}
+fn set_output_folder(t: Transport, s: &Value, p: &Value) -> (u16, Value) {
+    let Some(folder) = p["outputFolder"].as_str().filter(|name| folder_name(name)) else {
+        return (400, json!({"error":"invalid_output_folder"}));
+    };
+    if !p.as_object().is_some_and(|fields| fields.len() == 3)
+        || identity(&p["runtimeId"]).is_none() || p["expectedConfigRevision"].as_u64().is_none() {
+        return (400, json!({"error":"invalid_request"}));
+    }
+    let (status, current) = settings(t, s, &Value::Null);
+    if status != 200 { return (status, current); }
+    if current["editable"] != true || p["runtimeId"] != current["runtimeId"]
+        || p["expectedConfigRevision"] != current["configRevision"] {
+        return (409, json!({"error":"capture_config_locked_or_stale"}));
+    }
+    if current["outputFolder"] == folder { return (200, current); }
+    let mut next = json!({"outputFolder":folder});
+    for key in ["engineId","encoder","profile","source","systemAudio","microphone"] {
+        next[key] = current[key].clone();
+    }
+    let body = json!({"runtimeId":current["runtimeId"],"expectedConfigRevision":current["configRevision"],"settings":next});
+    let Ok(reply) = t("POST", "/v1/capture/request",
+        json!({"requestId":request_id(),"command":"UpdateConfig","body":body})) else {
+        return fail("capture_config_unconfirmed");
+    };
+    if reply["status"] != "Ok" { return (409, json!({"error":"capture_config_rejected"})); }
+    // A lost acknowledgement must never trigger a retry or a successful UI state.
+    let Ok(fresh) = snapshot(t) else { return fail("capture_config_unconfirmed"); };
+    let (status, saved) = settings(t, &fresh, &Value::Null);
+    if status != 200 || saved["runtimeId"] != current["runtimeId"] || reply["runtimeId"] != current["runtimeId"]
+        || saved["configRevision"].as_u64() != current["configRevision"].as_u64().and_then(|n| n.checked_add(1))
+        || reply["data"]["configRevision"] != saved["configRevision"]
+        || !next.as_object().unwrap().iter().all(|(key, value)| &saved[key] == value && &reply["data"][key] == value) {
+        return fail("capture_config_unconfirmed");
+    }
+    (200, saved)
+}
+
 // Native backend-to-owner requests; not routed from the renderer.
 pub(super) fn gallery_keys() -> Result<Vec<Value>, &'static str> {
     let reply=http("POST","/v1/capture/request",json!({"requestId":request_id(),"command":"ListGalleryReceipts","body":{}}))?;
@@ -240,6 +416,9 @@ fn route(t: Transport, method: &str, p: Value) -> (u16, Value) {
     match method {
         "GetCaptureSnapshot" => (200, ui_snapshot(&s)),
         "GetCaptureSettings" => settings(t, &s, &p),
+        "SetCaptureOutputFolder" => set_output_folder(t, &s, &p),
+        "SetCaptureVideoSettings" => set_video_settings(t,&s,&p),
+        "SetCapturePreferences" => set_capture_preferences(t,&s,&p),
         "GetCaptureResult" => result(t, &s, &p),
         "GetCaptureState" => (
             200,
@@ -311,6 +490,101 @@ mod tests {
             ("POST","/v1/capture/request",Some("GetCapabilities"))=>Ok(json!({"status":"Ok","runtimeId":"R","data":{"selectedEngineId":"duluka","selectedEncoder":"nvenc","engines":[{"engineId":"duluka","engineState":"Ready","encoders":["nvenc"],"profiles":["h264"],"features":["ManualRecording"]}]}})),
             _=>panic!("Unexpected capture settings command")
         }
+    }
+    fn folder_transport(method: &str, path: &str, req: Value) -> Result<Value, &'static str> {
+        if req["command"] == "UpdateConfig" {
+            assert_eq!(req["body"],json!({"runtimeId":"R","expectedConfigRevision":2,"settings":{
+                "engineId":"duluka","source":"Synthetic","encoder":"nvenc","profile":"h264",
+                "outputFolder":"New","microphone":false,"systemAudio":false}}));
+            let mut data = req["body"]["settings"].clone();
+            data["configRevision"] = json!(3);
+            return Ok(json!({"runtimeId":"R","status":"Ok","data":data}));
+        }
+        let mut v = settings_transport(method,path,req.clone())?;
+        if method == "GET" {
+            v["snapshot"]["channel"]=json!("TEST");
+            v["snapshot"]["canStart"]=json!(true);
+        } else if req["command"] == "GetConfig" {
+            v["data"]["schemaVersion"]=json!(1);
+            v["data"]["outputFolder"]=json!("Clips");
+        }
+        Ok(v)
+    }
+    thread_local! { static VIDEO_STATE: std::cell::RefCell<Value> = std::cell::RefCell::new(json!({"revision":1,"fps":30,"bitrateMbps":20})); }
+    fn video_transport(method:&str,path:&str,req:Value)->Result<Value,&'static str>{
+        if req["command"]=="UpdateConfig" {
+            assert_eq!(req["body"]["expectedConfigRevision"],2);
+            assert_eq!(req["body"]["settings"]["engineId"],"duluka");
+            assert_eq!(req["body"]["settings"]["systemAudio"],true);
+            assert_eq!(req["body"]["settings"]["microphone"],false);
+            assert_eq!(req["body"]["settings"]["desktopTest"]["monitorId"],"fixture");
+            VIDEO_STATE.with(|v|*v.borrow_mut()=req["body"]["settings"]["desktopTest"]["video"].clone());
+            let mut data=req["body"]["settings"].clone();data["configRevision"]=json!(2);
+            return Ok(json!({"status":"Ok","runtimeId":"R","data":data}))
+        }
+        let mut v=settings_transport(method,path,req.clone())?;
+        if method=="GET" {
+            v["snapshot"]["channel"]=json!("DEV");v["snapshot"]["devManualVideo"]=json!(true);v["snapshot"]["canStart"]=json!(true);
+        }else if req["command"]=="GetConfig"{
+            v["data"]["source"]=json!("Desktop");v["data"]["systemAudio"]=json!(true);v["data"]["outputFolder"]=json!("Desktop");
+            v["data"]["desktopTest"]=json!({"monitorId":"fixture","video":VIDEO_STATE.with(|x|x.borrow().clone())});
+        }
+        Ok(v)
+    }
+    #[test]
+    fn video_only_idle_dev_owner_readback_and_stale_rejection(){
+        VIDEO_STATE.with(|v|*v.borrow_mut()=json!({"revision":1,"fps":30,"bitrateMbps":20}));
+        let (code,initial)=route(video_transport,"GetCaptureSettings",Value::Null);
+        assert_eq!(code,200);assert_eq!(initial["videoEditable"],true);
+        assert_eq!(initial["fps"],30);
+        let p=json!({"runtimeId":"R","expectedVideoRevision":1,"fps":75,"bitrateMbps":40});
+        let (code,saved)=route(video_transport,"SetCaptureVideoSettings",p.clone());
+        assert_eq!(code,200);assert_eq!(saved["fps"],75);assert_eq!(saved["bitrateMbps"],40);assert_eq!(saved["videoRevision"],2);assert_eq!(saved["configRevision"],2);
+        assert_eq!(route(video_transport,"SetCaptureVideoSettings",p.clone()).0,409);
+        let mut invalid=p.clone();invalid["fps"]=json!(121);assert_eq!(route(video_transport,"SetCaptureVideoSettings",invalid).0,400);
+        let mut busy=snapshot(video_transport).unwrap();busy["recordingState"]=json!("Recording");
+        assert_eq!(set_video_settings(video_transport,&busy,&json!({"runtimeId":"R","expectedVideoRevision":2,"fps":60,"bitrateMbps":20})).0,409);
+    }
+    #[test]
+    fn preference_updates_preserve_video_and_fail_closed() {
+        let a=json!({"systemVolume":100,"micEnabled":false,"micEndpointId":null,"micVolume":100,"micBoostDb":0,"tracks":"Single"});
+        VIDEO_STATE.with(|v|*v.borrow_mut()=json!({"revision":1,"fps":30,"bitrateMbps":20,"captureCursor":false,"audio":a}));
+        let (code,d)=route(video_transport,"GetCaptureSettings",Value::Null);assert_eq!(code,200);assert_eq!(d["captureCursor"],false);
+        let mut audio=d["audio"].clone();audio["systemVolume"]=json!(55);audio["micBoostDb"]=json!(15);audio["tracks"]=json!("Separate");
+        let p=json!({"runtimeId":"R","expectedVideoRevision":1,"captureCursor":true,"audio":audio});
+        let (code,d)=route(video_transport,"SetCapturePreferences",p.clone());assert_eq!(code,200);assert_eq!(d["captureCursor"],true);assert_eq!(d["audio"],audio);
+        assert_eq!(d["fps"],30);assert_eq!(d["videoRevision"],2);
+        assert_eq!(route(video_transport,"SetCapturePreferences",p.clone()).0,409);
+        let (_,d)=route(video_transport,"SetCaptureVideoSettings",json!({"runtimeId":"R","expectedVideoRevision":2,"fps":75,"bitrateMbps":55}));assert_eq!(d["audio"],audio);assert_eq!(d["captureCursor"],true);assert_eq!(d["videoRevision"],3);
+        let mut bad=p;bad["expectedVideoRevision"]=json!(3);bad["audio"]["micEnabled"]=json!(true);bad["audio"]["micEndpointId"]=json!("unlisted");assert_eq!(route(video_transport,"SetCapturePreferences",bad).0,409);
+    }
+    #[test]
+    fn folder_only_idle_test_current_owner_and_confirmed_readback() {
+        let p = json!({"runtimeId":"R","expectedConfigRevision":2,"outputFolder":"New"});
+        let mut s = snapshot(folder_transport).unwrap();
+        let apply = |s:&Value,p:&Value| set_output_folder(folder_transport,s,p).0;
+        for bad in ["", ".", "..", "C:drive", "../escape", "tail.", "a/b", "a\\b"] {
+            let mut invalid = p.clone();
+            invalid["outputFolder"]=json!(bad);
+            assert_eq!(apply(&s,&invalid),400);
+        }
+        for (key,value,code) in [("runtimeId",json!("other"),409),("expectedConfigRevision",json!(1),409),
+            ("systemAudio",json!(true),400),("source",json!("Desktop"),400),("encoder",json!("x"),400)] {
+            let mut invalid = p.clone();
+            invalid[key] = value;
+            assert_eq!(apply(&s,&invalid),code);
+        }
+        assert_eq!(apply(&s,&p),503); // successful ack, old owner readback
+        let mut noop = p.clone();
+        noop["outputFolder"]=json!("Clips");
+        assert_eq!(apply(&s,&noop),200);
+        for channel in ["Product","DEV"] {
+            s["channel"] = json!(channel);
+            assert_eq!(apply(&s,&p),409);
+        }
+        s["channel"]=json!("TEST");
+        s["recordingState"]=json!("Recording");
+        assert_eq!(apply(&s,&p),409);
     }
     #[test]
     fn settings_reads_owner_config_and_capabilities_without_legacy_defaults(){

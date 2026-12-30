@@ -14,11 +14,13 @@ struct Request {
 // Exact allowlist: no arbitrary proxying, registry backups or Graphics launch.
 inline const char* Route(const std::string& method, const std::string& uri) {
   if (method == "GET") {
+    if (uri == "/Duluka/v1/ontology/history") return "/v1/ontology/history";
     if (uri == "/Duluka/v1/gpu/manager") return "/v1/gpu/manager";
     if (uri == "/Duluka/v1/gpu/profiles") return "/v1/gpu/profiles";
     if (uri == "/Duluka/v1/gpu/running-games") return "/v1/gpu/running-games";
     if (uri == "/Duluka/v1/gpu/file-picker/executable") return "/v1/gpu/file-picker/executable";
   } else if (method == "POST") {
+    if (uri == "/Duluka/v1/ontology/history/play") return "/v1/ontology/history/play";
     if (uri == "/Duluka/v1/gpu/profiles/add") return "/v1/gpu/profiles/add";
     if (uri == "/Duluka/v1/gpu/profiles/save") return "/v1/gpu/profiles/save";
     if (uri == "/Duluka/v1/gpu/profiles/remove") return "/v1/gpu/profiles/remove";
@@ -39,7 +41,7 @@ inline int ValidateHeaders(const std::string& raw, unsigned port, Request* resul
   if (a == std::string::npos || b == std::string::npos) return 0;
   const auto method = line.substr(0,a);
   const auto uri = line.substr(a+1,b-a-1);
-  if (uri.compare(0,15,"/Duluka/v1/gpu/") != 0) return 0;
+  if (uri.compare(0,15,"/Duluka/v1/gpu/") != 0 && uri.compare(0,20,"/Duluka/v1/ontology/") != 0) return 0;
   const auto end = raw.find("\r\n\r\n");
   if (end == std::string::npos || end > 16*1024 ||
       raw.substr(0,end).find('\0') != std::string::npos ||
@@ -108,6 +110,11 @@ inline bool ValidateBody(const Request& request, const std::string& body) {
   if(depth||quoted)return false;
   launcherjson::JVal v;
   if(!launcherjson::Parse(body,&v)||v.type!=launcherjson::JVal::kObj)return false;
+  if (request.route=="/v1/ontology/history/play") {
+    if(v.obj.size()!=1 || v.obj[0].first!="gameId" || v.obj[0].second.type!=launcherjson::JVal::kStr) return false;
+    const auto& id=v.obj[0].second.str;if(id.empty()||id.size()>128)return false;
+    for(unsigned char c:id)if(c<33||c>126)return false;return true;
+  }
   bool seen_exe=false,seen_name=false,seen_gpu=false;
   const bool save=request.route=="/v1/gpu/profiles/save";
   const bool apply=request.route=="/v1/gpu/preference/apply";

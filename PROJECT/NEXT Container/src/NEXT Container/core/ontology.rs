@@ -4,6 +4,9 @@ use serde_json::{json,Value};
 use sha2::{Digest,Sha256};
 use std::{collections::{HashMap,HashSet},sync::{Arc,Mutex,OnceLock,Condvar,atomic::{AtomicBool,Ordering}},fs,io::{Read,Write},path::{Path,PathBuf}};
 
+#[path = "ontology_history.rs"]
+mod history;
+
 const SEED: &[u8]=include_bytes!("../../Resources/ApplicationOntology/application-ontology-catalog.json");
 const MANIFEST: &[u8]=include_bytes!("../../Resources/ApplicationOntology/manifest.json");
 const MAX:usize=128*1024;
@@ -52,7 +55,7 @@ fn initial(path:Option<PathBuf>)->Result<Active,String>{
  Ok(Active{catalog:Arc::new(catalog),source,path})
 }
 fn active()->Result<&'static Mutex<Active>,String>{CATALOG.get_or_init(||initial(None).map(Mutex::new)).as_ref().map_err(Clone::clone)}
-pub(super) fn initialize(path:PathBuf){let _=CATALOG.get_or_init(||initial(Some(path)).map(Mutex::new));}
+pub(super) fn initialize(path:PathBuf){if let Some(parent)=path.parent(){history::initialize(parent.join("NEXT-GameHistory.json"));}let _=CATALOG.get_or_init(||initial(Some(path)).map(Mutex::new));}
 fn catalog()->Result<Arc<Catalog>,String>{Ok(active()?.lock().map_err(|_|"catalog state poisoned")?.catalog.clone())}
 fn rank(s:&str)->Option<[u32;3]>{s.split('.').map(str::parse::<u32>).collect::<Result<Vec<_>,_>>().ok()?.try_into().ok()}
 fn reject_link(p:&Path)->std::io::Result<()>{
@@ -127,14 +130,18 @@ fn reconcile(c:&Catalog,s:&mut Foreground)->Option<Value>{
 }
 pub(super) fn record_foreground(observation:Option<(u32,u64,&str)>)->Option<Value>{
  // Lock order: active catalog then foreground, including on cache replacement.
- // No full executable paths are retained or transmitted.
+ // Foreground events still retain only the basename. History stores the observed local path separately for the local Game Profile and Play actions.
  let a=active().ok()?.lock().ok()?;
  let mut s=foreground().lock().ok()?;
  s.observed=observation.and_then(|(pid,created,path)|{
   let name=std::path::Path::new(path).file_name()?.to_str()?;
   Some((pid,created,exe_name(name)?))
  });
- reconcile(&a.catalog,&mut s)
+ let change=reconcile(&a.catalog,&mut s);
+ let recent=change.as_ref().and_then(|_|s.current.as_ref()).and_then(|v|v["gameId"].as_str()).zip(observation.map(|(_,_,path)|path)).map(|(id,path)|(id.to_string(),path.to_string()));
+ drop(s);drop(a);
+ if let Some((id,path))=recent{history::observe(&id,&path);}
+ change
 }
 fn foreground_icon()->Value {
  // Read only the currently matched process. The caller cannot supply an EXE
@@ -147,8 +154,38 @@ fn foreground_icon()->Value {
  if !still_current{return json!({"available":false})}
  json!({"available":icon.is_some(),"generation":generation,"pid":pid,"processCreated":created.to_string(),"gameId":game["gameId"],"iconDataUri":icon})
 }
+// Artwork gating is local and independent of attachment authorization.
+// Hash only the observed executable of a catalog entry with a published pin.
+// The file is opened read-only and bounded, and size evidence rejects updates cheaply.
+fn artwork_verified(entry:&Value,path:&Path)->bool{
+ let Some(hashes)=entry["sha256"].as_array().filter(|h|!h.is_empty()) else{return false};
+ if reject_link(path).is_err(){return false}
+ let Ok(mut f)=fs::File::open(path)else{return false};
+ let Ok(before)=f.metadata()else{return false};
+ if !before.is_file()||before.len()==0||before.len()>256*1024*1024{return false}
+ if let Some(evidence)=entry["identity"]["evidence"].as_array().filter(|e|!e.is_empty()){
+  if !evidence.iter().any(|e|e["sizeBytes"].as_u64()==Some(before.len())){return false}
+ }
+ let mut sha=Sha256::new();let mut buf=[0u8;64*1024];let mut read=0u64;
+ loop{match f.read(&mut buf){Ok(0)=>break,Ok(n)=>{read+=n as u64;if read>before.len(){return false}sha.update(&buf[..n]);},Err(_)=>return false}}
+ let Ok(after)=f.metadata()else{return false};
+ if read!=before.len()||after.len()!=before.len()||before.modified().ok()!=after.modified().ok(){return false}
+ let digest=format!("{:x}",sha.finalize());
+ hashes.iter().any(|h|h.as_str().is_some_and(|pin|pin.eq_ignore_ascii_case(&digest)))
+}
+fn artwork_history_rows()->Result<Vec<Value>,String>{
+ let c=catalog()?;let mut rows=history_rows()?;
+ for row in rows.iter_mut().take(12){
+  let verified=row["exePath"].as_str().and_then(|path|c.entries.iter().find(|e|e["gameId"]==row["gameId"]).map(|e|artwork_verified(e,Path::new(path)))).unwrap_or(false);
+  row["artworkVerified"]=json!(verified);
+ }
+ Ok(rows)
+}
+fn history_rows()->Result<Vec<Value>,String>{let c=catalog()?;Ok(history::recent().into_iter().filter_map(|mut r|{let name=Path::new(r["exePath"].as_str()?).file_name()?.to_str()?;let resolved=resolve_in(&c,name);if resolved["status"]!="matched"||resolved["gameId"]!=r["gameId"]{return None}r["displayName"]=resolved["displayName"].clone();Some(r)}).collect())}
 pub(super) fn route(method:&str,path:&str,body:&[u8])->Option<(u16,Value)>{
  match (method,path){
+  ("GET","/v1/ontology/history")=>Some(match artwork_history_rows(){Ok(games)=>(200,json!({"schemaVersion":1,"games":games})),Err(_)=>(503,json!({"error":"history-unavailable"}))}),
+  ("POST","/v1/ontology/history/play")=>Some(if body.len()>256{(400,json!({"error":"request-bounds"}))}else{let id=serde_json::from_slice::<Value>(body).ok().and_then(|v|v["gameId"].as_str().map(str::to_owned));match (id,history_rows()){(Some(id),Ok(rows))=>match rows.iter().find(|r|r["gameId"]==id){Some(row)=>history::launch(row),None=>(404,json!({"error":"game-unavailable"}))},_=>(400,json!({"error":"invalid-game-id"}))}}),
   ("GET","/v1/ontology/status")=>Some(match active().and_then(|a|{let s=a.lock().map_err(|_|"catalog state poisoned")?;Ok((s.catalog.clone(),s.source))}){
    Ok((c,source))=>(200,json!({"schemaVersion":1,"catalogReady":true,"source":source,"catalogVersion":c.version,"gameCount":c.entries.len(),"knownExecutableNames":c.names.len(),"publicReachability":"unchecked","refreshImplemented":true})),
    Err(_)=>(503,json!({"catalogReady":false,"error":"invalid-bundled-catalog"}))
@@ -171,6 +208,14 @@ pub(super) fn route(method:&str,path:&str,body:&[u8])->Option<(u16,Value)>{
  }
 }
 #[cfg(test)]mod tests{
+ #[test]fn artwork_requires_exact_pinned_bytes(){
+  let dir=std::env::temp_dir().join(format!("next-artwork-{}",std::process::id()));let _=fs::create_dir(&dir);let file=dir.join("fixture.exe");
+  fs::write(&file,b"fixture").unwrap();let digest=format!("{:x}",Sha256::digest(b"fixture"));
+  let pinned=json!({"sha256":[digest],"identity":{"evidence":[{"sizeBytes":7}]}});
+  assert!(artwork_verified(&pinned,&file));assert!(!artwork_verified(&json!({"sha256":[]}),&file));
+  fs::write(&file,b"changed").unwrap();assert!(!artwork_verified(&pinned,&file));
+  fs::write(&file,b"fixture-updated").unwrap();assert!(!artwork_verified(&pinned,&file));let _=fs::remove_file(&file);let _=fs::remove_dir(&dir);
+ }
  use super::*;
  #[test]fn seed(){let c=catalog().unwrap();assert_eq!(c.version,"1.2.10");assert_eq!(c.entries.len(),23);assert_eq!(c.names.len(),26);}
  #[test]fn tamper(){let mut b=SEED.to_vec();b[10]^=1;assert!(parse_catalog(&b,MANIFEST).is_err());}

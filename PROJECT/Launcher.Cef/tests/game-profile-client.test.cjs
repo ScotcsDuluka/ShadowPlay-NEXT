@@ -75,3 +75,27 @@ test('packaging integrates real program route and has no profile-specific backgr
   assert.doesNotMatch(ui,/setInterval|requestAnimationFrame|MutationObserver|localStorage/);
   assert.match(ui,/adapt\(nativeTheme\.ɵcmp,Selector/);
 });
+
+
+test('Overlay manager semantics keep Windows-only UWP read-only and show actual GPU policy',async()=>{
+ const os='C:\\Games\\WindowsOnly.exe',store='Microsoft.Game_abcd!App',named='C:\\Games\\Saved.exe';
+ const h=harness({manager:{profiles:[{name:'Saved',exePath:named,selectedAdapterId:gpu}],windowsApps:[{name:'OS',exePath:os,windowsPreference:'GpuPreference=1;',registryValueKind:'String'},{name:'Store',exePath:store,windowsPreference:'GpuPreference=2;',registryValueKind:'String'}],adapters:[{adapterId:gpu,name:'GPU'}]},'preference/remove':{removed:true}});
+ const r=await h.client.manager(),a=r.profiles.find(x=>x.exePath===os),b=r.profiles.find(x=>x.exePath===store),c=r.profiles.find(x=>x.exePath===named);
+ assert.equal(a.currentAdapterId,'__windows_policy_1__');assert.equal(a.windowsOnly,true);
+ assert.equal(b.readOnly,true);assert.equal(b.windowsPreferenceKind,'highPerformance');
+ assert.equal(c.currentAdapterId,'');assert.equal(c.selectedAdapterId,gpu);
+ await assert.rejects(()=>h.client.remove(b),/read-only/);
+ await assert.rejects(()=>h.client.apply(a,'__windows_policy_1__'),/unavailable/);
+ await h.client.remove(a);assert.equal(h.requests.at(-1).route,'preference/remove');
+});
+test('browse draft duplicate check is read-only and blocks case/slash aliases',async()=>{
+ const h=harness({profiles:{profiles:[{name:'Existing',exePath:'C:/Games/RealGame.exe'}]}});
+ await assert.rejects(()=>h.client.checkNew({exePath:exe,name:'Draft'}),/already exists/);
+ assert.deepEqual(h.requests.map(r=>r.method),['GET']);
+});
+test('leaving view after save cannot send second preference write',async()=>{
+ let resume,requests=[];const c=createClient(async(url,options)=>{requests.push(url);await new Promise(r=>resume=r);return {ok:true,json:async()=>({saved:true})}});
+ const pending=c.apply({name:'Game',exePath:exe},gpu);await new Promise(r=>setImmediate(r));c.cancel();resume();
+ await assert.rejects(()=>pending,e=>e.profileSaved===true&&/page was closed/.test(e.message));
+ assert.equal(requests.length,1);
+});

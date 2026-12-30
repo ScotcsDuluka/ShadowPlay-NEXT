@@ -95,3 +95,15 @@ Run Run-Hardware.cmd from either architecture folder to explicitly enable the ma
 The C ABI is in include/next_sensor_provider.h. Resolve DulukaReadCpuV1 with GetProcAddress. Call on one worker thread, about once a second. Stop polling before unloading. A negative value means unavailable. This provider reads Windows EMI package power after two samples and CPU readings from running LibreHardwareMonitor/OpenHardwareMonitor WMI providers. The Viewer retains its own Core Temp fallback. Power from this plugin updates once per second even when the Viewer refreshes more frequently. Use the EXE alone for native EMI at the selected cadence.
 
 Optional int __cdecl NextPawnStatusV1(void) only checks service status. It returns -1 for unknown, 0 absent, 1 installed but not running or 2 running. No direct PawnIO temperature backend or driver is bundled.
+## PawnIO read-only companion (Intel package temperature)
+
+SDK CPU Sensors.exe is an optional x64 companion. Start SDK Viewer first,
+then explicitly approve elevation of the companion in Windows if PawnIO
+denies ordinary user access. It uses the locally installed PawnIOLib.dll,
+the official signed IntelMSR 0.2.11 module, and only the fixed temperature
+register reads. It does not alter driver security, load unsigned modules,
+write hardware, install a service or elevate the Viewer/Overlay. Samples
+are published once per second through the existing local CpuPublisher.
+The process exits when the Viewer is absent for 30 seconds. Unsupported
+hardware, refused access or invalid readings stay unavailable. The SDK
+Viewer and NEXT Overlay continue to work without the companion.
