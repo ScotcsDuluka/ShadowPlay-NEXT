@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Launcher.vcxproj - Launcher CEF lane host body.
+  Produces Launcher.dll: CefApp/CefClient, the cefQuery message-router
+  bridge (LAUNCHER_* command namespace), the process supervisor (Main.vb
+  contract port), the loopback UI static server and the state-push
+  pipeline. It links the CEF 128 wrapper built for the OSC host. The root
+  Launcher.exe (Bootstrap project) loads this DLL from NEXT Launcher\;
+  the Launcher and NEXT OSC128 share Runtime\CEF128.
+-->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- BL-1 C++ lane: _Bl1CppStamp (root Directory.Build.targets) regenerates
+       src/bl1_version.h with the resolved product version before ResourceCompile. -->
+  <PropertyGroup>
+    <Bl1CppVersionPrefix>LAUNCHER</Bl1CppVersionPrefix>
+  </PropertyGroup>
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectName>Launcher</ProjectName>
+    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+    <ImportDirectoryBuildProps>false</ImportDirectoryBuildProps>
+    <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
+    <ProjectGuid>{7E4F2A91-6C3D-4B58-9A10-E2F5B8D7C6A3}</ProjectGuid>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <CefSdk Condition="'$(CefSdk)'==''">$(CEF_ROOT)\</CefSdk>
+    <!-- CBT1 links the already-built CEF wrapper from the SDK sibling folder.
+         No 122MB library copy is required. Legacy builds keep their inputs. -->
+    <Cbt1CefWrapperLib Condition="'$(ShadowPlayBuildProfile)' == 'CBT1' And '$(Cbt1CefWrapperLib)' == ''">$(CEF_ROOT)\..\128-wrapper-build\libcef_dll_wrapper\Release\libcef_dll_wrapper.lib</Cbt1CefWrapperLib>
+    <OutDir>$(ProjectDir)bin\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)obj\$(Platform)\$(Configuration)\$(ProjectName)\</IntDir>
+    <TargetName>Launcher</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <DisableSpecificWarnings>4100;4127;4244;4481;4512;4701;4702;4996</DisableSpecificWarnings>
+      <AdditionalIncludeDirectories>$(CefSdk);$(ProjectDir)src</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_WIN32;_WINDOWS;UNICODE;_UNICODE;WINVER=0x0A00;_WIN32_WINNT=0x0A00;NOMINMAX;WIN32_LEAN_AND_MEAN;_HAS_EXCEPTIONS=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ExceptionHandling>false</ExceptionHandling>
+      <RuntimeTypeInfo>false</RuntimeTypeInfo>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <StringPooling>true</StringPooling>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <RuntimeLibrary Condition="'$(Configuration)'=='Release'">MultiThreaded</RuntimeLibrary>
+      <RuntimeLibrary Condition="'$(Configuration)'=='Debug'">MultiThreadedDebug</RuntimeLibrary>
+      <Optimization Condition="'$(Configuration)'=='Release'">MaxSpeed</Optimization>
+      <InlineFunctionExpansion Condition="'$(Configuration)'=='Release'">AnySuitable</InlineFunctionExpansion>
+      <PreprocessorDefinitions Condition="'$(Configuration)'=='Release'">NDEBUG;_NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Optimization Condition="'$(Configuration)'=='Debug'">Disabled</Optimization>
+      <BasicRuntimeChecks Condition="'$(Configuration)'=='Debug'">EnableFastChecks</BasicRuntimeChecks>
+    </ClCompile>
+    <Link>
+      <AdditionalLibraryDirectories>"$(CEF_ROOT)\..\128-wrapper-build\libcef_dll_wrapper\Release";"$(CefSdk)Release";%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies Condition="'$(ShadowPlayBuildProfile)' != 'CBT1'">libcef_dll_wrapper.lib;libcef.lib;comctl32.lib;rpcrt4.lib;shlwapi.lib;ws2_32.lib;user32.lib;gdi32.lib;dwmapi.lib;ole32.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'">&quot;$(Cbt1CefWrapperLib)&quot;;libcef.lib;comctl32.lib;rpcrt4.lib;shlwapi.lib;ws2_32.lib;user32.lib;gdi32.lib;dwmapi.lib;ole32.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'">
+    <ResourceCompile>
+      <PreprocessorDefinitions>SHADOWPLAY_CBT1=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="src\launcher_main.cpp" />
+    <ClCompile Include="src\launcher_app.cpp" />
+    <ClCompile Include="src\launcher_client.cpp" />
+    <ClCompile Include="src\launcher_query_handler.cpp" />
+    <ClCompile Include="src\launcher_supervisor.cpp" />
+    <ClCompile Include="src\launcher_http_server.cpp" />
+    <ClCompile Include="src\launcher_intro.cpp" />
+    <ClCompile Include="src\launcher_win.cpp" />
+    <ClCompile Include="src\launcher_util.cpp" />
+    <ClCompile Include="src\launcher_diagnostics.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\launcher_app.h" />
+    <ClInclude Include="src\launcher_client.h" />
+    <ClInclude Include="src\launcher_query_handler.h" />
+    <ClInclude Include="src\launcher_cbt_status.h" />
+    <ClInclude Include="src\launcher_version_status.h" />
+    <ClInclude Include="src\launcher_supervisor.h" />
+    <ClInclude Include="src\launcher_http_server.h" />
+    <ClInclude Include="src\launcher_game_profile_policy.h" />
+    <ClInclude Include="src\launcher_intro.h" />
+    <ClInclude Include="src\launcher_win.h" />
+    <ClInclude Include="src\launcher_util.h" />
+    <ClInclude Include="src\launcher_script.h" />
+    <ClInclude Include="src\launcher_main.h" />
+    <ClInclude Include="src\launcher_json.h" />
+    <ClInclude Include="src\launcher_diagnostics.h" />
+    <ClInclude Include="src\launcher_diagnostics_policy.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="src\version.rc" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <!-- BL-1 C++ lane: vcxproj does not auto-import Directory.Build.* —
+       explicit import gives the native hosts the same version contract. -->
+  <Import Project="$(MSBuildProjectDirectory)\..\..\..\Build\Build-Config\bl1-cpp.targets"
+          Condition="'$(ShadowPlayBuildProfile)' != 'CBT1' And Exists('$(MSBuildProjectDirectory)\..\..\..\Build\Build-Config\bl1-cpp.targets')" />
+  <Import Project="$(MSBuildProjectDirectory)\..\..\..\Build\!Build-Manager\cpp.targets"
+          Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'" />
+</Project>

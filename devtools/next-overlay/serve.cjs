@@ -25,8 +25,8 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const DEFAULTS = {
     port: 8124,
-    bundle: path.join(ROOT, 'PROJECT', 'Overlay On-Screen Control', 'NEXT Overlay', 'osc'),
-    shim: path.join(ROOT, 'PROJECT', 'Overlay On-Screen Control', 'NEXT Overlay', 'shims', 'crimson-shim.js'),
+    bundle: path.join(ROOT, 'PROJECT', '_BUILD', 'Overlay On-Screen Control', 'NEXT Overlay', 'osc'),
+    shim: path.join(ROOT, 'PROJECT', '_BUILD', 'Overlay On-Screen Control', 'NEXT Overlay', 'shims', 'crimson-shim.js'),
     mocks: path.join(__dirname, 'mocks'),
     installedNvidiaWww: path.join(process.env.ProgramFiles || 'C:\\Program Files', 'NVIDIA Corporation', 'NVIDIA App', 'www'),
     out: path.join(__dirname, 'out')
@@ -121,7 +121,7 @@ function createHarness(overrides) {
     // --adapter=<port>: IPC ทุกตัวไปที่ backend ของ NEXT Overlay ตัวจริง แล้วต่อ backend เดิมที่ <port> แทน mock
     const adapterPort = Number(options.adapter) || 0;
     const adapter = adapterPort
-        ? require(path.join(ROOT, 'PROJECT', 'Overlay On-Screen Control', 'NEXT Overlay', 'backend')).createAdapter({
+        ? require(path.join(ROOT, 'PROJECT', '_BUILD', 'Overlay On-Screen Control', 'NEXT Overlay', 'backend')).createAdapter({
             port: adapterPort, pollTimeoutMs: pollTimeoutMs, extraHead: ['/__crimson/host-mock.js'],
             log: message => console.log('[adapter] ' + message), onCall: record
         })

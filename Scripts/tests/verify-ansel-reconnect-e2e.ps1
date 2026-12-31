@@ -4,7 +4,7 @@ param([int]$Frames=550,[switch]$SkipBuild)
 $ErrorActionPreference='Stop'
 if($Frames -lt 300 -or $Frames -gt 2500){throw 'Frames must be between 300 and 2500'}
 $repo=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$native=Join-Path $repo 'Project\NEXT Adapter\Ansel Adapter\ReShade Ansel'
+$native=Join-Path $repo 'Project\_BUILD\NEXT Adapter\Ansel Adapter\ReShade Ansel'
 $fixtureProject=Join-Path $native 'tests\D3D11 Ansel Live Fixture.vcxproj'
 $fixture=Join-Path $native 'tests\bin\x64\Release\D3D11 Ansel Live Fixture.exe'
 $ansel=Join-Path $native 'bin\x64\Release\Ansel Adapter.dll'

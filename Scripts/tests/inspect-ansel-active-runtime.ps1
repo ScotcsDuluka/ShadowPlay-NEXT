@@ -13,11 +13,11 @@ if (-not $activeHost.StartsWith($runtime + '\', [StringComparison]::OrdinalIgnor
 $folder = Split-Path -Parent $activeHost
 if (-not (Test-Path -LiteralPath $activeHost -PathType Leaf)) { throw "Configured adapter host missing: $activeHost" }
 Write-Output "ACTIVE_ADAPTER_HOST=$activeHost"
-$sourceNode = Join-Path $repo 'Project\Overlay On-Screen Control\NEXT ShadowPlay'
+$sourceNode = Join-Path $repo 'Project\_BUILD\Overlay On-Screen Control\NEXT ShadowPlay'
 $runtimeNode = Join-Path $runtime 'Overlay On-Screen Control\NEXT ShadowPlay'
-$anselRoot = Join-Path $repo 'Project\NEXT Adapter\Ansel Adapter\ReShade Ansel'
-$hookRoot = Join-Path $repo 'Project\NEXT Adapter\OSC Adapter\Duluka Hook'
-$hostSource = Join-Path $repo 'Project\NEXT Adapter\OSC Adapter\bin'
+$anselRoot = Join-Path $repo 'Project\_BUILD\NEXT Adapter\Ansel Adapter\ReShade Ansel'
+$hookRoot = Join-Path $repo 'Project\_BUILD\NEXT Adapter\OSC Adapter\Duluka Hook'
+$hostSource = Join-Path $repo 'Project\_BUILD\NEXT Adapter\OSC Adapter\bin'
 $hostFramework = 'net10.0-windows10.0.26100.0'
 $hostX64 = Join-Path $hostSource "x64\Release\$hostFramework\win-x64"
 $hostX86 = Join-Path $hostSource "x86\Release\$hostFramework\win-x86"

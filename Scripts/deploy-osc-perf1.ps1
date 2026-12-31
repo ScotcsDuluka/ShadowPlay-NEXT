@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Continue'
 $build = 'C:\My Project\NVIDIA-Shadowplay\build\NVIDIA ShadowPlay\Overlay On-Screen Control\NEXT OSC'
-$new   = 'C:\My Project\NVIDIA-Shadowplay\Project\Overlay On-Screen Control\NEXT OSC\bin\x64\Release'
+$new   = 'C:\My Project\NVIDIA-Shadowplay\Project\_BUILD\Overlay On-Screen Control\NEXT OSC\bin\x64\Release'
 
 # 1) preserve owner-approved genuine exe under its own backup name (once)
 $genuineBak = Join-Path $build 'NEXT OSC.exe.bak-genuine-20261020'

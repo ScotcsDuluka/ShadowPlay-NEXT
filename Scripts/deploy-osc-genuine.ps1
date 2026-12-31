@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Continue'
 $build = 'C:\My Project\NVIDIA-Shadowplay\build\NVIDIA ShadowPlay\Overlay On-Screen Control\NEXT OSC'
-$new   = 'C:\My Project\NVIDIA-Shadowplay\Project\Overlay On-Screen Control\NEXT OSC\bin\x64\Release'
+$new   = 'C:\My Project\NVIDIA-Shadowplay\Project\_BUILD\Overlay On-Screen Control\NEXT OSC\bin\x64\Release'
 
 # 1) backup current deployed exe (dsf version) under a NEW name — never overwrite .bak-dsf-20261019 (pre-dsf original)
 Copy-Item -LiteralPath (Join-Path $build 'NEXT OSC.exe') -Destination (Join-Path $build 'NEXT OSC.exe.bak-dsf2-20261020') -Force

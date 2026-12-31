@@ -1,6 +1,6 @@
 $ErrorActionPreference='Stop'
 $root=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
-$launcher=Join-Path $root 'PROJECT\Launcher.Cef\ui'
+$launcher=Join-Path $root 'PROJECT\_LAUNCHER\Launcher.Cef\ui'
 $css=[IO.File]::ReadAllText((Join-Path $launcher 'app.css'))
 $tokens=[ordered]@{Background='bg';Panel='panel';Border='border';Green='green';GreenBright='green-bright';White='white';Muted='muted';Text='text'}
 $lines=@('internal static class LauncherTheme {')

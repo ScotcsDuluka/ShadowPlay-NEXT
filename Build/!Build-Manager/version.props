@@ -1,0 +1,15 @@
+﻿<Project>
+  <PropertyGroup Condition="'$(ShadowPlayBuildProfile)' == 'CBT1'">
+    <Company>Duluka Studio</Company>
+    <Authors>ScotcsDuluka</Authors>
+    <Product>ShadowPlay NEXT</Product>
+    <Cbt1VersionTemplate>$(SpnBuildVersion)</Cbt1VersionTemplate>
+    <Cbt1BuildNumber>$(SpnBuildNumber)</Cbt1BuildNumber>
+    <Cbt1ResolvedVersion>$(SpnBuildVersion)</Cbt1ResolvedVersion>
+    <SharedBuildNumber>$(SpnBuildNumber)</SharedBuildNumber>
+    <HardcoreVersion>$(SpnBuildVersion)</HardcoreVersion>
+    <FileVersion>$(SpnBuildVersion)</FileVersion>
+    <InformationalVersion>$(SpnBuildVersion)</InformationalVersion>
+    <ProductVersion>$(SpnBuildVersion)</ProductVersion>
+  </PropertyGroup>
+</Project>

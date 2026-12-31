@@ -4,7 +4,7 @@ param([int]$Frames = 550, [switch]$SkipBuild, [switch]$TestPreset)
 $ErrorActionPreference = 'Stop'
 if ($Frames -lt 200 -or $Frames -gt 1800) { throw 'Frames must be between 200 and 1800.' }
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$anselRoot = Join-Path $repo 'Project\NEXT Adapter\Ansel Adapter\ReShade Ansel'
+$anselRoot = Join-Path $repo 'Project\_BUILD\NEXT Adapter\Ansel Adapter\ReShade Ansel'
 $tests = Join-Path $anselRoot 'tests'
 $vendor = Join-Path $repo 'Build\Dx9Validation\ReShade\ReShade64.dll'
 $scriptPath = Join-Path $repo 'Scripts\tests\ansel-d3d11-live-http.test.js'

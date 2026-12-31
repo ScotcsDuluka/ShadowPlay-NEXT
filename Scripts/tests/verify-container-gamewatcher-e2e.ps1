@@ -4,8 +4,8 @@
 param([switch]$SkipBuild)
 $ErrorActionPreference='Stop'
 $repo=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$ansel=Join-Path $repo 'Project\NEXT Adapter\Ansel Adapter\ReShade Ansel'
-$oscRoot=Join-Path $repo 'Project\NEXT Adapter\OSC Adapter'
+$ansel=Join-Path $repo 'Project\_BUILD\NEXT Adapter\Ansel Adapter\ReShade Ansel'
+$oscRoot=Join-Path $repo 'Project\_BUILD\NEXT Adapter\OSC Adapter'
 $tests=Join-Path $repo 'Project\NVIDIA Container\Tests'
 $sourceExe=Join-Path $ansel 'tests\bin\x64\Release\D3D11 Ansel Live Fixture.exe'
 $shader=Join-Path $ansel 'tests\fixtures\AnselE2E.fx'

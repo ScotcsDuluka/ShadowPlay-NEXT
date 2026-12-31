@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "sourceRoot": "PROJECT",
+  "outputs": {
+    "DEV": "Build/Build-DEV",
+    "Product": "Build/Build-Product",
+    "Test": "Build/$Build-TEST"
+  },
+  "version": {
+    "markerPattern": "#.#.#.#-[tag]",
+    "incrementComponent": 3,
+    "commitOn": "successful-integrated-build",
+    "markerRoot": "Build"
+  },
+  "modules": [
+    {
+      "id": "launcher",
+      "project": "PROJECT/_LAUNCHER/Launcher.Cef/Launcher.vcxproj",
+      "platform": "x64",
+      "artifact": "Launcher.dll"
+    },
+    {
+      "id": "launcher-bootstrap",
+      "project": "PROJECT/_LAUNCHER/Launcher.Cef/Launcher Bootstrap.vcxproj",
+      "platform": "x64",
+      "artifact": "Launcher.exe"
+    },
+    {
+      "id": "container",
+      "project": "PROJECT/_BUILD/NEXT Container/Cargo.toml",
+      "platform": "x64",
+      "artifact": "NEXT Container.exe",
+      "additionalArtifacts": [
+        "NEXT Container User.exe"
+      ],
+      "compiler": "cargo"
+    },
+    {
+      "id": "graphics",
+      "project": "PROJECT/_BUILD/NEXT Graphics/Cargo.toml",
+      "platform": "x64",
+      "artifact": "NEXT Graphics.exe",
+      "compiler": "cargo"
+    },
+    {
+      "id": "sphelper",
+      "project": "PROJECT/_BUILD/NEXT SPHelper/Cargo.toml",
+      "platform": "x64",
+      "artifact": "NEXT SPHelper.exe",
+      "compiler": "cargo"
+    },
+    {
+      "id": "osc128",
+      "project": "PROJECT/_BUILD/Overlay On-Screen Control/NEXT OSC128/NEXT OSC128.vcxproj",
+      "platform": "x64",
+      "artifact": "NEXT OSC128.exe"
+    },
+    {
+      "id": "overlay-backend",
+      "project": "PROJECT/_BUILD/Overlay On-Screen Control/OSC/NEXT Overlay/Backend/NEXT Backend/Cargo.toml",
+      "platform": "x64",
+      "artifact": "NEXT Backend.exe",
+      "compiler": "cargo"
+    },
+    {
+      "id": "overlay-helper",
+      "project": "PROJECT/_BUILD/Overlay On-Screen Control/OSC/NEXT Overlay/NEXT Helper/Cargo.toml",
+      "platform": "x64",
+      "artifact": "NEXT Helper.exe",
+      "compiler": "cargo"
+    },
+    {
+      "id": "osc73",
+      "project": "PROJECT/_BUILD/Overlay On-Screen Control/NEXT OSC73/NEXT OSC.vcxproj",
+      "platform": "x64",
+      "artifact": "NEXT OSC.exe"
+    },
+    {
+      "id": "legacy-wbhelper",
+      "project": "PROJECT/_BUILD/Overlay On-Screen Control/OSC/NEXT ShadowPlay/NEXT WBHelper/Cargo.toml",
+      "platform": "x64",
+      "artifact": "NEXT WBHelper.exe",
+      "compiler": "cargo"
+    }
+  ],
+  "scope": "CEF128 NEXT Overlay and CEF73 NEXT ShadowPlay; mutually exclusive user chain",
+  "sharedRuntime": {
+    "cef128": {
+      "destination": "Build/Build-DEV/Runtime/CEF128",
+      "sdk": "D:/SDK/CEF/cef-sdk/128",
+      "consumers": [
+        "launcher",
+        "osc128"
+      ]
+    },
+    "cef73": {
+      "destination": "Build/Build-DEV/Runtime/CEF",
+      "sdk": "D:/SDK/CEF/cef-sdk/73/cef73",
+      "consumers": [
+        "osc73"
+      ]
+    }
+  }
+}

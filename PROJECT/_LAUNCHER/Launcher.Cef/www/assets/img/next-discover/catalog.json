@@ -1,0 +1,85 @@
+{
+    "source":  "Owner-provided Studio and Ontology artwork, shared owner-provided icon, and Community cover based on owner reference (anonymized generated illustration)",
+    "en":  {
+               "title":  "Discover",
+               "cards":  [
+                             {
+                                 "id":  "d101",
+                                 "title":  "Duluka Studios™",
+                                 "shortDescription":  "Official studio website",
+                                 "longDescription":  "Explore Duluka Studios, our projects, news and creative work.",
+                                 "version":  "",
+                                 "website":  "https://duluka-studios.pages.dev/",
+                                 "images":  {
+                                                "HERO_IMAGE":  "assets/img/next-discover/d101-hero.jpg",
+                                                "GAME_ICON":  "assets/img/next-discover/d103b-icon.png"
+                                            }
+                             },
+                             {
+                                 "id":  "d102",
+                                 "title":  "Duluka Community",
+                                 "shortDescription":  "Connect with the community",
+                                 "longDescription":  "Meet other players and creators, share updates and join the Duluka community.",
+                                 "version":  "",
+                                 "website":  "https://duluka-community.pages.dev/",
+                                 "images":  {
+                                                "HERO_IMAGE":  "assets/img/next-discover/d102b-hero.jpg",
+                                                "GAME_ICON":  "assets/img/next-discover/d103b-icon.png"
+                                            }
+                             },
+                             {
+                                 "id":  "d103",
+                                 "title":  "Ontology",
+                                 "shortDescription":  "Discover supported games",
+                                 "longDescription":  "Browse the Ontology game catalog and explore games supported by ShadowPlay NEXT.",
+                                 "version":  "",
+                                 "website":  "https://nv-ontology.pages.dev/",
+                                 "images":  {
+                                                "HERO_IMAGE":  "assets/img/next-discover/d103c-hero.jpg",
+                                                "GAME_ICON":  "assets/img/next-discover/d103b-icon.png"
+                                            }
+                             }
+                         ]
+           },
+    "th":  {
+               "title":  "ค้นพบ",
+               "cards":  [
+                             {
+                                 "id":  "d101",
+                                 "title":  "Duluka Studios™",
+                                 "shortDescription":  "เว็บไซต์สตูดิโอ",
+                                 "longDescription":  "ติดตามโปรเจกต์ ข่าวสาร และผลงานสร้างสรรค์ของ Duluka Studios",
+                                 "version":  "",
+                                 "website":  "https://duluka-studios.pages.dev/",
+                                 "images":  {
+                                                "HERO_IMAGE":  "assets/img/next-discover/d101-hero.jpg",
+                                                "GAME_ICON":  "assets/img/next-discover/d103b-icon.png"
+                                            }
+                             },
+                             {
+                                 "id":  "d102",
+                                 "title":  "Duluka Community",
+                                 "shortDescription":  "พื้นที่สำหรับคอมมูนิตี้",
+                                 "longDescription":  "พบปะผู้เล่นและครีเอเตอร์ แชร์เรื่องราว และเชื่อมต่อกับชุมชน Duluka",
+                                 "version":  "",
+                                 "website":  "https://duluka-community.pages.dev/",
+                                 "images":  {
+                                                "HERO_IMAGE":  "assets/img/next-discover/d102b-hero.jpg",
+                                                "GAME_ICON":  "assets/img/next-discover/d103b-icon.png"
+                                            }
+                             },
+                             {
+                                 "id":  "d103",
+                                 "title":  "Ontology",
+                                 "shortDescription":  "รวมเกมที่รองรับ",
+                                 "longDescription":  "สำรวจแคตตาล็อกเกม Ontology และเกมที่ ShadowPlay NEXT รองรับ",
+                                 "version":  "",
+                                 "website":  "https://nv-ontology.pages.dev/",
+                                 "images":  {
+                                                "HERO_IMAGE":  "assets/img/next-discover/d103c-hero.jpg",
+                                                "GAME_ICON":  "assets/img/next-discover/d103b-icon.png"
+                                            }
+                             }
+                         ]
+           }
+}

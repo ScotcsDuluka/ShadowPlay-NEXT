@@ -1,0 +1,100 @@
+// version.rc - Launcher CEF lane version stamping (Launcher.exe at the
+// root slot / Launcher.dll in the NvOverlay\Cef shared runtime slot).
+// Version convention follows the sibling CEF lane
+// (3.41.<build counter>.61; Overlay\build.txt currently 3792).
+#include <windows.h>
+
+#ifdef LAUNCHER_TARGET_EXE
+IDI_ICON1 ICON "..\\Assets\\NV.ico"
+#else
+102 ICON "..\\Assets\\LauncherTitleIcon.ico"
+110 ICON "..\\Assets\\Titlebar\\110.ico"
+130 ICON "..\\Assets\\Titlebar\\130.ico"
+111 ICON "..\\Assets\\Titlebar\\111.ico"
+131 ICON "..\\Assets\\Titlebar\\131.ico"
+112 ICON "..\\Assets\\Titlebar\\112.ico"
+132 ICON "..\\Assets\\Titlebar\\132.ico"
+113 ICON "..\\Assets\\Titlebar\\113.ico"
+133 ICON "..\\Assets\\Titlebar\\133.ico"
+114 ICON "..\\Assets\\Titlebar\\114.ico"
+134 ICON "..\\Assets\\Titlebar\\134.ico"
+115 ICON "..\\Assets\\Titlebar\\115.ico"
+135 ICON "..\\Assets\\Titlebar\\135.ico"
+116 ICON "..\\Assets\\Titlebar\\116.ico"
+136 ICON "..\\Assets\\Titlebar\\136.ico"
+117 ICON "..\\Assets\\Titlebar\\117.ico"
+137 ICON "..\\Assets\\Titlebar\\137.ico"
+118 ICON "..\\Assets\\Titlebar\\118.ico"
+138 ICON "..\\Assets\\Titlebar\\138.ico"
+119 ICON "..\\Assets\\Titlebar\\119.ico"
+139 ICON "..\\Assets\\Titlebar\\139.ico"
+120 ICON "..\\Assets\\Titlebar\\120.ico"
+140 ICON "..\\Assets\\Titlebar\\140.ico"
+121 ICON "..\\Assets\\Titlebar\\121.ico"
+141 ICON "..\\Assets\\Titlebar\\141.ico"
+#endif
+
+#define LAUNCHER_FILEVERSION 3,41,3792,61
+#define LAUNCHER_FILEVERSION_STR "3.41.3792.61\0"
+
+// Only the CBT1 resource compiler gets SHADOWPLAY_CBT1 from vcxproj.
+// Leave historical Launcher resource identity untouched in other profiles.
+#ifdef SHADOWPLAY_CBT1
+#define LAUNCHER_RC_COMPANY "Duluka Studios"
+#define LAUNCHER_RC_PRODUCT "NEXT Launcher"
+#define LAUNCHER_RC_DESCRIPTION "NEXT Launcher"
+#define LAUNCHER_RC_COPYRIGHT "Copyright (C) 2026 Duluka Studios"
+#else
+#define LAUNCHER_RC_COMPANY "Duluka Studios"
+#define LAUNCHER_RC_PRODUCT "NEXT Launcher"
+#define LAUNCHER_RC_DESCRIPTION "NEXT Launcher (CEF host)"
+#define LAUNCHER_RC_COPYRIGHT "Copyright (C) 2026 Duluka Studios"
+#endif
+
+// BL-1: generated bl1_version.h overrides the defaults above on every build
+// (Build\Build-Config\bl1-cpp.targets - hardcore / per-project aware).
+#ifdef SHADOWPLAY_CBT1
+#include "cbt1_version.h"
+#else
+#include "bl1_version.h"
+#endif
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION LAUNCHER_FILEVERSION
+ PRODUCTVERSION LAUNCHER_FILEVERSION
+ FILEFLAGSMASK 0x3fL
+#ifdef _DEBUG
+ FILEFLAGS 0x1L
+#else
+ FILEFLAGS 0x0L
+#endif
+ FILEOS 0x40004L
+#ifdef LAUNCHER_TARGET_EXE
+ FILETYPE 0x1L
+#else
+ FILETYPE 0x2L
+#endif
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", LAUNCHER_RC_COMPANY
+            VALUE "FileDescription", LAUNCHER_RC_DESCRIPTION
+            VALUE "FileVersion", LAUNCHER_FILEVERSION_STR
+            VALUE "InternalName", "Launcher"
+            VALUE "LegalCopyright", LAUNCHER_RC_COPYRIGHT
+#ifdef LAUNCHER_TARGET_EXE
+            VALUE "OriginalFilename", "Launcher.exe"
+#else
+            VALUE "OriginalFilename", "Launcher.dll"
+#endif
+            VALUE "ProductName", LAUNCHER_RC_PRODUCT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

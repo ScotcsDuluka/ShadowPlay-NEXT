@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "group": "Global",
+  "components": {
+    "cef128": {
+      "destination": "Build/Build-DEV/Runtime/CEF128",
+      "sdk": "D:/SDK/CEF/cef-sdk/128",
+      "consumers": [
+        "launcher",
+        "osc128"
+      ]
+    },
+    "cef73": {
+      "destination": "Build/Build-DEV/Runtime/CEF",
+      "sdk": "D:/SDK/CEF/cef-sdk/73/cef73",
+      "consumers": [
+        "osc73"
+      ]
+    }
+  },
+  "sourceNote": "CEF dependency SDKs remain external; Runtime artifact version is independent. Source manifest only; no release/package changes."
+}

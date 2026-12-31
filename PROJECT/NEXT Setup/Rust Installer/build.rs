@@ -21,7 +21,8 @@ fn main() {
     let numbers=version.split('.').map(|v|v.parse::<u16>()).collect::<Result<Vec<_>,_>>().expect("valid Setup version");
     assert_eq!(numbers.len(),4,"four-part Setup file version");
     let comma=numbers.iter().map(|n|n.to_string()).collect::<Vec<_>>().join(",");
-    let rc_text=format!(r#"1 ICON "{}"
+    let rc_text=format!(r#"#pragma code_page(65001)
+1 ICON "{}"
 1 VERSIONINFO
 FILEVERSION {}
 PRODUCTVERSION {}
@@ -32,7 +33,7 @@ BEGIN
  BEGIN
   BLOCK "040904B0"
   BEGIN
-   VALUE "CompanyName", "Duluka Studios\0"
+   VALUE "CompanyName", L"Duluka Studios™\0"
    VALUE "FileDescription", "ShadowPlay NEXT Setup\0"
    VALUE "FileVersion", "{}\0"
    VALUE "OriginalFilename", "NEXT Setup.exe\0"

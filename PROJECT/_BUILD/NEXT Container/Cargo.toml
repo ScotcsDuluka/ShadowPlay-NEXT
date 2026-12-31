@@ -1,0 +1,37 @@
+[package]
+name = "nvcontainer-rust"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+
+[features]
+dev-synthetic-smoke = []
+dev-manual = []
+product-manual = ["next-capture/product-manual"]
+default = ["duluka-community"]
+duluka-community = ["next-account/community"]
+
+[dependencies]
+next-capture = { path = "../NEXT Capture" }
+next-account = { path = "../NEXT Account", default-features = false }
+base64 = "0.22"
+serde_json = "1"
+sha2 = "0.10"
+tungstenite = { version = "0.26", default-features = false, features = ["handshake"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+# Cargo cannot produce names with spaces; the manager lane copies these to
+# "NEXT Container.exe" and "NEXT Container User.exe" (Build-Container.ps1).
+[[bin]]
+name = "NEXT-Container"
+path = "src/NEXT Container/main.rs"
+
+[[bin]]
+name = "NEXT-Container-User"
+path = "src/NEXT Container User/main.rs"
+

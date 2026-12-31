@@ -5,7 +5,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$hookRoot = Join-Path $repoRoot 'Project\NEXT Adapter\OSC Adapter\Duluka Hook'
+$hookRoot = Join-Path $repoRoot 'Project\_BUILD\NEXT Adapter\OSC Adapter\Duluka Hook'
 # Use vendor ReShade DLLs with full add-on support, never a simulated runtime.
 # Build both Hook DLLs and DX9 smoke-test projects before running this script.
 $cases = @(@{Arch='x86';Platform='Win32';Dll=$ReShade32},@{Arch='x64';Platform='x64';Dll=$ReShade64})

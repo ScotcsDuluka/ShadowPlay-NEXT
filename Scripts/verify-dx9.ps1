@@ -1,7 +1,7 @@
 param([switch]$Stage)
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$hookRoot = Join-Path $repoRoot 'Project\NEXT Adapter\OSC Adapter\Duluka Hook'
+$hookRoot = Join-Path $repoRoot 'Project\_BUILD\NEXT Adapter\OSC Adapter\Duluka Hook'
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $installation = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $installation) { throw 'Visual Studio C++ tools are required.' }

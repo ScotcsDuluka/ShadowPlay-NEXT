@@ -14,9 +14,9 @@ $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer
 $installation = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $installation) { throw 'Visual Studio C++ tools are required.' }
 $buildExe = Join-Path $installation 'MSBuild\Current\Bin\MSBuild.exe'
-$anselAdapterRoot = Join-Path $repoRoot 'Project\NEXT Adapter\Ansel Adapter'
+$anselAdapterRoot = Join-Path $repoRoot 'Project\_BUILD\NEXT Adapter\Ansel Adapter'
 $anselEngineRoot = Join-Path $anselAdapterRoot 'ReShade Ansel'
-$hookRoot = Join-Path $repoRoot 'Project\NEXT Adapter\OSC Adapter\Duluka Hook'
+$hookRoot = Join-Path $repoRoot 'Project\_BUILD\NEXT Adapter\OSC Adapter\Duluka Hook'
 $oscHostRoot = Split-Path -Parent $hookRoot
 foreach ($projectFile in @((Join-Path $anselEngineRoot 'Ansel Adapter.vcxproj'), (Join-Path $hookRoot 'OSC Adapter.vcxproj'), (Join-Path (Split-Path -Parent $hookRoot) 'OSC Adapter Host.csproj'), (Join-Path $anselEngineRoot 'tests\Ansel Session Tests.vcxproj'))) {
     if ([IO.Path]::GetExtension($projectFile) -eq '.csproj') {
@@ -29,15 +29,15 @@ foreach ($projectFile in @((Join-Path $anselEngineRoot 'Ansel Adapter.vcxproj'),
 & (Join-Path $anselEngineRoot 'tests\bin\x64\Release\Ansel Session Tests.exe')
 if ($LASTEXITCODE -ne 0) { throw 'Native Ansel tests failed.' }
 foreach ($testName in @('RenderApiPolicy.Tests.csproj', 'RemoteLoaderWaitPolicy.Tests.csproj')) {
-    $testProject = Join-Path $repoRoot ('Project\NEXT Adapter\OSC Adapter\tests\' + $testName)
+    $testProject = Join-Path $repoRoot ('Project\_BUILD\NEXT Adapter\OSC Adapter\tests\' + $testName)
     & dotnet run --project $testProject --configuration Release
     if ($LASTEXITCODE -ne 0) { throw "OSC Adapter Host policy tests failed: $testName" }
 }
-& node (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NEXT ShadowPlay\tests\gameFilter.test.js')
+& node (Join-Path $repoRoot 'Project\_BUILD\Overlay On-Screen Control\NEXT ShadowPlay\tests\gameFilter.test.js')
 if ($LASTEXITCODE -ne 0) { throw 'OSC Game Filter integration tests failed.' }
-& node (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NEXT ShadowPlay\tests\gameFilterUi.test.js')
+& node (Join-Path $repoRoot 'Project\_BUILD\Overlay On-Screen Control\NEXT ShadowPlay\tests\gameFilterUi.test.js')
 if ($LASTEXITCODE -ne 0) { throw 'Game Filter UI tests failed' }
-& node (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NEXT ShadowPlay\tests\performanceRoute.test.js')
+& node (Join-Path $repoRoot 'Project\_BUILD\Overlay On-Screen Control\NEXT ShadowPlay\tests\performanceRoute.test.js')
 if ($LASTEXITCODE -ne 0) { throw 'OSC Game Filter UI contract tests failed.' }
 # Guard future Stage edits with a rollback regression run in an isolated temp directory.
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRoot 'Scripts\tests\ansel-stage-transaction.test.ps1')
@@ -144,15 +144,15 @@ if ($Stage -or $PlanStage) {
     }
     # index.js uses this extracted route after Defrag 1; include it alongside index.js.
     foreach ($name in @('ansel-client.js', 'game-filter-route.js', 'route-floor.js', 'performance-route.js', 'container-events-route.js')) {
-        $files += @{ Source = (Join-Path $repoRoot ('Project\Overlay On-Screen Control\NEXT ShadowPlay\shims\' + $name)); Relative = ('Overlay On-Screen Control\NEXT ShadowPlay\shims\' + $name) }
+        $files += @{ Source = (Join-Path $repoRoot ('Project\_BUILD\Overlay On-Screen Control\NEXT ShadowPlay\shims\' + $name)); Relative = ('Overlay On-Screen Control\NEXT ShadowPlay\shims\' + $name) }
     }
-    $files += @{ Source = (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\GameFilter\Ansel\ansel-game-filter.js'); Relative = 'Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\GameFilter\Ansel\ansel-game-filter.js' }
+    $files += @{ Source = (Join-Path $repoRoot 'Project\_BUILD\Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\GameFilter\Ansel\ansel-game-filter.js'); Relative = 'Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\GameFilter\Ansel\ansel-game-filter.js' }
     # The generated Module manifest pins this JS SHA-256. The pair must stage
     # together or the deployed Module integrity check will reject the new JS.
-    $files += @{ Source = (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\module-manifest.json'); Relative = 'Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\module-manifest.json' }
-    $files += @{ Source = (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\Settings\GPUProfiles\gpu-profiles-route.js'); Relative = 'Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\Settings\GPUProfiles\gpu-profiles-route.js' }
-    $files += @{ Source = (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NEXT ShadowPlay\index.js'); Relative = 'Overlay On-Screen Control\NEXT ShadowPlay\index.js' }
-    $files += @{ Source = (Join-Path $repoRoot 'Project\Overlay On-Screen Control\NEXT ShadowPlay\osc\index.html'); Relative = 'Overlay On-Screen Control\NEXT ShadowPlay\osc\index.html' }
+    $files += @{ Source = (Join-Path $repoRoot 'Project\_BUILD\Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\module-manifest.json'); Relative = 'Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\module-manifest.json' }
+    $files += @{ Source = (Join-Path $repoRoot 'Project\_BUILD\Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\Settings\GPUProfiles\gpu-profiles-route.js'); Relative = 'Overlay On-Screen Control\NEXT ShadowPlay\osc\Module\Settings\GPUProfiles\gpu-profiles-route.js' }
+    $files += @{ Source = (Join-Path $repoRoot 'Project\_BUILD\Overlay On-Screen Control\NEXT ShadowPlay\index.js'); Relative = 'Overlay On-Screen Control\NEXT ShadowPlay\index.js' }
+    $files += @{ Source = (Join-Path $repoRoot 'Project\_BUILD\Overlay On-Screen Control\NEXT ShadowPlay\osc\index.html'); Relative = 'Overlay On-Screen Control\NEXT ShadowPlay\osc\index.html' }
     # Prevent publishing mixed-version Host/Native binaries when another agent
     # commits during this build. Git HEAD can change while the worktree is dirty.
     $headNow = [string](& git -C $repoRoot rev-parse HEAD)

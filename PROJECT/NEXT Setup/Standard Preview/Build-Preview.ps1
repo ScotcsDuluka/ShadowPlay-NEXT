@@ -6,7 +6,7 @@ $vswhere='C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe'
 $vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if(!$vs){throw 'MSVC x64 compiler unavailable'}
 $vc=Join-Path $vs.Trim() 'VC\Auxiliary\Build\vcvars64.bat'
-$brand=Join-Path $root 'PROJECT\Launcher.Cef\ui\assets\next-welcome-brand.jpg'
+$brand=Join-Path $root 'PROJECT\_LAUNCHER\Launcher.Cef\ui\assets\next-welcome-brand.jpg'
 $icon=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\setup.ico'))
 $manifest=Join-Path $PSScriptRoot 'SetupStandardPreview.manifest'
 $cpp=Join-Path $PSScriptRoot 'SetupStandardPreview.cpp'

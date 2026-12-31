@@ -186,3 +186,40 @@ Project/Overlay On-Screen Control/NVIDIA NodeAPI/crimson-surface.log.jsonl
 !/Build/Build-DEV/Config-Build/Build-DEV/cbt1.version.props
 !/Build/Build-DEV/Config-Build/Build-DEV/cbt1-cpp.targets
 !/Build/Build-DEV/Config-Build/Build-DEV/*.Build
+
+
+# Source layout 2026-12-31: archive remains local; no generated or agent backup artifacts.
+/PROJECT/_Close Project/
+/PROJECT/_LAUNCHER/Launcher.Cef/src/bl1_version.h
+/PROJECT/_LAUNCHER/Launcher.Cef/**/*.itp-*
+# Rust src/bin is source, not compiled output.
+!/PROJECT/NEXT Setup/Candidate-4.10.1001.8-HOLD/src/bin/
+!/PROJECT/NEXT Setup/Candidate-4.10.1001.8-HOLD/src/bin/*.rs
+# Build Manager source files only; its Staging directory stays ignored.
+!/Build/!Build-Manager/
+/Build/!Build-Manager/*
+!/Build/!Build-Manager/*.ps1
+!/Build/!Build-Manager/BuildMap.json
+!/Build/!Build-Manager/cpp.targets
+!/Build/!Build-Manager/version.props
+!/Build/!Build-Manager/README.md
+
+# Owner-requested local-only Overlay source paths (2026-12-31)
+/PROJECT/_BUILD/Overlay On-Screen Control/OSC/NEXT Overlay/Frontend/osc/
+/PROJECT/_BUILD/Overlay On-Screen Control/OSC/NEXT Overlay/Loacl-Only/
+/PROJECT/_BUILD/Overlay On-Screen Control/OSC/NEXT ShadowPlay/Local-Only/
+/PROJECT/_BUILD/Overlay On-Screen Control/OSC/NEXT ShadowPlay/Frontend/osc/
+
+# Keep only OSC 100% marker files in Git, not local frontend payloads.
+!/PROJECT/_BUILD/Overlay On-Screen Control/OSC/NEXT Overlay/Frontend/osc/
+/PROJECT/_BUILD/Overlay On-Screen Control/OSC/NEXT Overlay/Frontend/osc/*
+!/PROJECT/_BUILD/Overlay On-Screen Control/OSC/NEXT Overlay/Frontend/osc/osc_nvidiaapp_100%
+!/PROJECT/_BUILD/Overlay On-Screen Control/OSC/NEXT ShadowPlay/Frontend/osc/
+/PROJECT/_BUILD/Overlay On-Screen Control/OSC/NEXT ShadowPlay/Frontend/osc/*
+!/PROJECT/_BUILD/Overlay On-Screen Control/OSC/NEXT ShadowPlay/Frontend/osc/osc_gfe_100%
+
+# Preserve existing tracked Launcher loading media after source move.
+!/PROJECT/_LAUNCHER/Launcher.Cef/ui/media/Loading.mp4
+
+# Build Manager version marker is source authority; generated outputs remain local.
+!/Build/[0-9]*.[0-9]*.[0-9]*.[0-9]*-[[]*[]]

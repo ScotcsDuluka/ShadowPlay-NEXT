@@ -1,0 +1,103 @@
+/* Launcher controls use the Overlay dark palette and desktop spacing. CEF 73. */
+@font-face{font-family:MiSansThai;src:url('fonts/MiSansThai.ttf') format('truetype');font-display:swap}
+.workspace { display:none; }
+#particles-canvas,.custom-cursor,.cursor-dot,.quick-module-icon{display:none}
+html,body{width:100%;height:100%;overflow:hidden}
+body.quick-mode{
+  --green:#76b900;--muted:#bcbcbc;--rail:242px;--bar:60px;
+  background:#181818;color:#fff;font:14px/1.5 'Segoe UI',MiSansThai,sans-serif;
+  display:flex;flex-direction:column;user-select:none;
+}
+button,select{font:inherit;color:inherit;cursor:pointer;background:none;border:none}
+button:disabled,select:disabled{cursor:not-allowed}
+button:focus,select:focus{outline:none}
+.keyboard-nav button:focus,.keyboard-nav select:focus{outline:2px solid var(--green);outline-offset:-2px}
+svg{width:24px;height:24px;flex:none;pointer-events:none}
+.quick-mode .main-nav{
+  position:relative;display:flex;align-items:center;flex:0 0 var(--bar);padding:0 16px 0 24px;
+  background:#111;border-bottom:1px solid #363636;box-shadow:none;backdrop-filter:none;z-index:5
+}
+.wordmark,.titlebar-actions,.quick-mode .nav-menu button,.control-row,.quick-module-head{display:flex;align-items:center}
+.wordmark{font-size:18px;font-weight:650;white-space:nowrap}
+.wordmark svg{width:32px;margin-right:10px;color:var(--green)}
+.titlebar-actions{margin-left:auto}
+.titlebar-actions select,#overlayUi{background:#303030!important;border:1px solid #555!important;border-radius:4px!important;padding:0 10px!important;height:36px;font-size:14px!important}
+.titlebar-actions select{max-width:130px;margin:0 14px 0 18px}
+.account,.window-action{height:36px;border-radius:4px}
+.account{font-weight:600;font-size:13px;padding:0 10px}
+.window-action{width:38px;font-size:22px}
+.account:hover,.window-action:hover,.nav-menu button:hover{background:#383838}
+#btnClose:hover{background:#aa2727}
+.quick-mode .nav-menu{
+  position:fixed;top:var(--bar);left:0;bottom:0;width:var(--rail);
+  background:#202020;border-right:1px solid #353535;padding:24px 12px;
+  display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0
+}
+.nav-menu button{position:relative;padding:0 16px;height:54px;margin-bottom:4px;border-radius:4px!important;color:#d7d7d7;font-size:16px;text-align:left;transition:background-color .13s}
+.nav-menu svg{margin-right:16px;width:22px}
+.nav-menu button.active{background:#343434;color:white;font-weight:600}
+.nav-menu button.active svg{color:var(--green)}
+.nav-menu button.active:before{content:'';position:absolute;left:0;top:11px;bottom:11px;width:3px;background:var(--green)}
+.quick-layout{flex:1;min-height:0;margin-left:var(--rail)}
+#quickMain{height:100%;overflow-y:auto;overflow-x:hidden}
+.quick-page{display:none;background:none;padding:34px 44px;max-width:1060px;margin:auto}
+.quick-page.active{display:block;animation:enter-page .16s ease-out}
+@keyframes enter-page{from{opacity:.6;transform:translateX(-8px)}to{opacity:1;transform:none}}
+.page-heading{font:600 32px/1.35 'Segoe UI',MiSansThai,sans-serif;margin:0 0 6px}
+.page-intro{font:inherit;font-size:16px;color:var(--muted);margin:0}
+.quick-power-card,.quick-module-grid,.launcher-empty{background:#292929;margin-top:26px;border-radius:8px!important;overflow:hidden}
+.control-row{padding:24px;min-height:104px}
+.control-row+.control-row,.quick-module+.quick-module{border-top:1px solid #444}
+.control-row>div{flex:1;margin:0 18px;min-width:0}
+.control-row h2,.quick-module strong{font-size:17px;font-weight:600;line-height:1.45}
+.control-row p,.quick-module-description,.launcher-empty p{margin:4px 0 0;color:var(--muted)}
+.control-row>svg{color:#ddd}
+.on .control-row:first-child svg{color:var(--green)}
+#quickPowerToggle{position:relative;font-size:0;width:54px;height:40px;flex:none}
+#quickPowerToggle:before,#quickPowerToggle:after{content:'';position:absolute;border-radius:16px}
+#quickPowerToggle:before{left:3px;top:7px;width:48px;height:26px;background:#707070;transition:background .15s}
+#quickPowerToggle:after{left:7px;top:11px;width:18px;height:18px;background:white;transition:transform .15s}
+.on #quickPowerToggle:before{background:var(--green)}
+.on #quickPowerToggle:after{transform:translateX(22px);background:#141414}
+#quickPowerToggle:disabled{opacity:.55}
+#quickPowerToggle:enabled:hover:before,#quickOpenOverlay:enabled:hover{filter:brightness(1.15)}
+#overlayUi,#quickOpenOverlay{width:164px;max-width:42%}
+#overlayUi:disabled{color:#bcbcbc!important;opacity:1}
+#quickOpenOverlay{min-height:40px;background:var(--green);font-weight:650;color:#101010;border-radius:4px!important;padding:8px}
+#quickOpenOverlay:disabled{background:#444;color:#bbb}
+.keyboard-nav #quickOpenOverlay:focus{outline-color:white}
+.launcher-note{margin:18px 0 0;font-size:13px;color:#aaa;line-height:1.6}
+.quick-module{padding:14px 24px}
+.quick-module-copy{flex:1;min-width:0;overflow-wrap:break-word}
+.quick-module-meta{display:none}
+.quick-module-state{color:#bdbdbd;font-size:13px;margin-left:12px}
+.quick-module-state.running{color:#a6df50}
+.quick-module-state.missing{color:#ff9999}
+.launcher-empty{text-align:center;padding:64px 18px}
+.launcher-empty svg{width:44px;height:44px;color:#aaa;margin-bottom:12px}
+.launcher-empty h2{font-size:20px}
+.launcher-feedback{margin-left:var(--rail);padding:10px 44px;border-top:1px solid #353535;font-size:12px;color:#bcbcbc}
+#actionStatus{margin-left:14px}
+@media(max-width:900px){
+ body.quick-mode{--rail:196px}
+ .quick-page{padding:24px}
+ .control-row{padding:16px}
+ .nav-menu button{font-size:14px;padding:0 10px}
+ .nav-menu svg{margin-right:10px}
+}
+@media(max-width:740px){
+ body.quick-mode{--rail:0px}
+ .quick-mode .nav-menu{position:absolute;top:100%;width:100%;bottom:auto;flex-direction:row;padding:4px}
+ .nav-menu button{flex:1;justify-content:center;height:42px;margin:0;font-size:13px}
+ .quick-layout{margin-top:50px}
+ .nav-menu svg,.wordmark svg,.control-row>svg{display:none}
+ .control-row>div{margin-left:0}
+ .wordmark{font-size:14px}
+ .titlebar-actions select{max-width:92px;margin:0 5px}
+ .quick-mode .main-nav{padding:0 6px}
+ .quick-page{padding:18px 12px}
+ .launcher-feedback{padding:8px 12px}
+}
+@media(prefers-reduced-motion:reduce){
+ .quick-mode *,.quick-mode *:before,.quick-mode *:after{animation:none!important;transition:none!important}
+}

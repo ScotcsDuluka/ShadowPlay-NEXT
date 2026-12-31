@@ -9,7 +9,7 @@ if(!process.argv[2]||!dir.includes('SPN_AnselD3D11_E2E'))throw new Error('Fixtur
 const frames=Number(process.argv[3]||650);
 if(!Number.isInteger(frames)||frames<300||frames>2500)throw new Error('Invalid fixture frame count');
 const repo=path.resolve(__dirname,'../..');
-const nodeRoot=path.join(repo,'Project','Overlay On-Screen Control','NEXT ShadowPlay');
+const nodeRoot=path.join(repo,'Project','_BUILD','Overlay On-Screen Control','NEXT ShadowPlay');
 const express=require(path.join(nodeRoot,'node_modules','express'));
 const mount=require(path.join(nodeRoot,'shims','game-filter-route'));
 const settingsPath=path.join(os.tmpdir(),'spn-ansel-reconnect-'+process.pid+'.json');

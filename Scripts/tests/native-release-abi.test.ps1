@@ -55,7 +55,7 @@ function RetainedExports([string]$label, [string]$src, [string]$dst, [string]$ar
     if ($missing.Count -gt 0) { throw "Removed named exports from $label : $($missing -join ', ')" }
     Write-Output "PASS EXPORTS $label source=$($new.Count) runtime=$($old.Count) added=$($new.Count-$old.Count)"
 }
-$project = 'Project\NEXT Adapter'
+$project = 'Project\_BUILD\NEXT Adapter'
 $runtime = 'Build\NVIDIA ShadowPlay\NEXT Adapter\CrossIntegrity'
 $hook = "$project\OSC Adapter\Duluka Hook\bin"
 RetainedExports 'Ansel x64' "$project\Ansel Adapter\ReShade Ansel\bin\x64\Release\Ansel Adapter.dll" "$runtime\Ansel Adapter.dll" 'x64'

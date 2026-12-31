@@ -1,0 +1,11 @@
+param([ValidateSet('Osc128')][string]$OscHost='Osc128')
+$sdk=if($env:SPN_CEF_SDK){$env:SPN_CEF_SDK}else{'D:\SDK\CEF\cef-sdk'}
+$app='NEXT OSC128'
+$cef=Join-Path $sdk '128'
+$runtimePath='Runtime\CEF128'
+$wrapperProperty='Cef128WrapperLib'
+$wrapperDir='128-wrapper-build'
+$payload=@('chrome_elf.dll','d3dcompiler_47.dll','dxcompiler.dll','dxil.dll','libcef.dll','libEGL.dll','libGLESv2.dll','snapshot_blob.bin','v8_context_snapshot.bin','vk_swiftshader.dll','vk_swiftshader_icd.json','vulkan-1.dll')
+$wrap=Join-Path $sdk ($wrapperDir+'\libcef_dll_wrapper\Release\libcef_dll_wrapper.lib')
+$appPath='Overlay On-Screen Control\'+$app
+$exeName=$app+'.exe'

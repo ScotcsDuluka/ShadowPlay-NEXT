@@ -25,7 +25,7 @@ $tmp=Join-Path $dst 'Temp'; $cache=Join-Path $dst 'NuGet';$offline=Join-Path $ds
 foreach($dir in $copy,$log,$drop,$tmp,$cache,$offline){[IO.Directory]::CreateDirectory($dir)>$null}
 $env:TEMP=$tmp;$env:TMP=$tmp;$env:DOTNET_CLI_HOME=Join-Path $dst 'DotnetHome'
 $env:NUGET_PACKAGES=$cache;$env:DOTNET_CLI_TELEMETRY_OPTOUT='1';$env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1';$env:NUGET_XMLDOC_MODE='skip'
-$groups=@('PROJECT\Launcher.Cef','PROJECT\Overlay On-Screen Control\NEXT OSC','PROJECT\Overlay On-Screen Control\NEXT ShadowPlay\NVIDIA Web Helper','PROJECT\OLD Project\NVIDIA Container','PROJECT\OLD Project\NVIDIA Graphics\NvGraphics.App','PROJECT\OLD Project\NVIDIA Graphics\NvGraphics.Contracts','Common')
+$groups=@('PROJECT\_LAUNCHER\Launcher.Cef','PROJECT\_BUILD\Overlay On-Screen Control\NEXT OSC','PROJECT\_BUILD\Overlay On-Screen Control\NEXT ShadowPlay\NVIDIA Web Helper','PROJECT\OLD Project\NVIDIA Container','PROJECT\OLD Project\NVIDIA Graphics\NvGraphics.App','PROJECT\OLD Project\NVIDIA Graphics\NvGraphics.Contracts','Common')
 foreach($rel in $groups){
  $a=Join-Path $src $rel;$b=Join-Path $copy $rel
  if(-not (Test-Path -LiteralPath $a -PathType Container)){throw "Missing source: $rel"}
@@ -36,7 +36,7 @@ foreach($rel in $groups){
 . (Join-Path $PSScriptRoot 'CBT1.BuildPaths.ps1')
 $paths=Get-Cbt1BuildPaths $src
 $shared=@(
- (Join-Path $src 'PROJECT\NEXT Adapter\OSC Adapter\Duluka Hook\include\osc_frame_bridge.h'),
+ (Join-Path $src 'PROJECT\_BUILD\NEXT Adapter\OSC Adapter\Duluka Hook\include\osc_frame_bridge.h'),
  (Join-Path $src 'Directory.Build.props'),
  (Join-Path $src 'Directory.Build.targets'),
  $paths.manifest,$paths.msbuildStampProps,$paths.nativeCppTargets)
@@ -52,11 +52,11 @@ foreach($id in $pack){
 $cfg=Join-Path $dst 'NuGet.Config'
 [IO.File]::WriteAllText($cfg,('<configuration><packageSources><clear/><add key="Offline" value="'+[Security.SecurityElement]::Escape($offline)+'"/></packageSources></configuration>'))
 $projects=@(
- @('launcher','PROJECT\Launcher.Cef\Launcher.vcxproj','x64','native','Launcher.dll'),
- @('bootstrap','PROJECT\Launcher.Cef\Launcher Bootstrap.vcxproj','x64','native','Launcher.exe'),
- @('osc','PROJECT\Overlay On-Screen Control\NEXT OSC\NEXT OSC.vcxproj','x64','native','NEXT OSC.exe'),
+ @('launcher','PROJECT\_LAUNCHER\Launcher.Cef\Launcher.vcxproj','x64','native','Launcher.dll'),
+ @('bootstrap','PROJECT\_LAUNCHER\Launcher.Cef\Launcher Bootstrap.vcxproj','x64','native','Launcher.exe'),
+ @('osc','PROJECT\_BUILD\Overlay On-Screen Control\NEXT OSC\NEXT OSC.vcxproj','x64','native','NEXT OSC.exe'),
  @('container','PROJECT\OLD Project\NVIDIA Container\NvContainer.csproj','AnyCPU','managed','NvContainer.dll'),
- @('web-helper','PROJECT\Overlay On-Screen Control\NEXT ShadowPlay\NVIDIA Web Helper\NVIDIA Web Helper.vbproj','x64','managed','NVIDIA Web Helper.dll')
+ @('web-helper','PROJECT\_BUILD\Overlay On-Screen Control\NEXT ShadowPlay\NVIDIA Web Helper\NVIDIA Web Helper.vbproj','x64','managed','NVIDIA Web Helper.dll')
 )
 $results=@()
 foreach($job in $projects){
@@ -95,13 +95,13 @@ if(@($results|Where-Object ExitCode -ne 0).Count -eq 0){
  [IO.Directory]::CreateDirectory($uiStage)>$null
  Copy-Item -LiteralPath (Join-Path $drop 'launcher\Launcher.dll') -Destination $cefStage
  Copy-Item -LiteralPath (Join-Path $drop 'bootstrap\Launcher.exe') -Destination $stage
- $sourceUI=Join-Path $copy 'PROJECT\Launcher.Cef\ui'
+ $sourceUI=Join-Path $copy 'PROJECT\_LAUNCHER\Launcher.Cef\ui'
  & robocopy.exe $sourceUI $uiStage /E /XJ /R:0 /W:0 /NFL /NDL /NJH /NJS /NP | Out-Null
  if($LASTEXITCODE -ge 8){throw 'Launcher offline UI staging failed'}
  $nodeCmd=Get-Command node.exe -ErrorAction SilentlyContinue
  $node=if($nodeCmd){$nodeCmd.Source}else{Join-Path $HOME '.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe'}
  if(-not (Test-Path -LiteralPath $node -PathType Leaf)){throw 'Node is required to validate Launcher parity'}
- $here=Join-Path $copy 'PROJECT\Launcher.Cef\tests'
+ $here=Join-Path $copy 'PROJECT\_LAUNCHER\Launcher.Cef\tests'
  $files=@('quick-ui.test.cjs','open-overlay-readiness.test.cjs','appearance-profile.test.cjs','command-center-ui.test.cjs','launcher-callback-threading-contract.test.cjs','overlay-power-contract.test.cjs')|ForEach-Object{Join-Path $here $_}
  $trace=Join-Path $log 'launcher-offline-tests.log'
  $old=$ErrorActionPreference;$ErrorActionPreference='Continue'
