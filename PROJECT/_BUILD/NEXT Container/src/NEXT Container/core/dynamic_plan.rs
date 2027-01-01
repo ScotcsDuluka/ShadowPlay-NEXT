@@ -32,17 +32,34 @@ pub struct Intent {pub channel:Channel,pub version:Version,pub catalog_sha256:St
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Binding {pub account:String,pub session:u32}
 #[derive(Clone, Debug)]
-pub struct Grant {pub intent:Intent,pub binding:Binding,pub setup_sha256:String,pub expires:u64}
+pub struct Grant {pub intent:Intent,pub binding:Binding,pub setup_sha256:String,pub expires:u64,pub operation:Option<SetupOperation>}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum SetupOperation { Install,Update,Uninstall }
+impl SetupOperation {
+ pub fn parse(s:&str)->Option<Self>{match s{"Install"=>Some(Self::Install),"Update"=>Some(Self::Update),"Uninstall"=>Some(Self::Uninstall),_=>None}}
+ pub fn name(self)->&'static str{match self{Self::Install=>"Install",Self::Update=>"Update",Self::Uninstall=>"Uninstall"}}
+ pub fn marker(self,channel:Channel,version:Version)->Option<serde_json::Value>{
+  let name=match channel{Channel::CbtTest=>"CBTTEST",Channel::Cbt1=>"CBT1",Channel::Stable=>"STABLE",Channel::Beta=>"BETA",Channel::Obt=>"OBT",Channel::Global=>"GLOBAL"};
+  if channel==Channel::Global && self!=Self::Update{return None}
+  let [a,b,c,d]=version.0;
+  let tag=if channel==Channel::Global{None}else{Some(format!("{name}_{a}.{b}.{c}.{d}_{name}"))};
+  Some(serde_json::json!({"source":"Launcher","action":self.name(),"target":if channel==Channel::Global{"Global"}else{"Build"},"tag":tag}))
+ }
+}
 #[derive(Default)]pub struct Tickets {outstanding:BTreeMap<String,Grant>}
 fn digest(s:&str)->bool{s.len()==64&&s.bytes().all(|b|b.is_ascii_digit()||matches!(b,b'a'..=b'f'))}
 fn nonce(s:&str)->bool{s.len()==43&&s.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'-'|b'_'))}
 impl Tickets {
  // Call only from verified Launcher peer after live account/channel entitlement.
  pub fn issue(&mut self,id:String,intent:Intent,binding:Binding,setup_sha256:String,now:u64,entitled:bool)->Result<(),&'static str>{
+  self.issue_operation(id,intent,binding,setup_sha256,now,entitled,None)
+ }
+ pub fn issue_operation(&mut self,id:String,intent:Intent,binding:Binding,setup_sha256:String,now:u64,entitled:bool,operation:Option<SetupOperation>)->Result<(),&'static str>{
+  if operation.is_some_and(|op|op.marker(intent.channel,intent.version).is_none()){return Err("invalid setup operation")}
   if !entitled||binding.account.is_empty()||binding.account.len()>128||binding.session==0||!nonce(&id)||!digest(&intent.catalog_sha256)||!digest(&setup_sha256){return Err("authorization rejected")}
   self.outstanding.retain(|_,g|g.expires>now);
   if self.outstanding.contains_key(&id)||self.outstanding.len()>=4{return Err("ticket unavailable")}
-  self.outstanding.insert(id,Grant{intent,binding,setup_sha256,expires:now.checked_add(TICKET_TTL).ok_or("clock overflow")?});Ok(())
+  self.outstanding.insert(id,Grant{intent,binding,setup_sha256,expires:now.checked_add(TICKET_TTL).ok_or("clock overflow")?,operation});Ok(())
  }
  // Caller supplies OS-verified peer image digest and desktop binding, not JSON assertions.
  pub fn consume(&mut self,id:&str,binding:&Binding,verified_peer_sha:&str,now:u64,entitled:bool)->Result<Grant,&'static str>{
@@ -98,7 +115,7 @@ pub fn plan(installed:&Installed,catalog:&Catalog,grant:Option<&Grant>,catalog_d
  fn c()->Catalog{let rt=a("1.0.0.1",'b');Catalog{setup:a("1.0.0.2",'c'),launcher:a("1.0.0.2",'a'),runtime:rt.clone(),builds:BTreeMap::from([(Channel::CbtTest,BuildArtifact{channel:Channel::CbtTest,artifact:a("4.10.1001.2",'d'),required_launcher:v("1.0.0.2"),runtime_sha256:rt.sha256})])}}
  fn binding()->Binding{Binding{account:"test-account".into(),session:1}}
  fn intent()->Intent{Intent{channel:Channel::CbtTest,version:v("4.10.1001.2"),catalog_sha256:"e".repeat(64)}}
- fn grant()->Grant{Grant{intent:intent(),binding:binding(),setup_sha256:"c".repeat(64),expires:120}}
+ fn grant()->Grant{Grant{intent:intent(),binding:binding(),setup_sha256:"c".repeat(64),expires:120,operation:None}}
  fn installed(c:&Catalog)->Installed{Installed{launcher:Some(c.launcher.clone()),runtime:Some(c.runtime.clone()),build:None}}
  #[test]fn fresh_only_global(){assert_eq!(plan(&Installed::default(),&c(),None,&"e".repeat(64),1),Ok(Action::InstallGlobal(vec![Role::Launcher,Role::Runtime])))}
  #[test]fn existing_standalone_redirect(){let c=c();assert_eq!(plan(&installed(&c),&c,None,&"e".repeat(64),1),Ok(Action::ReturnToLauncher))}
@@ -123,4 +140,16 @@ pub fn plan(installed:&Installed,catalog:&Catalog,grant:Option<&Grant>,catalog_d
  #[test]fn same_build_version_changed_hash_is_not_update(){let c=c();let mut i=installed(&c);let mut b=c.builds[&Channel::CbtTest].clone();b.artifact.sha256="f".repeat(64);i.build=Some(b);assert!(plan(&i,&c,Some(&grant()),&"e".repeat(64),1).is_err());}
  #[test]fn ticket_rejects_replay_and_wrong_peer_account(){let mut t=Tickets::default();let id="a".repeat(43);assert!(t.issue(id.clone(),intent(),binding(),"c".repeat(64),10,true).is_ok());let mut wrong=binding();wrong.account="other".into();assert!(t.consume(&id,&wrong,&"c".repeat(64),11,true).is_err());assert!(t.consume(&id,&binding(),&"d".repeat(64),11,true).is_err());assert!(t.consume(&id,&binding(),&"c".repeat(64),11,true).is_ok());assert!(t.consume(&id,&binding(),&"c".repeat(64),11,true).is_err())}
  #[test]fn ticket_expiry_and_revocation(){let mut t=Tickets::default();let id="a".repeat(43);assert!(t.issue(id.clone(),intent(),binding(),"c".repeat(64),10,false).is_err());t.issue(id.clone(),intent(),binding(),"c".repeat(64),10,true).unwrap();assert!(t.consume(&id,&binding(),&"c".repeat(64),130,true).is_err());t.revoke_all();assert!(t.consume(&id,&binding(),&"c".repeat(64),11,true).is_err());}
+ #[test]fn operation_marker_roundtrip(){
+  let mut t=Tickets::default();let id="z".repeat(43);
+  for op in [SetupOperation::Install,SetupOperation::Update,SetupOperation::Uninstall]{
+   assert!(t.issue_operation(id.clone(),intent(),binding(),"c".repeat(64),1,true,Some(op)).is_ok());
+   let g=t.consume(&id,&binding(),&"c".repeat(64),2,true).unwrap();assert_eq!(g.operation,Some(op));
+   let marker=op.marker(g.intent.channel,g.intent.version).unwrap();assert_eq!(marker["action"],op.name());assert_eq!(marker["target"],"Build");
+  }
+  assert!(SetupOperation::Uninstall.marker(Channel::Global,v("4.10.1001.1")).is_none());
+  assert!(SetupOperation::Update.marker(Channel::Global,v("4.10.1001.1")).unwrap()["tag"].is_null());
+  assert!(SetupOperation::parse("invalid").is_none());
+ }
+
 }

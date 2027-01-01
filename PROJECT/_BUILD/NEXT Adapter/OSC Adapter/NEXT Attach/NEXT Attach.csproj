@@ -9,6 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="tests\**\*.cs" />
+    <!-- Only the legacy parser tests use a direct catalog client. -->
+    <Compile Remove="OntologyCatalog.cs;tests\**\*.cs" />
   </ItemGroup>
 </Project>

@@ -75,6 +75,7 @@ inline bool SelectDynamicInstaller(const launcherjson::JVal& root,Installer* out
  *catalogHash=launcherjson::GetStr(*catalog,"sha256");return true;
 }
 inline bool SetupReady(const launcherjson::JVal& root,const std::string& channel,const std::string& release){Installer installer;std::string hash;return SelectDynamicInstaller(root,&installer,&hash);}
+inline bool SetupStageReady(const launcherjson::JVal& root){Installer installer;std::string hash;return SelectDynamicInstaller(root,&installer,&hash)&&installer.version=="4.10.1001.8";}
 inline std::string Normalize(const std::string& body,const std::string& expected="CBT1",bool requireV2=false){
  const std::string fail="{\"ok\":false}";const auto key=ChannelKey(expected);if(key.empty())return fail;
  launcherjson::JVal v;if(!launcherjson::Parse(body,&v)||v.type!=launcherjson::JVal::kObj)return fail;
@@ -92,7 +93,7 @@ inline std::string Normalize(const std::string& body,const std::string& expected
  if((schema->num==2&&(!status||!maintenance))||(status&&status->AsString()!="online")||(maintenance&&(maintenance->type!=launcherjson::JVal::kBool||maintenance->b)))return fail;
  const auto* required=update->Find("required");const auto* minimum=update->Find("minimum_version");std::array<unsigned,4> release{},min{};
  if(!required||required->type!=launcherjson::JVal::kBool||!minimum||!Version(version->AsString(),&release)||!Version(minimum->AsString(),&min)||min>release)return fail;
- return "{\"ok\":true,\"channel\":\""+expected+"\",\"version\":\""+version->str+"\",\"minimumVersion\":\""+minimum->str+"\",\"required\":"+(required->b?"true":"false")+",\"packageReady\":"+(DownloadReady(update)?"true":"false")+",\"setupReady\":"+(schema->num==2&&SetupReady(v,expected,version->str)?"true":"false")+"}";
+ return "{\"ok\":true,\"channel\":\""+expected+"\",\"version\":\""+version->str+"\",\"minimumVersion\":\""+minimum->str+"\",\"required\":"+(required->b?"true":"false")+",\"packageReady\":"+(DownloadReady(update)?"true":"false")+",\"setupReady\":"+(schema->num==2&&SetupReady(v,expected,version->str)?"true":"false")+",\"setupStageReady\":"+(schema->num==2&&SetupStageReady(v)?"true":"false")+"}";
 }
 // The installed Launcher version is obtained from the executable's resource,
 // not from the ShadowPlay package marker or the remote version feed.
@@ -117,7 +118,7 @@ inline std::string ReadPublicBody(){
  HINTERNET session=WinHttpOpen(L"ShadowPlay NEXT Version",WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0);if(!session)return fail;
  struct Close{HINTERNET h;~Close(){if(h)WinHttpCloseHandle(h);}} a{session};WinHttpSetTimeouts(session,5000,10000,15000,20000);
  HINTERNET conn=WinHttpConnect(session,L"drive.usercontent.google.com",443,0);if(!conn)return fail;Close b{conn};
- HINTERNET req=WinHttpOpenRequest(conn,L"GET",(Rc104TestFeed()?L"/download?id=1p8Z_vnEha5Q6hN5WVzwY1bqGxswbdf8R&export=download":L"/download?id=1zbmz412Upo1bKZFZRszyhov5S6fP0MmM&export=download"),nullptr,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,WINHTTP_FLAG_SECURE);if(!req)return fail;Close c{req};
+ HINTERNET req=WinHttpOpenRequest(conn,L"GET",L"/download?id=1zbmz412Upo1bKZFZRszyhov5S6fP0MmM&export=download",nullptr,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,WINHTTP_FLAG_SECURE);if(!req)return fail;Close c{req};
  DWORD disable=WINHTTP_DISABLE_COOKIES|WINHTTP_DISABLE_AUTHENTICATION|WINHTTP_DISABLE_REDIRECTS,never=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
  if(!WinHttpSetOption(req,WINHTTP_OPTION_DISABLE_FEATURE,&disable,sizeof(disable))||!WinHttpSetOption(req,WINHTTP_OPTION_REDIRECT_POLICY,&never,sizeof(never)))return fail;
  if(!WinHttpSendRequest(req,L"Accept: application/json, application/octet-stream\r\nCache-Control: no-cache\r\n",DWORD(-1),WINHTTP_NO_REQUEST_DATA,0,0,0)||!WinHttpReceiveResponse(req,nullptr))return fail;

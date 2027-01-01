@@ -13,6 +13,11 @@ module.exports=function(add,vendorText){
     add('register supplied OBS icon in native icon registry',registry,
         'function ua(vt,en){vt.addSvgIconLiteral("next_obs_studio",en.bypassSecurityTrustHtml('+JSON.stringify(iconSvg)+'));return vt.addSvgIconSetLiteral');
 
+    // Catalog notice uses the existing native General checkbox and local Notifier preference.
+    const generalRow='{control:f.Jkt.OpenOverlay,text:this.featureSupportService.isGuestAppFlowWrapper()?"settings.guestApp.IngameOverlayNoThe":"settings.IngameOverlayNoThe",state:this.initialState,enable:!0}';
+    add('catalog update notification in native General',generalRow,generalRow+',{control:"nextOntologyCatalogUpdated",text:"Game catalog updates",state:window.__nextNativeNotifier?.catalogNotifications.get()??!0,enable:!0}');
+    const saveRow='onStateChanged(Te){this.notificationSettingChanged=!0;';
+    add('catalog notification preference uses native checkbox',saveRow,'onStateChanged(Te){const item=this.notifications[Te];if(item?.control==="nextOntologyCatalogUpdated"){const prefs=window.__nextNativeNotifier?.catalogNotifications;if(!prefs?.set(!!item.state))item.state=prefs?.get()??!0;return}this.notificationSettingChanged=!0;');
     // Native nv-input has a hardcoded text type. Optional password input is
     // backwards-compatible: every other native field remains type=text.
     add('native text input supports optional masked OBS password',

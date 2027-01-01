@@ -3,11 +3,16 @@ param([switch]$DeployDev,[switch]$DeployUserDev,[switch]$DeployUserArtifact)
 $ErrorActionPreference='Stop'
 if(($DeployDev -and ($DeployUserDev -or $DeployUserArtifact)) -or ($DeployUserDev -and $DeployUserArtifact)){throw 'Choose exactly one Container deployment mode'}
 . (Join-Path $PSScriptRoot 'Version.ps1')
+if($null -eq $SpnBuildTransaction -and !$DeployUserArtifact){
+    $spnScript=$PSCommandPath; $spnArgs=@{}; foreach($key in $PSBoundParameters.Keys){$spnArgs[$key]=$PSBoundParameters[$key]}
+    Invoke-SpnVersionedBuild -BuildRoot (Split-Path -Parent $PSScriptRoot) -Build { & $spnScript @spnArgs }
+    return
+}
 $b=Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'DevOutput.ps1')
 $dev=Get-SpnDevOutputRoot -BuildRoot $b
 $r=Split-Path -Parent $b
-$v=Get-SpnVersion $b
+$v=Get-SpnBuildVersion $b
 $p=Join-Path $r 'PROJECT\_BUILD\NEXT Container'
 $env:SPN_BUILD_VERSION=$v.Version
 $env:CARGO_HOME='D:\Development\Rust\cargo'
@@ -43,6 +48,15 @@ foreach($n in $final.Keys){
  $icon.Dispose()
  "VERIFIED $t $($i.FileVersion) $($f.Length) bytes"
 }
+# Build-lease verification keys (public) come from the tracked lease-public-keys.txt.
+# The service binary verifies leases with them: a build missing a key its lane
+# needs can never be authorized, so it fails here instead of being deployed locked.
+# DEV lanes serve the installed DEV identity (CBTTEST); a CBT1 release needs both.
+$keys=@{}; foreach($line in Get-Content -LiteralPath (Join-Path $p 'lease-public-keys.txt')){ $t=$line.Trim(); if($t -and -not $t.StartsWith('#') -and $t.Contains('=')){ $k,$v2=$t.Split('=',2); $keys[$k]=$v2.Trim().ToLower() } }
+$service=[IO.File]::ReadAllText((Join-Path $src 'NEXT-Container.exe'),[Text.Encoding]::GetEncoding(28591))
+$required=@('CBTTEST'); if($v.Tag -eq 'CBT1' -and !$DeployDev -and !$DeployUserDev){$required+='CBT1'}
+foreach($channel in $required){ $k=$keys[$channel]; if(!$k){throw "Lease verification key for $channel is not provisioned in lease-public-keys.txt"}; if(!$service.Contains($k)){throw "Built NEXT Container.exe does not embed the $channel lease verification key"} }
+"VERIFIED lease keys embedded: $($required -join ', ')"
 if(!$DeployDev -and !$DeployUserDev -and !$DeployUserArtifact){return}
 # WBHelper has its own build and deployment lane.
 $layout=[ordered]@{
@@ -75,4 +89,4 @@ try{
 # No configuration is staged into DEV: Container.config.json lives in the shared
 # data folder (%ProgramData%\ShadowPlay NEXT DEV) and NEXT Container.exe
 # writes it. The service creates the folder and its Logs on start.
-"BACKUP $backup ; marker unchanged; no process started"
+"BACKUP $backup ; version transaction handled by Build Manager; no process started"

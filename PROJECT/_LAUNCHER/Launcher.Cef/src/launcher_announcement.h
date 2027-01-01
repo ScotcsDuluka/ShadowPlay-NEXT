@@ -5,7 +5,7 @@
 namespace launchannounce {
 using launcherjson::JVal;
 inline constexpr size_t kMaxBytes=32768;
-inline bool Scope(const std::string& s){return s=="no_channel"||s=="cbt_test"||s=="cbt_1";}
+inline bool Scope(const std::string& s){return !s.empty()&&s.size()<=32&&std::all_of(s.begin(),s.end(),[](char c){return (c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_'||c=='-';});}
 inline std::string Channel(const std::string& s){return s=="cbt_test"?"CBTTEST":s=="cbt_1"?"CBT1":"";}
 inline std::string ButtonKey(const JVal* v){
  if(!v)return {};if(v->type==JVal::kBool)return v->b?"BT.LearnMore":"";
@@ -59,40 +59,48 @@ inline std::string Plain(const JVal* v,size_t max){
  return v->str;
 }
 inline JVal Notes(const JVal* a){auto out=Arr();if(!a||a->type!=JVal::kArr||a->arr.size()>30)return out;for(const auto& x:a->arr){auto s=Plain(&x,500);if(s.empty())return Arr();out.arr.push_back(String(std::move(s)));}return out;}
-inline std::string Scoped(const std::string& body,const std::string& key,const std::string& version,bool allowActions=true){
+inline JVal RichHighlights(const JVal* a){
+ auto out=Arr();if(!a||a->type!=JVal::kArr||a->arr.empty()||a->arr.size()>2)return out;
+ static const std::set<std::string> categories={"display","laptop","gpu","ops","game","app","hardware","whats_new","whats_fixed"};
+ for(const auto& group:a->arr){
+  const auto title=Plain(group.Find("title"),160);const auto* sections=group.Find("elements");if(title.empty()||!sections||sections->type!=JVal::kArr||sections->arr.empty()||sections->arr.size()>8)return Arr();
+  auto g=Obj(),subs=Arr();g.obj.emplace_back("title",String(title));size_t count=0;
+  for(const auto& section:sections->arr){
+   const auto subtitle=Plain(section.Find("title"),160);const auto* items=section.Find("elements");if(!items||items->type!=JVal::kArr||items->arr.empty()||items->arr.size()>30||count+items->arr.size()>30)return Arr();count+=items->arr.size();
+   auto sub=Obj(),leaves=Arr();sub.obj.emplace_back("title",String(subtitle));
+   for(const auto& item:items->arr){const auto body=Plain(item.Find("title"),500),category=Plain(item.Find("category"),32);if(body.empty()||!categories.count(category))return Arr();auto leaf=Obj();leaf.obj.emplace_back("title",String(body));leaf.obj.emplace_back("category",String(category));leaves.arr.push_back(std::move(leaf));}
+   sub.obj.emplace_back("elements",std::move(leaves));subs.arr.push_back(std::move(sub));
+  }
+  g.obj.emplace_back("elements",std::move(subs));out.arr.push_back(std::move(g));
+ }return out;
+}
+inline std::string Scoped(const std::string& body,const std::string& key,const std::string& /*legacyVersion*/="",bool allowActions=true,bool allowOverlay=true){
  const std::string fail="{\"ok\":false}";
- JVal r;std::array<unsigned,4> parsed{};
- if(!Scope(key)||(key=="no_channel"?!version.empty():!launchversion::Version(version,&parsed))||!Depth(body)||!launcherjson::Parse(body,&r)||!Unique(r))return fail;
+ JVal r;
+ if(!Scope(key)||!Depth(body)||!launcherjson::Parse(body,&r)||!Unique(r))return fail;
  const auto* schema=r.Find("schema_version");const auto* builds=r.Find("builds");
- if(!schema||schema->type!=JVal::kNum||schema->num!=1||!builds||builds->type!=JVal::kArr||builds->arr.size()>3)return fail;
+ if(!schema||schema->type!=JVal::kNum||schema->num!=1||!builds||builds->type!=JVal::kArr||builds->arr.size()>64)return fail;
  const JVal* entry=nullptr;std::set<std::string> seen;
- for(const auto& e:builds->arr){const auto id=launcherjson::GetStr(e,"build");if(!Scope(id)||!seen.insert(id).second)return fail;if(id==key)entry=&e;}
+ for(const auto& e:builds->arr){if(e.type!=JVal::kObj||e.obj.size()!=1)return fail;const auto& row=e.obj.front();const auto& id=row.first;const auto& items=row.second;if(!Scope(id)||!seen.insert(id).second||items.type!=JVal::kArr||items.arr.size()!=1||items.arr.front().type!=JVal::kObj)return fail;if(id==key)entry=&items.arr.front();}
  if(!entry)return fail;
  auto e=Obj();e.obj.emplace_back("build",String(key));e.obj.emplace_back("description",String(Plain(entry->Find("description"),500)));
-  // Banners remain channel-scoped. Build-specific release notes are selected
- // by the authoritative requested version. Preserve legacy channel notes
- // when no versioned map has been defined by the owner.
- const JVal* notesEntry=entry;
- if(const auto* versions=entry->Find("release_notes")){
-   notesEntry=nullptr;
-   if(versions->type==JVal::kObj&&versions->obj.size()<=64&&!version.empty()){
-     const auto* chosen=versions->Find(version.c_str());
-     if(chosen&&chosen->type==JVal::kObj)notesEntry=chosen;
-   }
- }else if(const auto* declared=entry->Find("notes_version")){
-   if(declared->type!=JVal::kStr||declared->str!=version)notesEntry=nullptr;
- }
- e.obj.emplace_back("whats_new",Notes(notesEntry?notesEntry->Find("whats_new"):nullptr));e.obj.emplace_back("whats_fixed",Notes(notesEntry?notesEntry->Find("whats_fixed"):nullptr));
+ e.obj.emplace_back("whats_new",Notes(entry->Find("whats_new")));e.obj.emplace_back("whats_fixed",Notes(entry->Find("whats_fixed")));
+ e.obj.emplace_back("release_highlights",RichHighlights(entry->Find("release_highlights")));
  auto slots=Arr();std::set<int> used;const auto* list=entry->Find("banners");
  if(list&&list->type==JVal::kArr&&list->arr.size()<=8)for(const auto& banner:list->arr){
   const auto* s=banner.Find("slot");if(!s||s->type!=JVal::kNum||s->num<1||s->num>8||s->num!=static_cast<int>(s->num)||!used.insert(static_cast<int>(s->num)).second)continue;
   auto b=Obj();b.obj.emplace_back("slot",Number(s->num));b.obj.emplace_back("url_banner",String(SafeImage(Plain(banner.Find("url_banner"),500))));
   b.obj.emplace_back("title",String(Plain(banner.Find("title"),160)));b.obj.emplace_back("subtext",String(Plain(banner.Find("subtext"),500)));
-  const auto link=Plain(banner.Find("url"),500);const auto btn=ButtonKey(banner.Find("bt"));const auto fn=FunctionKey(link);const bool function=!fn.empty()&&key!="no_channel"&&btn=="BT.Open_Overlay";const bool web=fn.empty()&&btn!="BT.Open_Overlay"&&SafeLink(link);const auto button=allowActions&&(function||web)?btn:std::string();
+  const auto link=Plain(banner.Find("button_url"),500);const auto btn=ButtonKey(banner.Find("button"));const auto fn=FunctionKey(link);const bool function=allowOverlay&&!fn.empty()&&key!="no_channel"&&btn=="BT.Open_Overlay";const bool web=fn.empty()&&btn!="BT.Open_Overlay"&&SafeLink(link);const bool registration=btn=="BT.Register"||btn=="BT.Apply";const auto button=allowActions&&(function||web)&&!(allowOverlay&&registration)?btn:std::string();
   b.obj.emplace_back("bt",String(button));b.obj.emplace_back("url",String(button.empty()?"":function?fn:link));slots.arr.push_back(std::move(b));
  }
+ if(const auto* order=entry->Find("banner_order")){
+  const auto* selected=order->Find(allowOverlay?"entitled":"guest");if(!selected||selected->type!=JVal::kArr||selected->arr.size()!=slots.arr.size())return fail;
+  auto arranged=Arr();std::set<int> ordered;
+  for(const auto& item:selected->arr){if(item.type!=JVal::kNum||item.num<1||item.num>8||item.num!=static_cast<int>(item.num)||!ordered.insert(static_cast<int>(item.num)).second)return fail;auto it=std::find_if(slots.arr.begin(),slots.arr.end(),[&](const JVal& b){const auto* n=b.Find("slot");return n&&n->num==item.num;});if(it==slots.arr.end())return fail;arranged.arr.push_back(*it);}slots=std::move(arranged);
+ }
  e.obj.emplace_back("banners",std::move(slots));auto a=Arr();a.arr.push_back(std::move(e));auto doc=Obj();doc.obj.emplace_back("schema_version",Number(1));doc.obj.emplace_back("builds",std::move(a));
- auto out=Obj();out.obj.emplace_back("ok",Bool(true));out.obj.emplace_back("build",String(key));if(!allowActions)out.obj.emplace_back("readOnly",Bool(true));if(!version.empty())out.obj.emplace_back("version",String(version));out.obj.emplace_back("document",std::move(doc));
+ auto out=Obj();out.obj.emplace_back("ok",Bool(true));out.obj.emplace_back("build",String(key));out.obj.emplace_back("audience",String(allowOverlay?"entitled":"guest"));if(!allowActions)out.obj.emplace_back("readOnly",Bool(true));out.obj.emplace_back("document",std::move(doc));
  return launcherjson::Serialize(out);
 }
 inline std::string ReadPinned(){

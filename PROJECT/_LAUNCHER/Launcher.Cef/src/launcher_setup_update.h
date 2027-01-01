@@ -119,9 +119,9 @@ inline bool PrepareFile(const Plan& p,std::wstring* out){
  if(!written||!VerifySetup(temp,p)||!MoveFileExW(temp.c_str(),dest.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){DeleteFileW(temp.c_str());return false;}
  if(!VerifySetup(dest,p))return false;*out=dest;return true;
 }
-inline std::string Begin(const std::string& channel,const std::string& version,const std::function<bool()>& verifyIdentity={}){
+inline std::string Begin(const std::string& channel,const std::string& version,const std::function<bool()>& verifyIdentity={},const std::string& operation="Update"){
  static std::atomic<bool> busy=false;if(busy.exchange(true))return Fail("busy");struct Clear{std::atomic<bool>& b;~Clear(){b=false;}} clear{busy};
- Plan p;const auto reason=Reason(launchversion::ReadPublicBody(),channel,version,&p);if(!reason.empty())return Fail(reason);
+ Plan p;const auto reason=Reason(launchversion::ReadPublicBody(),channel,version,&p);if(!reason.empty())return Fail(reason);const bool stageReady=p.setupVersion=="4.10.1001.8";if(operation!="Install"&&operation!="Update"&&operation!="Uninstall")return Fail("invalid_setup_operation");if(operation=="Uninstall"&&(!stageReady||channel=="Global"))return Fail("uninstall_setup_not_ready");
  if(channel=="Global"){std::array<unsigned,4> a{},b{};if(!launchversion::Version(launchversion::LocalLauncherVersion(),&a)||!launchversion::Version(version,&b)||b<a)return Fail("downgrade_refused");}
  if(!Entitled(p))return Fail("account_access_required");if(p.dynamic&&!VerifyCatalogEnvelope(p,Download(p.catalogUrl,65536)))return Fail("dynamic_catalog_invalid");std::wstring exe;if(!PrepareFile(p,&exe))return Fail("setup_validation_failed");
  // Hold the verified executable open without write/delete sharing across
@@ -133,8 +133,8 @@ inline std::string Begin(const std::string& channel,const std::string& version,c
  if(p.dynamic){
   // Container, not Launcher, owns the installation. The native account pipe
   // is image/session checked; grant inputs come only from the signed catalog.
-  const auto payload="{\"channel\":\""+(p.channel=="Global"?"GLOBAL":p.channel)+"\",\"version\":\""+p.version+"\",\"catalogSha256\":\""+p.catalogHash+"\",\"setupSha256\":\""+p.setupHash+"\"}";
-  launcherjson::JVal result;const auto raw=launcheraccount::Send("setup_install",payload);
+  auto payload="{\"channel\":\""+(p.channel=="Global"?"GLOBAL":p.channel)+"\",\"version\":\""+p.version+"\",\"catalogSha256\":\""+p.catalogHash+"\",\"setupSha256\":\""+p.setupHash+"\"}";
+  if(stageReady){payload.pop_back();payload+=",\"operation\":\""+operation+"\"}";}launcherjson::JVal result;const auto raw=launcheraccount::Send("setup_install",payload);
   CloseHandle(file);
   if(!launcherjson::Parse(raw,&result)||!launcherjson::GetBool(result,"ok"))return Fail("container_install_denied");
   const auto* b=result.Find("body");if(!b||!launcherjson::GetBool(*b,"accepted"))return Fail("container_install_denied");

@@ -1,3 +1,11 @@
+# Shared Build version (CBTTEST, 2026-12-31)
+The _BUILD product jobs use one central marker in Build. A successful managed build reserves the next third component, passes it to the compiler, and atomically renames the marker after the job verifies. Nested jobs share the candidate; a failed or busy job does not advance it. Artifact-only deployment does not reserve a version. Launcher's own version, Runtime, Setup, public feeds, and existing installed identity are not advanced by this transaction.
+For Capture, Container, Graphics, SPHelper, Backend, Helper, WBHelper, Account or DulukaCapture:
+  Build-Manager.ps1 -Action RustProject -Project Capture
+For the nine executable outputs in the seven Rust product jobs, once per set:
+  Build-Manager.ps1 -Action RustProject -Project All
+A raw cargo/MSBuild invocation outside the Build Manager may read the current marker but will not commit a new number. Existing files must be rebuilt (not relabelled) before they carry the new number.
+
 #
 ## AORUS-DESKTOP DEV output (2026-12-27)
 
@@ -78,5 +86,9 @@ For a Container API-only DEV update while the LocalService binary must remain un
 
 Historical only: NEXT WBHelper has been retired from the active Build Manager. Launcher and NEXT OSC128 use the same Runtime/CEF128 payload. Set SPN_CEF_SDK=D:\SDK\CEF\cef-sdk (parent of 128 and 128-wrapper-build) if necessary. Build-Launcher.ps1 uses the current WWW native package generator, not the old launcher UI tree.
 The active log is %LOCALAPPDATA%\ShadowPlay NEXT DEV\Logs\NEXT WBHelper.log (16 MiB rotation).
+
+## NEXT Catalog lane (2027-01-02)
+
+`Build-Manager.ps1 -Action CatalogTest [-Mode Fast|Economy]` builds the NEXT Catalog admin tool (internal CEF 128 panel for the Ontology repository's game catalog). `Build-Catalog.ps1` forwards to the tool's own build script in the tool's own repository (`../Production - Private/ShadowPlay-NEXT-Catalog`, BuildMap module `catalog`); the output stays in that repository's `Build-Validation\Manager-Catalog-<stamp>\bin` (EXE + ui + CEF 128 runtime). Nothing is deployed and no DEV runtime is read or written. The lane opens no version transaction: it reads the shared marker (candidate number) but never advances it and never runs the Ro.Build finalizer, because an internal tool build is not a DEV build round. Status lists the module and reports it missing when the private folder is absent.
 
 

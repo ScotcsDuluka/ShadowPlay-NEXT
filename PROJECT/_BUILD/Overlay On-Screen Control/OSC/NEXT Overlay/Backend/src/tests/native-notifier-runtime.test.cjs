@@ -9,7 +9,7 @@ function harness(slots=3,animation="slide",fontFixture=null){
     let now=0,seq=0;const clock=new Map(),opened=[],closed=[],flips=[],rects=[],slides=[],entryGeometry=[];
     let obsHandler,nativeHandler,resizeHandler,cancelled=0,gameIcon=null;const gamePayloads=[];const gpuHandlers={},gpuDoc={revision:1,values:{gpuNotifications:true}},gpuProfile={name:"Test Game",exePath:"C:\\Games\\test.exe",iconDataUri:"data:image/png;base64,iVBORw0KGgoAAAA"};const allowed=new Set(Object.keys({RECORD_STARTED:1,RECORD_STOPPED:1,RECORD_PAUSED:1,RECORD_RESUMED:1,INSTANT_REPLAY_STARTED:1,INSTANT_REPLAY_STOPPED:1,INSTANT_REPLAY_SAVED:1,BROADCAST_STARTED:1,BROADCAST_STOPPED:1}));
     const old={module:'Duluka',method:'OBSNotification',text:JSON.stringify({selection:'RECORD_STARTED',eventId:'old'})};
-    const win={__nextNotifierPreferences:{get:()=>appearance,subscribe:fn=>apply=fn,ensureLoaded:async()=>true},innerWidth:1920,innerHeight:1080,getComputedStyle(){return {boxShadow:'rgba(0, 0, 0, 0.2) 0px 3px 5px -1px'}},setTimeout(fn,ms){const id=++seq;clock.set(id,{fn,time:now+ms});return id},clearTimeout(id){clock.delete(id)},addEventListener(name,fn){if(name==='resize')resizeHandler=fn},
+    const saved=new Map();const win={localStorage:{getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,String(v))},__nextNotifierPreferences:{get:()=>appearance,subscribe:fn=>apply=fn,ensureLoaded:async()=>true},innerWidth:1920,innerHeight:1080,getComputedStyle(){return {boxShadow:'rgba(0, 0, 0, 0.2) 0px 3px 5px -1px'}},setTimeout(fn,ms){const id=++seq;clock.set(id,{fn,time:now+ms});return id},clearTimeout(id){clock.delete(id)},addEventListener(name,fn){if(name==='resize')resizeHandler=fn},
         fetch:async(url,options={})=>{if(url==="/api/ontology/icon")return {ok:true,json:async()=>gameIcon};if(url==="/Backend/v.1.0/HotkeyConfig")return {ok:true,json:async()=>({hotkeys:{openshare:[18,88]}})};if(url==="/api/overlay-data"){if(options.method==="PATCH"){const patch=JSON.parse(options.body).patch;gpuDoc.values={...gpuDoc.values,...patch};gpuDoc.revision++}return {ok:true,json:async()=>gpuDoc}}if(url==="/Duluka/v1/gpu/profiles")return {ok:true,json:async()=>({profiles:[gpuProfile]})};return {ok:true,json:async()=>[old]}},
         __nextObsPreferences:{isLoaded:()=>true,ensureLoaded:async()=>true,allows:k=>allowed.has(k)},
         cefQuery(o){const req=JSON.parse(o.request);if(req.module==='Duluka'){if(req.method==='OBSNotification'){obsHandler=o.onSuccess;return 44}gpuHandlers[req.method]=o.onSuccess;return req.method==='GpuPreferenceApplied'?46:47}if(req.command==='QUERY_OSC_SET_NOTIFIER_RECTS'){rects.push(req.displayRects);o.onSuccess?.('{}');return 45}},
@@ -637,4 +637,18 @@ test('Screenshot failed uses one native warning and cancel/invalid events stay s
  h.gpu('ScreenshotFailed',{eventId:id,outcome:'monitor_disconnected'});assert.deepEqual(h.opened,[113]);
  h.gpu('ScreenshotFailed',{eventId:id,outcome:'monitor_disconnected'});assert.deepEqual(h.opened,[113]);
  h.stop();
+});
+
+test('catalog preference mutes only catalog events and never replays a muted version',async()=>{
+ const h=harness();await flush();
+ assert.equal(h.r.catalogNotifications.get(),true);
+ assert.equal(h.r.catalogNotifications.set(false),true);
+ h.ontology({applied:true,catalogVersion:'1.2.12'});
+ assert.deepEqual(h.opened,[]);
+ h.native(10);assert.deepEqual(h.opened,[10]);
+ h.r.catalogNotifications.set(true);
+ h.ontology({applied:true,catalogVersion:'1.2.12'});
+ assert.deepEqual(h.opened,[10]);
+ h.ontology({applied:true,catalogVersion:'1.2.13'});
+ assert.deepEqual(h.opened,[10,111]);h.stop();
 });

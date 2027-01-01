@@ -6,6 +6,10 @@
 //! pages, not against another process of the same user.
 #[path = "ontology.rs"]
 mod ontology;
+#[path = "adapter.rs"]
+mod adapter;
+#[path = "render_mode.rs"]
+mod render_mode;
 #[path = "gpu_foreground.rs"]
 mod gpu_foreground;
 #[path = "gpu_bridge.rs"]
@@ -102,7 +106,13 @@ impl ControlApi {
         listener.set_nonblocking(true)?;
         ontology::initialize(obs_config_path.parent().unwrap_or(std::path::Path::new(".")).join("NEXT-ApplicationOntology.cache.json"));
         let account = Arc::new(account_runtime::AccountRuntime::start(obs_config_path.parent().unwrap_or(std::path::Path::new(".")).to_path_buf()).bind_permit(permit.clone()));
-        let account_pipe=account_runtime::account_privileged_pipe::AccountPipe::start(account.clone()).ok();
+        let account_pipe=match account_runtime::account_privileged_pipe::AccountPipe::start(account.clone()) {
+            Ok(pipe) => { log("[account] local service started".to_owned()); Some(pipe) },
+            Err(error) => {
+                log(format!("[account] local service startup failed: kind={:?} os_code={:?}", error.kind(), error.raw_os_error()));
+                None
+            }
+        };
         let gated=permit.clone();
         let publish:EventPublisher=Arc::new(move|event|if gated.allowed(){publish(event)}else{Ok(())});
         let obs = obs::ObsRuntime::start_gated(obs_config_path, log.clone(), publish.clone(),permit.clone())?;
@@ -328,6 +338,11 @@ fn validate(method: &str, request: &Request) -> Result<(), (u16, &'static str)> 
     if !request.header("host").is_some_and(loopback_authority) {
         return Err((403, "Control API only accepts loopback Host headers."));
     }
+    if request.path.starts_with("/v1/adapter/")
+        && (request.header("origin").is_some() || request.header("sec-fetch-site").is_some())
+    {
+        return Err((403, "Adapter requests require the native client."));
+    }
     if let Some(origin) = request.header("origin") {
         if !loopback_origin(origin) {
             return Err((403, "Cross-origin browser requests are not permitted."));
@@ -397,6 +412,8 @@ fn loopback_origin(origin: &str) -> bool {
 // Err = the message of the 400 "invalid JSON" answer.
 fn route(method: &str, path: &str, body: &[u8], mods: &AtomicBool) -> Result<(u16, Value), String> {
     if let Some(response) = ontology::route(method, path, body) { return Ok(response); }
+    if let Some(response) = adapter::route(method, path, body) { return Ok(response); }
+    if let Some(response) = render_mode::route(method, path, body) { return Ok(response); }
     if let Some((status, response, _)) = gpu_bridge::handle(method, path, body) {
         return Ok((status, response));
     }
@@ -566,6 +583,16 @@ fn route_live(
     route(method, path, body, mods)
 }
 
+// On Windows an accepted socket inherits the listener's nonblocking mode.
+// Each connection has its own bounded worker. Wait for a complete HTTP request
+// here even if the peer has only just completed the TCP handshake.
+fn configure_request_stream(stream: &TcpStream) -> io::Result<()> {
+    stream.set_nonblocking(false)?;
+    stream.set_read_timeout(Some(IO_TIMEOUT))?;
+    stream.set_write_timeout(Some(IO_TIMEOUT))?;
+    stream.set_nodelay(true)
+}
+
 fn serve(
     mut stream: TcpStream,
     mods: &AtomicBool,
@@ -575,11 +602,7 @@ fn serve(
     account: &account_runtime::AccountRuntime,
     permit:&super::build_gate::Permit,
 ) -> Result<(), String> {
-    let _ = (
-        stream.set_nodelay(true),
-        stream.set_read_timeout(Some(IO_TIMEOUT)),
-        stream.set_write_timeout(Some(IO_TIMEOUT)),
-    );
+    configure_request_stream(&stream).map_err(|error| error.to_string())?;
     let request = match read_request(&mut stream) {
         Ok(Some(request)) => request,
         Ok(None) => return Ok(()),
@@ -613,7 +636,7 @@ fn serve(
             Err(message) => (400, json!({ "error": "invalid JSON", "message": message })),
         },
     };
-    if status==200&&request.method=="GET"&&request.path=="/v1/status"{body["buildAuthorized"]=json!(permit.allowed());}
+    if status==200&&request.method=="GET"&&request.path=="/v1/status"{body["buildAuthorized"]=json!(permit.allowed());body["verifiedBuildMetadata"]=permit.verified_build_metadata();}
     answer(&mut stream, status, &body);
     Ok(())
 }
@@ -1170,6 +1193,24 @@ mod tests {
     }
 
     #[test]
+    fn adapter_http_accepts_delayed_headers_on_nonblocking_listener() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        wait_for_request(&listener);
+        let (mut server, _) = listener.accept().unwrap();
+        configure_request_stream(&server).unwrap();
+        let writer = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(50));
+            client.write_all(b"GET /v1/adapter/eligibility HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").unwrap();
+        });
+        let request = read_request(&mut server).unwrap().unwrap();
+        writer.join().unwrap();
+        assert_eq!(request.path, "/v1/adapter/eligibility");
+        assert!(validate(&request.method, &request).is_ok());
+    }
+
+    #[test]
     fn ontology_listener_answers_real_requests() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
@@ -1199,6 +1240,20 @@ mod tests {
         let events=Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));let published=events.clone();
         let api=ControlApi::start(listener,Arc::new(|_|{}),Arc::new(move |e|{published.lock().unwrap().push(e);Ok(())}),root.join("obs-test.json")).unwrap();
         let mut doc:Value=serde_json::from_slice(include_bytes!("../../Resources/ApplicationOntology/application-ontology-catalog.json")).unwrap();
+        // The adapter must use the same live catalog as discovery. Exercise
+        // the real HTTP dispatcher and invalidate an outstanding grant on refresh.
+        let review = || {
+            let (h, b) = head(round_trip(addr, b"GET /v1/adapter/eligibility HTTP/1.1\r\nHost: 127.0.0.1:59012\r\n\r\n"));
+            assert!(h.starts_with("HTTP/1.1 200"));
+            b.parse::<Value>().unwrap()
+        };
+        let before = review();
+        assert_eq!(before["catalogVersion"], "1.2.10");
+        let mut claim = json!({"executableName":before["executableName"],"sha256":before["pinnedHashes"][0],
+            "catalogVersion":before["catalogVersion"],"sizeBytes":before["pinnedSizeBytes"]});
+        let grant = adapter::route("POST","/v1/adapter/session/begin",claim.to_string().as_bytes()).unwrap().1;
+        assert_eq!(grant["authorized"], true);
+        claim["capability"] = grant["capability"].clone();
         doc["catalogVersion"]=json!("1.2.11");let catalog=doc.to_string();
         let manifest=json!({"component":"ApplicationOntology","artifactType":"catalog-json","catalogVersion":"1.2.11",
             "sizeBytes":catalog.len(),"gameCount":doc["entries"].as_array().unwrap().len(),
@@ -1213,6 +1268,9 @@ mod tests {
         assert_eq!(b.parse::<Value>().unwrap()["catalogVersion"],"1.2.11");
         assert_eq!(events.lock().unwrap().iter().flat_map(|x|x["events"].as_array().into_iter().flatten()).filter(|e|e["name"]=="/Duluka/v1/OntologyCatalogUpdated").count(),1);
         assert!(root.join("NEXT-ApplicationOntology.cache.json").is_file());
+        assert_eq!(review()["catalogVersion"], "1.2.11");
+        let consumed = adapter::route("POST","/v1/adapter/session/consume",claim.to_string().as_bytes()).unwrap().1;
+        assert_eq!(consumed["consumed"], false);
         drop(api);
     }
     #[test]

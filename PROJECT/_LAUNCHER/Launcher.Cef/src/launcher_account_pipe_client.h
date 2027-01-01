@@ -4,10 +4,22 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <atomic>
 #include "launcher_util.h"
 #include "launcher_json.h"
 #pragma comment(lib,"advapi32.lib")
 namespace launcheraccount {
+inline void ConnectionDiagnostic(const char* phase,DWORD code=0){
+ // Fixed phase labels and OS error numbers only. Never log request/response contents,
+ // account credentials, peer identities or endpoint names.
+ static std::atomic<ULONGLONG> last{0};
+ const auto now=GetTickCount64();auto previous=last.load(std::memory_order_relaxed);
+ if(previous && now-previous<5000)return;
+ if(!last.compare_exchange_strong(previous,now,std::memory_order_relaxed))return;
+ const auto saved=GetLastError();
+ launcherutil::LogLine(std::string("account connection unavailable: phase=")+phase+" code="+std::to_string(code));
+ SetLastError(saved);
+}
 struct Handle { HANDLE h=INVALID_HANDLE_VALUE; explicit Handle(HANDLE x=INVALID_HANDLE_VALUE):h(x){} ~Handle(){if(h&&h!=INVALID_HANDLE_VALUE)CloseHandle(h);} Handle(const Handle&)=delete; Handle& operator=(const Handle&)=delete; explicit operator bool() const{return h&&h!=INVALID_HANDLE_VALUE;} };
 inline bool SameUser(HANDLE proc){
  HANDLE a=nullptr,b=nullptr;if(!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&a))return false;Handle ta(a);
@@ -62,14 +74,14 @@ inline std::string Send(const std::string& action,std::string payload){
  std::string message="{\"v\":1,\"command\":\""+action+"\",\"payload\":"+payload+"}";
  if(!payload.empty())SecureZeroMemory(&payload[0],payload.size());
  struct Wipe{std::string& s;~Wipe(){if(!s.empty())SecureZeroMemory(&s[0],s.size());}} wipe{message};
- DWORD session=0;if(!ProcessIdToSessionId(GetCurrentProcessId(),&session))return fail;
+ DWORD session=0;if(!ProcessIdToSessionId(GetCurrentProcessId(),&session)){ConnectionDiagnostic("session",GetLastError());return fail;}
  const std::wstring name=L"\\\\.\\pipe\\Duluka.ShadowPlay.Next.Account.v1."+std::to_wstring(session);
- Handle pipe(ConnectBeforeWrite(name));if(!pipe||!VerifyPeer(pipe.h,session))return fail;
+ Handle pipe(ConnectBeforeWrite(name));if(!pipe){ConnectionDiagnostic("connect",GetLastError());return fail;}if(!VerifyPeer(pipe.h,session)){ConnectionDiagnostic("peer_verification");return fail;}
  DWORD length=static_cast<DWORD>(message.size());ULONGLONG deadline=GetTickCount64()+((action=="build_identity_status"||action=="build_identity_match")?3500:25000);
- if(!Transfer(pipe.h,&length,4,true,deadline)||!Transfer(pipe.h,&message[0],length,true,deadline)||!Transfer(pipe.h,&length,4,false,deadline)||!length||length>32768)return fail;
- std::string out(length,'\0');if(!Transfer(pipe.h,&out[0],length,false,deadline))return fail;
- launcherjson::JVal result;if(!launcherjson::Parse(out,&result)||result.type!=launcherjson::JVal::kObj)return fail;
- const auto* ok=result.Find("ok");if(!ok||ok->type!=launcherjson::JVal::kBool)return fail;
+ if(!Transfer(pipe.h,&length,4,true,deadline)||!Transfer(pipe.h,&message[0],length,true,deadline)||!Transfer(pipe.h,&length,4,false,deadline)||!length||length>32768){ConnectionDiagnostic("request_response");return fail;}
+ std::string out(length,'\0');if(!Transfer(pipe.h,&out[0],length,false,deadline)){ConnectionDiagnostic("response_read");return fail;}
+ launcherjson::JVal result;if(!launcherjson::Parse(out,&result)||result.type!=launcherjson::JVal::kObj){ConnectionDiagnostic("response_format");return fail;}
+ const auto* ok=result.Find("ok");if(!ok||ok->type!=launcherjson::JVal::kBool){ConnectionDiagnostic("response_status");return fail;}
  if(ok->b&&action=="setup_install"){const auto* body=result.Find("body");const auto* accepted=body?body->Find("accepted"):nullptr;if(!accepted||accepted->type!=launcherjson::JVal::kBool||!accepted->b)return fail;auto ack=launcherjson::GetStr(*body,"receiptToken");if(ack.size()!=43||!std::all_of(ack.begin(),ack.end(),[](char c){return (c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='-'||c=='_';})||!Transfer(pipe.h,ack.data(),43,true,deadline))return fail;}
  if(ok->b&&(action=="provider_begin"||action=="provider_resend"||action=="browser_begin"||action=="browser_resend")){
  const auto* body=result.Find("body");const auto url=body?launcherjson::GetStr(*body,"browserUrl"):"";

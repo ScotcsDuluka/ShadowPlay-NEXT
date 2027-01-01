@@ -2,11 +2,16 @@
 param([switch]$DeployDev)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'Version.ps1')
+if($null -eq $SpnBuildTransaction){
+    $spnScript=$PSCommandPath; $spnArgs=@{}; foreach($key in $PSBoundParameters.Keys){$spnArgs[$key]=$PSBoundParameters[$key]}
+    Invoke-SpnVersionedBuild -BuildRoot (Split-Path -Parent $PSScriptRoot) -Build { & $spnScript @spnArgs }
+    return
+}
 $b=Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'DevOutput.ps1')
 $dev=Get-SpnDevOutputRoot -BuildRoot $b
 $r=Split-Path -Parent $b
-$v=Get-SpnVersion $b
+$v=Get-SpnBuildVersion $b
 $p=Join-Path $r 'PROJECT\_BUILD\Overlay On-Screen Control\OSC\NEXT ShadowPlay\NEXT WBHelper'
 $env:SPN_BUILD_VERSION=$v.Version
 $env:CARGO_HOME='D:\Development\Rust\cargo'
@@ -67,4 +72,4 @@ try{
  throw
 }
 
-"BACKUP $backup ; marker unchanged; no process started"
+"BACKUP $backup ; version transaction handled by Build Manager; no process started"

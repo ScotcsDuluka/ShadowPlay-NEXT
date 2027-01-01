@@ -12,6 +12,7 @@
 #include "launcher_http_policy.h"
 #include "launcher_game_profile_policy.h"
 #include "launcher_ontology_artwork.h"
+#include "launcher_announcement_images.h"
 
 namespace {
 
@@ -393,6 +394,7 @@ void LauncherHttpServer::HandleConnection(SOCKET s) {
     closesocket(s);
     return;
   }
+  if(path.rfind(launchannounceimage::kRoute,0)==0){std::string bytes,mime;if(launchannounceimage::Read(path,&bytes,&mime))SendResponse(s,200,mime,&bytes,nullptr,true);else{const std::string missing="not found";SendResponse(s,404,"text/plain",&missing,nullptr,true);}closesocket(s);return;}
   if (path == "/") path = "/index.html";
 
   // Rooted, separator-normalized path under the UI root.

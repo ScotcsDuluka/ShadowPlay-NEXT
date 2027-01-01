@@ -9,7 +9,7 @@
   "version": {
     "markerPattern": "#.#.#.#-[tag]",
     "incrementComponent": 3,
-    "commitOn": "successful-integrated-build",
+    "commitOn": "successful-build-operation",
     "markerRoot": "Build"
   },
   "modules": [
@@ -81,6 +81,12 @@
       "platform": "x64",
       "artifact": "NEXT WBHelper.exe",
       "compiler": "cargo"
+    },
+    {
+      "id": "catalog",
+      "project": "../Production - Private/ShadowPlay-NEXT-Catalog/NEXT Catalog.vcxproj",
+      "platform": "x64",
+      "artifact": "NEXT Catalog.exe"
     }
   ],
   "scope": "CEF128 NEXT Overlay and CEF73 NEXT ShadowPlay; mutually exclusive user chain",

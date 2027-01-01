@@ -9,6 +9,7 @@ use std::{ffi::c_void,fs,io::{self,Read},path::{Path,PathBuf},ptr,
 use std::os::windows::{ffi::OsStrExt,fs::MetadataExt};
 
 #[path="installed_build.rs"] mod installed_build;
+#[path="ro_build_v2.rs"] mod ro_build_v2;
 #[path="offline_entitlement.rs"] mod offline_entitlement;
 const MAX_RECEIPT:u64=16*1024*1024;
 const CHALLENGE_TTL:Duration=Duration::from_secs(20);
@@ -382,11 +383,22 @@ pub(super) fn uninstall_request(&self,pipe:isize,sid:&str,request:&Value)->Value
 /// Short-lived per-user observation of the authenticated SCM response. The
 /// user-side loop/API cannot prolong a service lease by caching a bool.
 #[derive(Clone)]
-pub(super) struct Permit {dev:bool,until:Arc<Mutex<Option<Observed>>>,reconnect:Arc<std::sync::atomic::AtomicBool>}
+pub(super) struct Permit {metadata_root:Option<PathBuf>,dev:bool,until:Arc<Mutex<Option<Observed>>>,reconnect:Arc<std::sync::atomic::AtomicBool>}
 #[derive(Clone)]struct Observed{deadline:Instant,channel:String,release:String,account:String,offline:bool}
 impl Permit{
- pub(super) fn new(root:&Path)->Self{Self{dev:development(root),until:Arc::new(Mutex::new(None)),reconnect:Arc::new(std::sync::atomic::AtomicBool::new(false))}}
- #[cfg(test)]pub(super) fn test_open()->Self{Self{dev:true,until:Arc::new(Mutex::new(None)),reconnect:Arc::new(std::sync::atomic::AtomicBool::new(false))}}
+ pub(super) fn new(root:&Path)->Self{Self{metadata_root:Some(root.to_owned()),dev:development(root),until:Arc::new(Mutex::new(None)),reconnect:Arc::new(std::sync::atomic::AtomicBool::new(false))}}
+ #[cfg(test)]pub(super) fn test_open()->Self{Self{metadata_root:None,dev:true,until:Arc::new(Mutex::new(None)),reconnect:Arc::new(std::sync::atomic::AtomicBool::new(false))}}
+ // Read-only diagnostic. Never feeds permitted state or account authorization.
+ pub(super) fn verified_build_metadata(&self)->Value{
+  let result=(||{
+   let path=self.metadata_root.as_ref()?.join("ro.build");
+   let f=fs::File::open(path).ok()?;
+   let mut bytes=Vec::new();
+   f.take(65605).read_to_end(&mut bytes).ok()?;
+   ro_build_v2::read_authenticated_metadata(&bytes)
+  })();
+  match result{Some(m)=>json!({"signatureValid":true,"build":m.build,"version":m.version,"exeCount":m.files.len(),"metadataSha256":m.metadata_sha256,"programFilesValid":self.metadata_root.as_ref().is_some_and(|r|ro_build_v2::verify_program_files(r,&m))}),None=>json!({"signatureValid":false})}
+ }
  pub(super) fn dev(&self)->bool{self.dev}
  pub(super) fn set_reconnect(&self,value:bool){self.reconnect.store(value,std::sync::atomic::Ordering::Relaxed)}
  pub(super) fn allowed(&self)->bool{self.dev||self.until.lock().is_ok_and(|u|u.as_ref().is_some_and(|t|Instant::now()<t.deadline))}
@@ -509,7 +521,7 @@ fn fixture_peer()->Peer{let p=unsafe{OpenProcess(0x101000,0,std::process::id())}
  #[test]fn permission_is_time_bounded_and_denial_clears(){
     let gate=ServiceGate{root:PathBuf::from("fixture"),inner:Mutex::new((Mode::Product(id()),LeaseState{pending:None,active:Some(Active{peer:fixture_peer(),deadline:Instant::now()+Duration::from_secs(1),account_id:"fixture".into(),grant_id:"fixture".into(),offline:false}),capture:None}))};
     assert!(gate.allowed());gate.inner.lock().unwrap().1.active.as_mut().unwrap().deadline=Instant::now();assert!(!gate.allowed());
-    let permit=Permit{dev:false,until:Arc::new(Mutex::new(None)),reconnect:Arc::new(std::sync::atomic::AtomicBool::new(false))};assert!(!permit.allowed());
+    let permit=Permit{metadata_root:None,dev:false,until:Arc::new(Mutex::new(None)),reconnect:Arc::new(std::sync::atomic::AtomicBool::new(false))};assert!(!permit.allowed());
     permit.observe(Some(&json!({"v":1,"ok":true,"allowed":true,"overlayEnabled":true,"channel":"CBTTEST","release":"4.10.1001.1","accountId":"fixture","leaseRemainingMs":40000})));assert!(permit.allowed());assert!(permit.until.lock().unwrap().as_ref().unwrap().deadline<=Instant::now()+POLL_TTL);
     permit.observe(None);assert!(!permit.allowed());
     permit.observe(Some(&json!({"v":1,"allowed":true,"leaseRemainingMs":40000})));assert!(!permit.allowed());
@@ -585,7 +597,7 @@ fn fixture_peer()->Peer{let p=unsafe{OpenProcess(0x101000,0,std::process::id())}
 #[cfg(test)]mod runtime_overlay_contract_tests{
  use super::*;
  #[test]fn signed_overlay_gate_status_requires_same_account_and_exact_channel(){
-  let p=Permit{dev:false,until:Arc::new(Mutex::new(None)),reconnect:Arc::new(std::sync::atomic::AtomicBool::new(false))};
+  let p=Permit{metadata_root:None,dev:false,until:Arc::new(Mutex::new(None)),reconnect:Arc::new(std::sync::atomic::AtomicBool::new(false))};
   let mut status=json!({"v":1,"ok":true,"allowed":true,"overlayEnabled":true,"channel":"CBTTEST","release":"4.10.1001.1","accountId":"fixture","leaseRemainingMs":45000});
   p.observe(Some(&status));assert!(p.allowed());assert_eq!(p.runtime_status(Some("fixture")),json!({"buildAuthorized":true,"channel":"CBTTEST","release":"4.10.1001.1"}));assert_eq!(p.runtime_status(None)["buildAuthorized"],false);assert_eq!(p.runtime_status(Some("other"))["buildAuthorized"],false);
   status["overlayEnabled"]=json!(false);p.observe(Some(&status));assert!(!p.allowed());status.as_object_mut().unwrap().remove("overlayEnabled");p.observe(Some(&status));assert!(!p.allowed());

@@ -9,6 +9,49 @@ fn main() {
     );
     println!("cargo:rerun-if-env-changed=SPN_BUILD_VERSION");
     println!("cargo:rerun-if-env-changed=SPN_RC");
+    // Match the established Setup/Launcher release-verification public key.
+    // A missing pin must not silently produce an unusable release binary.
+    const RELEASE_PUBLIC_KEY_XY: &str = "4d988fdb5a632bdcbe1a9b112dfaefa0a9fdba7d0f18e617414b41dcf2f5abc266de177eb56a443973f2b18d29547ae3ee090b04da0429415fbe5939136100fb";
+    println!("cargo:rerun-if-env-changed=NEXT_RELEASE_DESCRIPTOR_PUBLIC_KEY_XY");
+    if let Ok(candidate) = env::var("NEXT_RELEASE_DESCRIPTOR_PUBLIC_KEY_XY") {
+        assert_eq!(candidate, RELEASE_PUBLIC_KEY_XY, "unexpected release verification key");
+    }
+    println!("cargo:rustc-env=NEXT_RELEASE_DESCRIPTOR_PUBLIC_KEY_XY={RELEASE_PUBLIC_KEY_XY}");
+    // Build-lease verification keys are public (P-256 X||Y); the matching
+    // private signers live only with the Server operator. The service binary
+    // verifies leases with them, so a build carrying a different or missing
+    // key can never be authorized. One tracked file is the source of truth and
+    // an environment override must agree with it.
+    let keys = root.join("lease-public-keys.txt");
+    println!("cargo:rerun-if-changed={}", keys.display());
+    let mut pinned = std::collections::BTreeMap::new();
+    for line in fs::read_to_string(&keys).expect("lease-public-keys.txt").lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let (channel, key) = line.split_once('=').expect("CHANNEL=<key> line");
+        // An unprovisioned channel keeps its leases denied (option_env! is None).
+        if key.is_empty() {
+            continue;
+        }
+        assert!(
+            key.len() == 128 && key.bytes().all(|b| b.is_ascii_hexdigit()),
+            "invalid {channel} lease verification key"
+        );
+        pinned.insert(channel.to_owned(), key.to_ascii_lowercase());
+    }
+    for (channel, name) in [
+        ("CBTTEST", "NEXT_BUILD_LEASE_PUBLIC_KEY_XY"),
+        ("CBT1", "NEXT_BUILD_LEASE_CBT1_PUBLIC_KEY_XY"),
+    ] {
+        println!("cargo:rerun-if-env-changed={name}");
+        let Some(key) = pinned.get(channel) else { continue };
+        if let Ok(candidate) = env::var(name) {
+            assert_eq!(candidate.to_ascii_lowercase(), *key, "unexpected {channel} lease verification key");
+        }
+        println!("cargo:rustc-env={name}={key}");
+    }
     let version = env::var("SPN_BUILD_VERSION").unwrap_or_else(|_| {
         let markers: Vec<_> = fs::read_dir(&build)
             .expect("Build marker folder")

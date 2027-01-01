@@ -1,0 +1,6 @@
+# Public build-lease verification keys (P-256 public point, X||Y as 128 hex chars).
+# Public data only: the matching private signers live with the Server operator and are never stored here.
+# Consumed by build.rs (compiled into NEXT Container.exe) and verified by Build/!Build-Manager/Build-Container.ps1.
+# A channel with an empty key can have no lease verified: builds that must serve it fail closed.
+CBTTEST=e7e17cdbf4b623202e0fe32f4a9d929e90f22db3c4ce36a471001f3cbf9570a20a293d203ad94753fd8240f7d43c27b43e6722f5f72a930f2a5ea0653dff75ec
+CBT1=4bb693f7c160a08c072ed936937bef0a0dd92bd404c846c6d6a72f832b50d003cdec903564f2fada7e02ed5f3e8d3212bec4e66347ff121450703d25c7afca9c

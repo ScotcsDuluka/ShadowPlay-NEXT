@@ -17,9 +17,11 @@
 #include "launcher_feedback.h"
 #include "launcher_cbt_status.h"
 #include "launcher_version_status.h"
+#include "launcher_split_v2.h"
 #include "launcher_setup_update.h"
 #include "launcher_overlay_access_runtime.h"
 #include "launcher_announcement.h"
+#include "launcher_announcement_images.h"
 #include "launcher_account_pipe_client.h"
 #include "launcher_diagnostics.h"
 #include "launcher_main.h"
@@ -327,25 +329,17 @@ bool LauncherQueryHandler::OnQuery(CefRefPtr<CefBrowser> browser,
     RespondOk(callback,ok?"{\"ok\":true}":"{\"ok\":false}");return true;
   }
   if (cmd == "LAUNCHER_GET_BUILD_ANNOUNCEMENTS") {
-    const auto key=launcherjson::GetStr(req,"build"),version=launcherjson::GetStr(req,"version");
-    const auto channel=launchannounce::Channel(key);
-    std::array<unsigned,4> parsed{};
-    if(!launchannounce::Scope(key)||(channel.empty()?(!version.empty()||req.obj.size()!=2):(!launchversion::Version(version,&parsed)||req.obj.size()!=3))){RespondOk(callback,"{\"ok\":false}");return true;}
-    std::thread([callback,key,version,channel](){
+    const auto key=launcherjson::GetStr(req,"build");const auto* rev=req.Find("image_revision");unsigned long long revision=GetTickCount64();
+    if(!launchannounce::Scope(key)||(req.obj.size()!=2&&req.obj.size()!=3)||(req.obj.size()==3&&(!rev||rev->type!=launcherjson::JVal::kNum||rev->num<1||rev->num>9007199254740991.0||rev->num!=static_cast<unsigned long long>(rev->num)))){RespondOk(callback,"{\"ok\":false}");return true;}if(rev)revision=static_cast<unsigned long long>(rev->num);
+    std::thread([callback,key,revision](){
       const std::string fail="{\"ok\":false}";
-      auto accountId=[](){launcherjson::JVal r;if(!launcherjson::Parse(launcheraccount::Send("status","{}"),&r)||!launcherjson::GetBool(r,"ok"))return std::string();const auto* b=r.Find("body");if(!b||launcherjson::GetStr(*b,"state")!="signed_in"||!launcherjson::GetBool(*b,"verified"))return std::string();const auto* p=b->Find("profile");return p?launcherjson::GetStr(*p,"accountId"):std::string();};
-      auto localMatch=[&](){const auto local=launchoverlay::ReadInstalledIdentity();return local.presence==launchoverlay::InstalledPresence::Present&&local.channel==channel;};
-      std::string identity;bool entitled=false;
-      if(!channel.empty()){
-        entitled=launchupdate::Entitled({channel,{},{},{},{}})&&!(identity=accountId()).empty();
-        if(!entitled&&!localMatch()){RespondOk(callback,fail);return;}
-        launcherjson::JVal v;if(!launcherjson::Parse(launchversion::ReadPublic(channel),&v)||!launcherjson::GetBool(v,"ok")||launcherjson::GetStr(v,"channel")!=channel||launcherjson::GetStr(v,"version")!=version){RespondOk(callback,fail);return;}
-      }
-      const auto downloaded=launchannounce::ReadPinned();
-      if(channel.empty()){RespondOk(callback,launchannounce::Scoped(downloaded,key,version));return;}
-      const bool stillEntitled=entitled&&launchupdate::Entitled({channel,{},{},{},{}})&&accountId()==identity;
-      if(!stillEntitled&&!localMatch()){RespondOk(callback,fail);return;}
-      RespondOk(callback,launchannounce::Scoped(downloaded,key,version,stillEntitled));
+      auto localize=[&](const std::string& response,bool privateImage=false){launcherjson::JVal dto;if(!launcherjson::Parse(response,&dto)||!launcherjson::GetBool(dto,"ok"))return response;for(auto& doc:dto.obj)if(doc.first=="document")for(auto& builds:doc.second.obj)if(builds.first=="builds")for(auto& entry:builds.second.arr)for(auto& list:entry.obj)if(list.first=="banners"){
+        std::vector<std::pair<launcherjson::JVal*,std::future<std::string>>> jobs;for(auto& banner:list.second.arr)for(auto& field:banner.obj)if(field.first=="url_banner"&&field.second.type==launcherjson::JVal::kStr&&!launchannounceimage::DriveId(field.second.str).empty()){auto url=field.second.str;jobs.emplace_back(&field.second,std::async(std::launch::async,[url,revision,privateImage](){return privateImage?launchannounceimage::InlinePrivate(url,revision):launchannounceimage::Warm(url,revision);}));}for(auto& job:jobs)job.first->str=job.second.get();}
+        return launcherjson::Serialize(dto);};
+      if(key=="no_channel"){RespondOk(callback,localize(launchannounce::Scoped(launchannounce::ReadPinned(),key,"",true,false)));return;}
+      auto getVisible=[&](){std::vector<launchsplitv2::ChannelRow> rows;const auto body=launchsplitv2::Fetch("build");if(!launchsplitv2::Catalog(body,[](const std::string& id){return launchupdate::Entitled({id,{},{},{},{}});},&rows))return launchsplitv2::ChannelRow{};for(const auto& row:rows){auto id=row.id;for(auto& c:id)if(c>='A'&&c<='Z')c+=32;if(id==key)return row;}return launchsplitv2::ChannelRow{};};
+      const auto row=getVisible();if(row.id.empty()){RespondOk(callback,fail);return;}const auto doc=launchannounce::ReadPinned();const auto after=getVisible();if(after.id!=row.id||after.visible!=row.visible){RespondOk(callback,fail);return;}
+      const auto response=launchannounce::Scoped(doc,key,"",true,after.accessGranted);if(after.visible=="public"){RespondOk(callback,localize(response));return;}if(after.visible!="private"||!after.accessGranted){RespondOk(callback,fail);return;}const auto privateResponse=localize(response,true);const auto confirmed=getVisible();if(confirmed.id!=after.id||confirmed.visible!="private"||!confirmed.accessGranted){RespondOk(callback,fail);return;}RespondOk(callback,privateResponse);
     }).detach();return true;
   }
   if (cmd == "LAUNCHER_OPEN_BUILD_ANNOUNCEMENT") {
@@ -355,6 +349,40 @@ bool LauncherQueryHandler::OnQuery(CefRefPtr<CefBrowser> browser,
     if(!safe||req.obj.size()!=2){RespondOk(callback,"{\"ok\":false}");return true;}
     const auto w=launcherutil::Utf8ToWide(url);const HINSTANCE r=ShellExecuteW(NULL,L"open",w.c_str(),NULL,NULL,SW_SHOWNORMAL);
     RespondOk(callback,reinterpret_cast<INT_PTR>(r)>32?"{\"ok\":true}":"{\"ok\":false}");return true;
+  }
+  // Display-only verified metadata. Never supplies InstalledIdentity or enables an action.
+  if (cmd == "LAUNCHER_GET_VERIFIED_BUILD_METADATA") {
+    std::thread([callback](){
+      const std::string failed="{\"ok\":false}";
+      HINTERNET session=WinHttpOpen(L"NEXT Launcher",WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0);
+      if(!session){RespondOk(callback,failed);return;}
+      WinHttpSetTimeouts(session,300,300,750,1500);
+      HINTERNET connection=WinHttpConnect(session,L"127.0.0.1",59012,0);
+      HINTERNET req=connection?WinHttpOpenRequest(connection,L"GET",L"/v1/status",NULL,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,0):NULL;
+      std::string body,reply=failed;
+      if(req && WinHttpSendRequest(req,WINHTTP_NO_ADDITIONAL_HEADERS,0,WINHTTP_NO_REQUEST_DATA,0,0,0) && WinHttpReceiveResponse(req,NULL)){
+        DWORD status=0,size=sizeof(status);
+        if(WinHttpQueryHeaders(req,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,WINHTTP_HEADER_NAME_BY_INDEX,&status,&size,WINHTTP_NO_HEADER_INDEX)&&status==200){
+          bool complete=false;
+          for(int i=0;i<32;i++){char buf[512];DWORD n=0;if(!WinHttpReadData(req,buf,sizeof(buf),&n))break;if(!n){complete=true;break;}body.append(buf,n);if(body.size()>8192)break;}
+          launcherjson::JVal dto;
+          if(complete&&launcherjson::Parse(body,&dto)){
+            const auto* metadata=dto.Find("verifiedBuildMetadata");
+            if(metadata&&metadata->type==launcherjson::JVal::kObj&&launcherjson::GetBool(*metadata,"signatureValid")&&launcherjson::GetBool(*metadata,"programFilesValid")){
+              const auto* name=metadata->Find("build");const auto* version=metadata->Find("version");
+              if(name&&version&&name->type==launcherjson::JVal::kStr&&version->type==launcherjson::JVal::kStr){
+                launcherjson::JVal out;out.type=launcherjson::JVal::kObj;
+                launcherjson::JVal ok;ok.type=launcherjson::JVal::kBool;ok.b=true;out.obj.emplace_back("ok",ok);
+                out.obj.emplace_back("channel",*name);out.obj.emplace_back("release",*version);
+                reply=launcherjson::Serialize(out);
+              }
+            }
+          }
+        }
+      }
+      if(req)WinHttpCloseHandle(req);if(connection)WinHttpCloseHandle(connection);WinHttpCloseHandle(session);
+      RespondOk(callback,reply);
+    }).detach();return true;
   }
   if (cmd == "LAUNCHER_GET_INSTALLED_BUILD_PRESENCE") {
     // Protected local installed identity is independent of account entitlement.
@@ -423,8 +451,37 @@ bool LauncherQueryHandler::OnQuery(CefRefPtr<CefBrowser> browser,
     if(!launchversion::Version(local,&parts)){RespondOk(callback,"{\"ok\":false}");return true;}
     auto v=launchannounce::Obj();v.obj.emplace_back("ok",launchannounce::Bool(true));v.obj.emplace_back("version",launchannounce::String(local));v.obj.emplace_back("qa",launchannounce::Bool(launchversion::Rc104TestFeed()));RespondOk(callback,launcherjson::Serialize(v));return true;
   }
+  if (cmd == "LAUNCHER_GET_CHANNEL_CATALOG") {
+    if(req.obj.size()!=1){RespondFail(callback,-3,"invalid catalog request");return true;}
+    std::thread([callback](){
+      std::vector<launchsplitv2::ChannelRow> rows;
+      const auto body=launchsplitv2::Fetch("build");
+      if(!launchsplitv2::Catalog(body,[](const std::string& channel){return launchupdate::Entitled({channel,{},{},{},{}});},&rows)){RespondOk(callback,"{\"ok\":false}");return;}
+      const auto installed=launchoverlay::ReadInstalledIdentity();
+      auto out=launchannounce::Obj();out.obj.emplace_back("ok",launchannounce::Bool(true));launcherjson::JVal list;list.type=launcherjson::JVal::kArr;
+      for(const auto& row:rows){
+        auto r=launchannounce::Obj();auto put=[&](const char* key,const std::string& x){r.obj.emplace_back(key,launchannounce::String(x));};auto flag=[&](const char* key,bool value){r.obj.emplace_back(key,launchannounce::Bool(value));};
+        put("channel",row.id);put("visible",row.visible);put("version",row.version);flag("ok",true);flag("accessGranted",row.accessGranted);flag("installEligible",row.visible=="public"||row.accessGranted);flag("packageReady",row.available);flag("available",row.available);
+        // Until the new signed Setup catalog is installed, no install command is enabled.
+        flag("setupReady",false);flag("setupStageReady",false);
+        const bool local=installed.presence==launchoverlay::InstalledPresence::Present&&installed.channel==row.id;flag("installed",local);if(local)put("installedVersion",installed.release);
+        launchoverlay::IdentityMatch match;if(local&&row.available)match=launchoverlay::MatchCurrent(installed,row.id,row.version,row.sha256);flag("packageMatchKnown",match.known);flag("packageMatches",match.matches);
+        list.arr.push_back(std::move(r));
+      }
+      out.obj.emplace_back("rows",std::move(list));RespondOk(callback,launcherjson::Serialize(out));
+    }).detach();return true;
+  }
   if (cmd == "LAUNCHER_GET_VERSION_STATUS") {
-    const auto* tag=req.Find("channel");const std::string expected=tag?tag->AsString():"CBTTEST";if(launchversion::ChannelKey(expected).empty()||req.obj.size()>2){RespondFail(callback,-3,"bad update channel");return true;}std::thread([callback,expected](){const auto publicBody=launchversion::ReadPublicBody();
+    const auto* tag=req.Find("channel");const std::string expected=tag?tag->AsString():"CBTTEST";if(launchversion::ChannelKey(expected).empty()||req.obj.size()>2){RespondFail(callback,-3,"bad update channel");return true;}std::thread([callback,expected](){if(expected=="Global"){
+            launchsplitv2::Release launcher,runtime;
+      const bool launcherOk=launchsplitv2::Parse(launchsplitv2::Fetch("launcher"),"launcher",&launcher)&&launcher.available;
+      const bool runtimeOk=launchsplitv2::Parse(launchsplitv2::Fetch("runtime"),"runtime",&runtime)&&runtime.available;
+      auto v=launchannounce::Obj();v.obj.emplace_back("ok",launchannounce::Bool(true));v.obj.emplace_back("channel",launchannounce::String("Global"));
+      v.obj.emplace_back("version",launchannounce::String(launcherOk?launcher.version:std::string{}));v.obj.emplace_back("localVersion",launchannounce::String(launchversion::LocalLauncherVersion()));
+      v.obj.emplace_back("packageReady",launchannounce::Bool(launcherOk));v.obj.emplace_back("setupReady",launchannounce::Bool(false));v.obj.emplace_back("setupStageReady",launchannounce::Bool(false));
+      auto rt=launchannounce::Obj();rt.obj.emplace_back("ok",launchannounce::Bool(runtimeOk));rt.obj.emplace_back("version",launchannounce::String(runtimeOk?runtime.version:std::string{}));rt.obj.emplace_back("localVersion",launchannounce::String(launchsplitv2::LocalRuntimeDisplayVersion()));rt.obj.emplace_back("packageReady",launchannounce::Bool(runtimeOk));v.obj.emplace_back("runtime",std::move(rt));
+      RespondOk(callback,launcherjson::Serialize(v));return;}
+const auto publicBody=launchversion::ReadPublicBody();
       auto result=launchversion::Normalize(publicBody,expected,true);
       if(expected=="Global")result=launchversion::WithLocalLauncherVersion(std::move(result),launchversion::LocalLauncherVersion());
       if(expected=="CBTTEST"||expected=="CBT1"){launcherjson::JVal v;if(launcherjson::Parse(result,&v)&&launcherjson::GetBool(v,"ok")){
@@ -452,9 +509,9 @@ bool LauncherQueryHandler::OnQuery(CefRefPtr<CefBrowser> browser,
   }
   if (cmd == "LAUNCHER_BEGIN_UPDATE") {
     const auto channel=launcherjson::GetStr(req,"channel"),version=launcherjson::GetStr(req,"version");
-    if(req.obj.size()!=3){RespondFail(callback,-3,"bad update request");return true;}
+    const bool uninstall=req.obj.size()==4&&launcherjson::GetStr(req,"operation")=="Uninstall";if(req.obj.size()!=3&&!uninstall){RespondFail(callback,-3,"bad update request");return true;}
     auto close=request_close_cb_;
-    std::thread([callback,channel,version,close](){launchoverlay::InstalledIdentity before;{before=launchoverlay::ReadInstalledIdentity();if(before.presence==launchoverlay::InstalledPresence::Invalid||before.presence==launchoverlay::InstalledPresence::Error||before.presence==launchoverlay::InstalledPresence::Unknown){RespondOk(callback,"{\"ok\":false,\"code\":\"installed_identity_unverified\"}");return;}if(before.presence==launchoverlay::InstalledPresence::Present&&before.channel==channel){std::array<unsigned,4> installed{},remote{};if(!launchversion::Version(before.release,&installed)||!launchversion::Version(version,&remote)||remote<installed){RespondOk(callback,"{\"ok\":false,\"code\":\"already_current\"}");return;}}}auto result=launchupdate::Begin(channel,version,[before](){const auto after=launchoverlay::ReadInstalledIdentity();return (before.presence==launchoverlay::InstalledPresence::Absent&&after.presence==launchoverlay::InstalledPresence::Absent)||launchoverlay::SameIdentity(before,after);});const bool launched=result=="{\"ok\":true,\"launched\":true}";RespondOk(callback,result);if(launched&&close)CefPostTask(TID_UI,new QueryHandlerUiTask(close));}).detach();
+    std::thread([callback,channel,version,close,uninstall](){launchoverlay::InstalledIdentity before;{before=launchoverlay::ReadInstalledIdentity();if(before.presence==launchoverlay::InstalledPresence::Invalid||before.presence==launchoverlay::InstalledPresence::Error||before.presence==launchoverlay::InstalledPresence::Unknown){RespondOk(callback,"{\"ok\":false,\"code\":\"installed_identity_unverified\"}");return;}if(before.presence==launchoverlay::InstalledPresence::Present&&before.channel==channel){std::array<unsigned,4> installed{},remote{};if(!launchversion::Version(before.release,&installed)||!launchversion::Version(version,&remote)||remote<installed){RespondOk(callback,"{\"ok\":false,\"code\":\"already_current\"}");return;}}}const bool selected=before.presence==launchoverlay::InstalledPresence::Present&&before.channel==channel;if(uninstall&&(!selected||before.release!=version)){RespondOk(callback,"{\"ok\":false,\"code\":\"installed_identity_unverified\"}");return;}const std::string operation=uninstall?"Uninstall":(channel=="Global"||selected?"Update":"Install");auto result=launchupdate::Begin(channel,version,[before](){const auto after=launchoverlay::ReadInstalledIdentity();return (before.presence==launchoverlay::InstalledPresence::Absent&&after.presence==launchoverlay::InstalledPresence::Absent)||launchoverlay::SameIdentity(before,after);},operation);const bool launched=result=="{\"ok\":true,\"launched\":true}";RespondOk(callback,result);if(launched&&close)CefPostTask(TID_UI,new QueryHandlerUiTask(close));}).detach();
     return true;
   }
   if (cmd == "LAUNCHER_GET_UPDATE_NOTIFICATIONS") {

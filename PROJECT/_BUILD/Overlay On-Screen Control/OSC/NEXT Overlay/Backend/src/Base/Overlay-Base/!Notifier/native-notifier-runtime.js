@@ -11,6 +11,12 @@ let ontologyQuery=null,ontologyPending=[],gameQuery=null,gamePending=[],gameGene
 const gpuKeys=["preference","default","runtime"];let gpuEnabled=true,gpuEvents={preference:true,default:true,runtime:true},gpuLoaded=false,gpuLoading=null,gpuWrite=Promise.resolve();const gpuPending=new Map(),gpuListeners=new Set();
 let rectTimer=null,rectLate=null,rectPending=false,rectLast='',rectQueued=null;
 const gpuPreferences=Object.freeze({get:()=>({enabled:gpuEnabled,loaded:gpuLoaded,events:{...gpuEvents}}),subscribe(cb){gpuListeners.add(cb);if(gpuLoaded)cb(gpuPreferences.get());return()=>gpuListeners.delete(cb)},ensureLoaded:loadGpuPreferences,set:setGpuPreferences,setEvent:setGpuEvent});
+const catalogPreferenceKey='next-ontology-catalog-notifications-v1';
+let catalogEnabled=true;
+const catalogNotifications=Object.freeze({
+ get(){try{const saved=global.localStorage?.getItem(catalogPreferenceKey);if(saved==='false'||saved==='true')catalogEnabled=saved==='true'}catch(_){}return catalogEnabled},
+ set(value){if(typeof value!=='boolean')return false;try{global.localStorage?.setItem(catalogPreferenceKey,String(value));catalogEnabled=value;return true}catch(_){return false}}
+});
 const alt=()=>({useAlternativeMessage:0,useAlternativeIcon:false,useAlternativeIconClass:''});
 const obsTypes=Object.freeze({
  RECORD_STARTED:7,RECORD_STOPPED:9,RECORD_PAUSED:101,RECORD_RESUMED:102,
@@ -249,7 +255,7 @@ function close(c){
     after(s,'exit',()=>finishClose(s),1000);
 }
 function allowed(event){
-    return (!event.nextObsSelection||global.__nextObsPreferences?.allows(event.nextObsSelection)===true)&&(!event.nextGpu||gpuLoaded&&(gpuPending??gpuEnabled));
+    return (!event.nextOntologyVersion||catalogNotifications.get())&&(!event.nextObsSelection||global.__nextObsPreferences?.allows(event.nextObsSelection)===true)&&(!event.nextGpu||gpuLoaded&&(gpuPending??gpuEnabled));
 }
 function reuseSlot(c){
     const s=slots.find(v=>v.c===c);
@@ -582,5 +588,5 @@ function register(c){
 }
 global.addEventListener?.('resize',()=>{for(const s of active())configureGpuGeometry(s);layout(null,true)});
 global.__nextNotifierPreferences?.subscribe(applyAppearance);global.__nextNotifierPreferences?.ensureLoaded();
-global.__nextNativeNotifier=Object.freeze({register,opened,close,reuseSlot,prepareOpen,preview,gpuPreferences,snapshot:()=>({slots:slots.length,active:order.map(s=>({group:s.group,state:s.state})),queued:queue.length,baselineReady})});
+global.__nextNativeNotifier=Object.freeze({register,opened,close,reuseSlot,prepareOpen,preview,gpuPreferences,catalogNotifications,snapshot:()=>({slots:slots.length,active:order.map(s=>({group:s.group,state:s.state})),queued:queue.length,baselineReady})});
 })(window);

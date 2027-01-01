@@ -2,7 +2,12 @@ $ErrorActionPreference='Stop'
 $root=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $build=Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'Version.ps1')
-$version=(Get-SpnVersion $build).Version
+if($null -eq $SpnBuildTransaction){
+    $spnScript=$PSCommandPath; $spnArgs=@{}; foreach($key in $PSBoundParameters.Keys){$spnArgs[$key]=$PSBoundParameters[$key]}
+    Invoke-SpnVersionedBuild -BuildRoot (Split-Path -Parent $PSScriptRoot) -Build { & $spnScript @spnArgs }
+    return
+}
+$version=(Get-SpnBuildVersion $build).Version
 $tc=& (Join-Path $PSScriptRoot 'Toolchain.ps1')
 $cef='D:\SDK\CEF\cef-sdk\73\cef73'
 $wrap='D:\SDK\CEF\cef-sdk\73\cef73-wrapper-build\libcef_dll_wrapper\Release\libcef_dll_wrapper.lib'

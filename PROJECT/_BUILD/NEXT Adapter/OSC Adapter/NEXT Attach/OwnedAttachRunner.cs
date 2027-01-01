@@ -21,18 +21,29 @@ internal static class OwnedAttachRunner
         var errors = child.StandardError.ReadToEndAsync(cts.Token);
         try {
             var first = await child.StandardOutput.ReadLineAsync(cts.Token);
-            Console.WriteLine(first);
-            if (first != "READY: owned DX11 fixture running; awaiting ATTACH" || child.HasExited) return 4;
-            await Task.Delay(500, cts.Token);
-            if(child.HasExited) return 5;
-            Console.WriteLine($"NEXT Attach: owned child PID={child.Id}; post-start load request");
-            await child.StandardInput.WriteLineAsync("ATTACH"); await child.StandardInput.FlushAsync(cts.Token);
+            // The pinned VisualAutoFixture loads its own module before the
+            // first line. A handshake fixture instead waits for ATTACH.
+            bool handshake = first == "READY: owned DX11 fixture running; awaiting ATTACH";
+            if (handshake)
+            {
+                if (child.HasExited) return 4;
+                await Task.Delay(500, cts.Token);
+                if (child.HasExited) return 5;
+                await child.StandardInput.WriteLineAsync("ATTACH");
+                await child.StandardInput.FlushAsync(cts.Token);
+            }
             var output = await child.StandardOutput.ReadToEndAsync(cts.Token);
             await child.WaitForExitAsync(cts.Token);
-            Console.Write(output); Console.Error.Write(await errors);
-            if(child.ExitCode != 0 || !output.Contains("targetPixel=0xff2020ff expected=0xff2020ff") ||
-                !output.Contains("PASS: plain local module load")) return 6;
-            Console.WriteLine("PASS: NEXT Attach controlled late-load, exact DX11 pixel and clean stop.");
+            Console.WriteLine(first);
+            Console.Write(output);
+            Console.Error.Write(await errors);
+            var lines = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+            bool drawn = handshake || first == "authorized=1 started=1 drawn=1 draws=1 status=0x00000000 sent=1";
+            if (child.ExitCode != 0 || !drawn ||
+                !lines.Contains("targetPixel=0xff2020ff expected=0xff2020ff") ||
+                !lines.Any(line => line.StartsWith("PASS: plain local module load", StringComparison.Ordinal))) return 6;
+            string mode = handshake ? "controlled late-load" : "owned auto-start";
+            Console.WriteLine($"PASS: NEXT Attach {mode}, exact DX11 pixel and clean stop.");
             return 0;
         } catch(OperationCanceledException) { Console.Error.WriteLine("Owned fixture timeout."); return 7; }
         finally {

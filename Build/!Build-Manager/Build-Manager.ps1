@@ -1,11 +1,12 @@
 #requires -Version 5.1
 [CmdletBinding()]
-param([ValidateSet('Status','Plan','SelfTest','LauncherTest','OscTest','OscDev','Osc128Test','Osc128Dev','Osc73Test','WBHelperTest','WBHelperDev','ContainerTest','ContainerDev','ContainerUserDev','ContainerUserDeploy','GraphicsTest','GraphicsDev','SPHelperTest','SPHelperDev')][string]$Action='Status',[ValidateSet('Fast','Economy')][string]$Mode='Economy')
+param([ValidateSet('Status','Plan','SelfTest','LauncherTest','OscTest','OscDev','Osc128Test','Osc128Dev','Osc73Test','WBHelperTest','WBHelperDev','ContainerTest','ContainerDev','ContainerUserDev','ContainerUserDeploy','GraphicsTest','GraphicsDev','SPHelperTest','SPHelperDev','CatalogTest','RustProject')][string]$Action='Status',[ValidateSet('Fast','Economy')][string]$Mode='Economy',[string]$Project='All',[string]$TargetDir)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'Version.ps1')
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $map = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'BuildMap.json') -Raw | ConvertFrom-Json
 $v = Get-SpnVersion (Split-Path -Parent $PSScriptRoot)
+if ($Action -eq 'RustProject') { & (Join-Path $PSScriptRoot 'Build-RustProject.ps1') -Project $Project -TargetDir $TargetDir; return }
 if ($Action -eq 'ContainerTest') { & (Join-Path $PSScriptRoot 'Build-Container.ps1'); return }
 if ($Action -eq 'ContainerDev') { & (Join-Path $PSScriptRoot 'Build-Container.ps1') -DeployDev; return }
 if ($Action -eq 'ContainerUserDev') { & (Join-Path $PSScriptRoot 'Build-Container.ps1') -DeployUserDev; return }
@@ -14,6 +15,7 @@ if ($Action -eq 'GraphicsTest') { & (Join-Path $PSScriptRoot 'Build-Graphics.ps1
 if ($Action -eq 'GraphicsDev') { & (Join-Path $PSScriptRoot 'Build-Graphics.ps1') -DeployDev; return }
 if ($Action -eq 'SPHelperTest') { & (Join-Path $PSScriptRoot 'Build-SPHelper.ps1'); return }
 if ($Action -eq 'SPHelperDev') { & (Join-Path $PSScriptRoot 'Build-SPHelper.ps1') -DeployDev; return }
+if ($Action -eq 'CatalogTest') { & (Join-Path $PSScriptRoot 'Build-Catalog.ps1') -Mode $Mode; return }
 if ($Action -eq 'LauncherTest') { & (Join-Path $PSScriptRoot 'Build-Launcher.ps1') -Mode $Mode; return }
 if ($Action -in 'Osc128Test','Osc128Dev') { & (Join-Path $PSScriptRoot 'Build-Osc.ps1') -Mode $Mode -OscHost Osc128 -DeployDev:($Action -eq 'Osc128Dev'); return }
 if ($Action -eq 'Osc73Test') { & (Join-Path $PSScriptRoot 'Build-Osc73.ps1'); return }
@@ -33,6 +35,19 @@ if ($Action -eq 'SelfTest') {
         try { Get-SpnVersion $temp | Out-Null } catch {$rejected=$true}
         if(!$rejected){throw 'Duplicate marker was accepted'}
         'PASS: version parsing, third-component increment, product folder format, duplicate rejection'
+        # The duplicate fixture is removed before testing the transactional builder.
+        Remove-Item -LiteralPath (Join-Path $temp '4.10.1002.1-[CBT1]')
+        Invoke-SpnVersionedBuild $temp {
+            if((Get-SpnBuildVersion $temp).Version -ne '4.10.1002.1'){throw 'Wrong candidate'}
+            Invoke-SpnVersionedBuild $temp {
+                if((Get-SpnBuildVersion $temp).Version -ne '4.10.1002.1'){throw 'Nested build incremented twice'}
+            }
+            if((Get-SpnVersion $temp).Version -ne '4.10.1001.1'){throw 'Premature version commit'}
+        }
+        if((Get-SpnVersion $temp).Version -ne '4.10.1002.1'){throw 'Successful build failed to advance'}
+        try { Invoke-SpnVersionedBuild $temp { throw 'fixture failure' } } catch { if($_.Exception.Message -ne 'fixture failure'){throw} }
+        if((Get-SpnVersion $temp).Version -ne '4.10.1002.1'){throw 'Failed build advanced version'}
+        'PASS: shared candidate, nested operation, successful commit, failure preservation'
     } finally {Remove-Item -LiteralPath $temp -Recurse -Force}
     return
 }
@@ -45,7 +60,7 @@ if (@($jobs | Where-Object {!$_.Exists}).Count) {throw 'Source module missing'}
 if ($Action -eq 'Plan') {
     & (Join-Path $PSScriptRoot 'Toolchain.ps1') | Format-List
     "DEV candidate: $($v.NextVersion) [$($v.Tag)]"
-    'Compiler/deployment integration pending: this plan is read-only, no version increment or build occurs.'
+    'This plan is read-only; build lanes commit the shared version after successful compilation.'
 }
 
 

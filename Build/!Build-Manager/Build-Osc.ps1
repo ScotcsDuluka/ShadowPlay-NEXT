@@ -2,14 +2,19 @@
 param([ValidateSet('Fast','Economy')][string]$Mode='Economy',[switch]$DeployDev,[ValidateSet('Osc128')][string]$OscHost='Osc128',[switch]$HostOnly,[string]$VerifiedHostBinary,[string]$VerifiedHostSha256,[switch]$CurrentVersion)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'Version.ps1')
+if($null -eq $SpnBuildTransaction -and !$VerifiedHostBinary){
+    $spnScript=$PSCommandPath; $spnArgs=@{}; foreach($key in $PSBoundParameters.Keys){$spnArgs[$key]=$PSBoundParameters[$key]}
+    Invoke-SpnVersionedBuild -BuildRoot (Split-Path -Parent $PSScriptRoot) -Build { & $spnScript @spnArgs }
+    return
+}
 . (Join-Path $PSScriptRoot 'CompilerPolicy.ps1')
 $tc=& (Join-Path $PSScriptRoot 'Toolchain.ps1')
 $b=Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'DevOutput.ps1')
 $dev=Get-SpnDevOutputRoot -BuildRoot $b
 $root=Split-Path -Parent $b
-$v=Get-SpnVersion $b
-$version=if($DeployDev -or $CurrentVersion){$v.Version}else{$v.NextVersion}
+$v=Get-SpnBuildVersion $b
+$version=$v.Version
 $number=($version -split '\.')[2]
 $stamp=Get-Date -Format 'yyyyMMdd-HHmmss'
 $dest=if($DeployDev){Join-Path $PSScriptRoot ('Staging\OSC-'+$stamp)}else{Join-Path (Join-Path $b 'Build-Validation') ('Manager-OSC-'+$stamp)}
@@ -144,4 +149,4 @@ try{
 # No configuration is staged into DEV: OSC.json is user data. The host writes
 # its built-in default (default-OSC.json, compiled into NEXT OSC.exe) into the
 # user's roaming data folder on first run.
-"DEPLOYED: $($added.Count) new, $($replaced.Count) replaced of $($items.Count) checked; version $version; backup $backup; marker unchanged; no process started"
+"DEPLOYED: $($added.Count) new, $($replaced.Count) replaced of $($items.Count) checked; version $version; backup $backup; version transaction handled by Build Manager; no process started"

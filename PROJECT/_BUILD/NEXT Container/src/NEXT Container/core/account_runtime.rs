@@ -6,7 +6,7 @@ use std::{fs,io::{self,Read,Write},path::{Path,PathBuf},sync::{Arc,Mutex,mpsc::{
 #[path="account_browser_relay.rs"] mod account_browser_relay;
 use account_browser_relay::{Relay,Outcome};
 #[path="dynamic_plan.rs"] mod dynamic_plan;
-use dynamic_plan::{Binding,Channel,Intent,Tickets,Version,Grant};
+use dynamic_plan::{Binding,Channel,Intent,Tickets,Version,Grant,SetupOperation};
 #[path="setup_retirement.rs"] mod setup_retirement;
 use setup_retirement::Retirement;
 #[path="setup_maintenance.rs"] mod setup_maintenance;
@@ -155,16 +155,25 @@ impl AccountRuntime {
  fn unix_time()->Option<u64>{std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|v|v.as_secs())}
  pub(super) fn setup_prepare(&self,request:Value,session:u32)->Value{
   let Some(obj)=request.as_object()else{return failure("invalid_request")};let p=&request["payload"];
-  if obj.len()!=3||request["v"]!=1||request["command"]!="setup_prepare"||p.as_object().is_none_or(|o|o.len()!=4){return failure("invalid_request")}
+  if obj.len()!=3||request["v"]!=1||request["command"]!="setup_prepare"||p.as_object().is_none_or(|o|o.len()!=4&&o.len()!=5){return failure("invalid_request")}
   let Some(channel)=p["channel"].as_str().and_then(|s|Channel::parse(s).ok())else{return failure("invalid_channel")};
   let Some(version)=p["version"].as_str().and_then(|s|Version::parse(s).ok())else{return failure("invalid_version")};
   let (Some(catalog),Some(setup))=(p["catalogSha256"].as_str(),p["setupSha256"].as_str())else{return failure("invalid_request")}; if self.maintenance.active(){return failure("installation_in_progress")}
-  let Some(binding)=self.setup_binding(channel,session)else{return failure("account_access_required")};
+    let operation=if p.as_object().is_some_and(|o|o.len()==5){
+   let Some(op)=p["operation"].as_str().and_then(SetupOperation::parse)else{return failure("invalid_setup_operation")};
+   if op.marker(channel,version).is_none(){return failure("invalid_setup_operation")}
+   if op==SetupOperation::Uninstall{
+    let current=identity_status();
+    if current["state"]!="valid"||current["channel"]!=p["channel"]||current["release"]!=p["version"]{return failure("installed_identity_unverified")}
+   }
+   Some(op)
+  }else{None};
+let Some(binding)=self.setup_binding(channel,session)else{return failure("account_access_required")};
   if !self.dynamic_entitled(channel)||self.setup_binding(channel,session).as_ref()!=Some(&binding){return failure("account_access_required")}
   let (Ok(ticket),Some(now))=(random_device_secret(),Self::unix_time())else{return failure("ticket_unavailable")};
   let intent=Intent{channel,version,catalog_sha256:catalog.to_owned()};
   let Ok(mut tickets)=self.setup_tickets.lock()else{return failure("ticket_unavailable")};
-  if tickets.issue(ticket.clone(),intent,binding,setup.to_owned(),now,true).is_err(){return failure("ticket_unavailable")}
+  if tickets.issue_operation(ticket.clone(),intent,binding,setup.to_owned(),now,true,operation).is_err(){return failure("ticket_unavailable")}
   success(json!({"ticket":ticket,"expiresAt":now+dynamic_plan::TICKET_TTL}))
  }
  pub(super) fn maintenance_active(&self)->bool{self.maintenance.active()}
@@ -269,7 +278,7 @@ impl AccountRuntime {
   let Ok(g)=tickets.consume(id,&binding,&hash,now,true)else{return failure("ticket_expired_or_unauthorized")};
   if let Ok(mut grants)=self.retire_grants.lock(){grants.retain(|_,v|v.expires>now);if grants.len()<4{let mut retirement=g.clone();retirement.expires=now.saturating_add(1800);grants.insert(id.to_owned(),retirement);}}
   let channel=match g.intent.channel{Channel::CbtTest=>"CBTTEST",Channel::Cbt1=>"CBT1",Channel::Stable=>"STABLE",Channel::Beta=>"BETA",Channel::Obt=>"OBT",Channel::Global=>"GLOBAL"};
-  let [a,b,c,d]=g.intent.version.0; let mut body=json!({"channel":channel,"version":format!("{a}.{b}.{c}.{d}"),"catalogSha256":g.intent.catalog_sha256,"setupSha256":g.setup_sha256,"expiresAt":g.expires});if orchestrated{body["orchestrated"]=json!(true);}success(body)
+  let [a,b,c,d]=g.intent.version.0; let mut body=json!({"channel":channel,"version":format!("{a}.{b}.{c}.{d}"),"catalogSha256":g.intent.catalog_sha256,"setupSha256":g.setup_sha256,"expiresAt":g.expires});if orchestrated{body["orchestrated"]=json!(true);}if let Some(op)=g.operation{if let Some(marker)=op.marker(g.intent.channel,g.intent.version){body["marker"]=marker;}}success(body)
  }
  pub(super) fn setup_retire(&self,request:Value,session:u32,peer:&Path)->Value{
   let p=&request["payload"];if request.as_object().is_none_or(|o|o.len()!=3)||request["v"]!=1||request["command"]!="setup_retire"||p.as_object().is_none_or(|o|o.len()!=1){return failure("invalid_request")}

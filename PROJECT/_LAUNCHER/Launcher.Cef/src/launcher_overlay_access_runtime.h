@@ -34,7 +34,10 @@ inline OverlayAccess ReadOverlayAccess(){
    return SameIdentity(installed,ReadInstalledIdentity())?OverlayAccess::Product:OverlayAccess::Locked;
  }
 
- if(!Feed(launchversion::ReadPublicBody(),channel))return OverlayAccess::Locked;
+ // The signed, account-scoped Container lease already enforces overlayEnabled,
+ // channel, release, package identity and expiry. The retired public feed is
+ // discovery metadata, not a second entitlement authority.
+ // Existing account entitlement, owner proof and same-identity checks remain below.
  if(!launchupdate::Entitled({channel,{},{},{},{}}))return OverlayAccess::Locked;
  if(!Owner(runtime,channel,release))return OverlayAccess::Locked;
  return SameIdentity(installed,ReadInstalledIdentity())?OverlayAccess::Product:OverlayAccess::Locked;

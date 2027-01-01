@@ -48,11 +48,15 @@ fn parse_catalog(bytes:&[u8],manifest:&[u8])->Result<Catalog,String>{
 }
 struct Active { catalog:Arc<Catalog>, source:&'static str, path:Option<PathBuf> }
 static CATALOG:OnceLock<Result<Mutex<Active>,String>>=OnceLock::new();
+fn bundled()->Result<Arc<Catalog>,String>{
+ static SEED_CATALOG:OnceLock<Result<Arc<Catalog>,String>>=OnceLock::new();
+ SEED_CATALOG.get_or_init(||parse_catalog(SEED,MANIFEST).map(Arc::new)).clone()
+}
 fn initial(path:Option<PathBuf>)->Result<Active,String>{
- let seed=parse_catalog(SEED,MANIFEST)?;
+ let seed=bundled()?;
  let cached=path.as_deref().and_then(|p|load_cache(p).ok()).filter(|c|rank(&c.version)>rank(&seed.version));
- let (catalog,source)=match cached{Some(c)=>(c,"cache"),None=>(seed,"bundled")};
- Ok(Active{catalog:Arc::new(catalog),source,path})
+ let (catalog,source)=match cached{Some(c)=>(Arc::new(c),"cache"),None=>(seed,"bundled")};
+ Ok(Active{catalog,source,path})
 }
 fn active()->Result<&'static Mutex<Active>,String>{CATALOG.get_or_init(||initial(None).map(Mutex::new)).as_ref().map_err(Clone::clone)}
 pub(super) fn initialize(path:PathBuf){if let Some(parent)=path.parent(){history::initialize(parent.join("NEXT-GameHistory.json"));}let _=CATALOG.get_or_init(||initial(Some(path)).map(Mutex::new));}
@@ -100,6 +104,16 @@ fn resolve_in(c:&Catalog,name:&str)->Value{
  "matchedBy":"executableName","identityVerified":false,"renderApis":e["renderApis"],"renderApiVariants":e.get("renderApiVariants").cloned().unwrap_or(json!([])),
  "catalogVersion":c.version,"renderApiConfirmed":false,"attachmentAuthorized":false})
 }
+// One snapshot of the live catalog. The bundled entry bounds what an
+// unsigned discovery cache can authorize, even after a catalog refresh.
+pub(super) fn attach_entry(name:&str)->Result<(Value,String,Option<Value>),String>{
+ let key=exe_name(name).ok_or("invalid-executable-name")?;
+ let current=catalog()?;
+ let index=*current.names.get(&key).ok_or("not-found")?;
+ let seed=bundled()?;
+ let original=seed.names.get(&key).map(|i|seed.entries[*i].clone());
+ Ok((current.entries[index].clone(),current.version.clone(),original))
+}
 #[derive(Default)]
 struct Foreground{ generation:u64, current:Option<Value>, observed:Option<(u32,u64,String)> }
 static FOREGROUND:OnceLock<Mutex<Foreground>>=OnceLock::new();
@@ -119,7 +133,8 @@ fn watch_foreground(body:&[u8])->(u16,Value){
  }
 }
 fn foreground()->&'static Mutex<Foreground>{FOREGROUND.get_or_init(||Mutex::new(Foreground::default()))}
-fn snapshot(s:&Foreground)->Value{json!({"schemaVersion":1,"generation":s.generation,"foregroundGame":s.current,"renderMode":"desktop","hookReady":false})}
+// Render mode and hook readiness come from the mode controller, never a constant.
+fn snapshot(s:&Foreground)->Value{let mode=super::render_mode::status();json!({"schemaVersion":1,"generation":s.generation,"foregroundGame":s.current,"renderMode":mode["renderMode"],"hookReady":mode["hookReady"]})}
 fn reconcile(c:&Catalog,s:&mut Foreground)->Option<Value>{
  let next=s.observed.as_ref().and_then(|(pid,created,name)|{
   let mut value=resolve_in(c,name);if value["status"]!="matched"{return None}
