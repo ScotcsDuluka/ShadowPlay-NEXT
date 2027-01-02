@@ -1,0 +1,1 @@
+SOURCE-ONLY HOLD; Astra 4.10.1001.8 candidate. Not active build, not release. Original V: unchanged. Existing Rust Installer remains unchanged pending source reconciliation and physical MateBook test. No binaries, signing keys, generated targets, or intermediate backup files copied.
